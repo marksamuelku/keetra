@@ -78,14 +78,10 @@ private struct CaptureRow: View {
 extension Capture.Audio {
   var summary: String {
     switch self {
-    case .saved(let duration?):
-      // Rounded before choosing the pattern, so 3599.7 s doesn't become "60:00".
-      let seconds = duration.rounded()
-      return Duration.seconds(seconds).formatted(
-        .time(pattern: seconds < 3600 ? .minuteSecond : .hourMinuteSecond))
-    case .saved(nil): return "Unknown length"
-    case .unfinished: return "Not finished"
-    case .missing: return "No audio"
+    case .saved(let duration?): duration.timestamp
+    case .saved(nil): "Unknown length"
+    case .unfinished: "Not finished"
+    case .missing: "No audio"
     }
   }
 }

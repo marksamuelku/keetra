@@ -1,0 +1,53 @@
+import Foundation
+
+struct Entry: Codable, Equatable, Sendable {
+  enum Content: Codable, Equatable, Sendable {
+    case transcript(text: String)
+    case note(text: String)
+    /// The path is relative to the capture's folder. A folder has no size.
+    case file(path: String, size: Int64?)
+  }
+
+  /// Seconds from the start of the capture.
+  let time: TimeInterval
+  let content: Content
+}
+
+extension Capture {
+  /// Where an entry goes when it is added after the recording.
+  var endTime: TimeInterval {
+    let lastEntry = entries.last?.time ?? 0
+    if case .saved(let duration?) = audio { return max(duration, lastEntry) }
+    return lastEntry
+  }
+
+  /// Every entry in time order. File paths start with `root`, and are relative to the capture's
+  /// folder without it.
+  func markdown(root: URL? = nil) -> String {
+    let start = startedAt.formatted(
+      Date.ISO8601FormatStyle(dateTimeSeparator: .space, timeZone: .current)
+        .year().month().day().time(includingFractionalSeconds: false))
+    let blocks = entries.map { entry in
+      let time = "[\(entry.time.timestamp)]"
+      switch entry.content {
+      case .transcript(let text): return "\(time) \(text)"
+      // On its own lines, so a pasted code block or list keeps its Markdown.
+      case .note(let text): return "\(time) Typed note:\n\n\(text)"
+      case .file(let path, _):
+        let path = root?.appending(path: path).path ?? path
+        // A longer fence lets the path itself hold a backtick.
+        return path.contains("`") ? "\(time) File: `` \(path) ``" : "\(time) File: `\(path)`"
+      }
+    }
+    return (["# Capture \(start)"] + blocks).joined(separator: "\n\n") + "\n"
+  }
+}
+
+extension TimeInterval {
+  var timestamp: String {
+    // Rounded before choosing the pattern, so 3599.7 s doesn't become "60:00".
+    let seconds = rounded()
+    return Duration.seconds(seconds).formatted(
+      .time(pattern: seconds < 3600 ? .minuteSecond : .hourMinuteSecond))
+  }
+}

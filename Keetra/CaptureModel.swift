@@ -25,6 +25,10 @@ final class CaptureModel {
     case cannotRecover
     case unreadableRecording
     case cannotReadCaptures
+    case cannotAddNote
+    /// One message from the system per file. Each names its file.
+    case cannotAddFiles([String])
+    case cannotExport(String)
   }
 
   static let levelCount = 32
@@ -36,7 +40,8 @@ final class CaptureModel {
   private(set) var levels: [Float] = []
   var selection: Capture.ID?
 
-  @ObservationIgnored private var current: (capture: Capture, recorder: MicrophoneRecorder)?
+  private var filesBeingAdded = 0
+  private var current: (capture: Capture, recorder: MicrophoneRecorder)?
   private let store: CaptureStore
   private let logger = Logger(subsystem: "dev.marksamuelku.Keetra", category: "recording")
 
@@ -45,6 +50,10 @@ final class CaptureModel {
   }
 
   var selectedCapture: Capture? { captures.first { $0.id == selection } }
+  var recordingCapture: Capture? { current?.capture }
+  /// The capture that notes and files go to: the recording, even while another one is open.
+  var additionTarget: Capture? { recordingCapture ?? selectedCapture }
+  var isCopyingFiles: Bool { filesBeingAdded > 0 }
 
   func load() async {
     do {
@@ -105,6 +114,68 @@ final class CaptureModel {
     await reload()
     selection = capture.id
     phase = .idle
+  }
+
+  /// Returns false when the note couldn't be saved, so the person's text isn't cleared.
+  func addNote(_ text: String) -> Bool {
+    guard let capture = additionTarget else { return false }
+    problem = nil
+    do {
+      try add(Entry(time: timeOfNewEntry(in: capture), content: .note(text: text)), to: capture)
+      return true
+    } catch {
+      logger.error("Couldn't add a note: \(error)")
+      problem = .cannotAddNote
+      return false
+    }
+  }
+
+  func addFiles(_ files: [URL]) async {
+    guard let capture = additionTarget else { return }
+    problem = nil
+    // Read before copying, which can take a while.
+    let time = timeOfNewEntry(in: capture)
+    filesBeingAdded += files.count
+    defer { filesBeingAdded -= files.count }
+    var failures: [String] = []
+    for file in files {
+      do {
+        try add(Entry(time: time, content: await store.copyFile(file, into: capture)), to: capture)
+      } catch {
+        logger.error("Couldn't add a file: \(error)")
+        failures.append(error.localizedDescription)
+      }
+    }
+    if !failures.isEmpty { problem = .cannotAddFiles(failures) }
+  }
+
+  func export(_ capture: Capture, to directory: URL) async -> Bool {
+    problem = nil
+    do {
+      try await store.export(capture, to: directory)
+      return true
+    } catch {
+      logger.error("Couldn't export a capture: \(error)")
+      problem = .cannotExport(error.localizedDescription)
+      return false
+    }
+  }
+
+  private func timeOfNewEntry(in capture: Capture) -> TimeInterval {
+    guard case .recording(let start) = phase else { return capture.endTime }
+    // The clock can be set back while recording.
+    return max(0, Date.now.timeIntervalSince(start))
+  }
+
+  private func add(_ entry: Entry, to capture: Capture) throws {
+    let entries = try store.add(entry, to: capture)
+    if capture.id == current?.capture.id {
+      current?.capture.entries = entries
+      // Shows the recording, so the person sees where the entry went.
+      selection = nil
+    } else if let index = captures.firstIndex(where: { $0.id == capture.id }) {
+      captures[index].entries = entries
+    }
   }
 
   private func followLevels() async {

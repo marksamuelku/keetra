@@ -10,7 +10,7 @@ docs/decisions/, not here.
 ## Overview
 
 One native macOS app with no server. Today it records the microphone into capture
-folders and lists them.
+folders, adds typed notes and files to them, lists them, and copies them as Markdown.
 The sections below say what is planned; the ticket that builds a part moves it into Parts.
 
 ## Parts
@@ -20,7 +20,9 @@ The sections below say what is planned; the ticket that builds a part moves it i
 | App | `Keetra/KeetraApp.swift`, `Keetra/MainView.swift` and the views it holds | The entry point and the two-pane window |
 | Theme | `Keetra/Theme.swift`, `Keetra/Fonts/` | `DESIGN.md`'s colour and type tokens, button styles, and the bundled Fraunces (OFL) |
 | Capture model | `Keetra/CaptureModel.swift` | What the window shows: the recording's state, the list, the selection and the current problem |
-| Capture store | `Keetra/CaptureStore.swift` | Reading, writing and recovering capture folders |
+| Capture store | `Keetra/CaptureStore.swift` | Reading, writing, recovering and exporting capture folders |
+| Entries | `Keetra/Entry.swift` | What a timeline entry is, and turning a capture into Markdown |
+| File drops | `Keetra/FileDropTarget.swift` | Files dropped anywhere on the window |
 | Recorder | `Keetra/MicrophoneRecorder.swift`, `Keetra/AudioWriter.swift` | The microphone, and writing its buffers to disk off the main thread |
 | App icon sources | `design/icon/` | The SVGs that `make icon` exports into `Keetra/Assets.xcassets` |
 | Tests | `KeetraTests/` | Swift Testing tests, run inside the app |
@@ -36,9 +38,12 @@ time. The list is read from these folders; nothing else stores it.
 | `capture.json` | `startedAt`, and `duration` in seconds once the audio is saved |
 | `audio.m4a` | The finished recording |
 | `recording.caf` | The audio while recording. While it exists, `audio.m4a` is missing or may be cut short |
+| `entries.json` | The timeline's entries in time order. Missing until the first one is added |
+| `capture.md` | The same entries as Markdown, with paths relative to the folder. Written from `entries.json` and never read back (`docs/decisions/0003-entries-in-json.md`) |
+| `files/` | Copies of the files the person added |
 
-Planned: `capture.md`, `screenshots/` and `files/`. `capture.md` holds the text with the user's
-edits; the raw transcript is kept unchanged beside it. A `.transcript-pending` file marks audio that
+Planned: `screenshots/`, and the raw transcript, kept unchanged beside the text with the user's
+edits. A `.transcript-pending` file marks audio that
 still needs transcribing. A local SQLite index serves search and can be rebuilt from the folders.
 
 ## External services
@@ -63,4 +68,8 @@ capture that is being recorded or saved. When the export fails, `recording.caf` 
 launch tries again. A folder without any audio is listed and never removed: another copy of the app
 may be about to record into it.
 
-Planned: transcript chunks and the timeline.
+**Adding.** A note or file gets the recording's current time, or the end of a finished capture. A file
+is first copied into `files/` under a hidden name, then renamed, so a copy that is cut off never looks
+complete. Then `capture.md` and, last, `entries.json` are written.
+
+Planned: transcript chunks.

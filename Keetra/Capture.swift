@@ -11,6 +11,8 @@ struct Capture: Identifiable, Sendable {
   let folder: URL
   let startedAt: Date
   var audio = Audio.missing
+  /// In time order.
+  var entries: [Entry] = []
 
   var id: String { folder.lastPathComponent }
   var savedAudio: URL { folder.appending(path: "audio.m4a") }
