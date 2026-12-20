@@ -26,11 +26,13 @@ struct CapturePane: View {
       switch model.phase {
       case .recording:
         EmptyPane(title: "Recording", message: "Click Stop when you're done.")
+      case .starting:
+        ProgressView("Starting the microphone…")
       case .saving:
         ProgressView("Saving your capture…")
       case .loading:
         ProgressView()
-      case .idle, .starting:
+      case .idle:
         if !model.captures.isEmpty {
           EmptyPane(title: "No capture selected", message: "Choose one from the list.")
         } else if model.isListUnreadable {
