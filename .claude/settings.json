@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "enabledMcpjsonServers": ["playwright"],
+  "permissions": {
+    "allow": [
+      "Bash(make install)",
+      "Bash(make test *)",
+      "Bash(make lint *)",
+      "Bash(make fmt *)",
+      "Bash(make build)",
+      "Bash(bash *agent-kit/*start-ticket/setup-worktree.sh*)",
+      "Bash(bash *agent-kit/*verify/upload-media.sh*)",
+      "Bash(gh pr ready *)",
+      "mcp__playwright__*"
+    ]
+  }
+}
