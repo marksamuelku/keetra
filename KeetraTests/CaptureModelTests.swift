@@ -70,7 +70,7 @@ struct CaptureModelTests {
     try FileManager.default.createDirectory(
       at: store.root.deletingLastPathComponent(), withIntermediateDirectories: true)
     try Data().write(to: store.root)
-    let model = CaptureModel(store: store)
+    let model = model(FakeRecognizer())
     await model.load()
     #expect(model.problem == .cannotReadCaptures)
 
@@ -89,9 +89,144 @@ struct CaptureModelTests {
     #expect(model.selectedCapture?.entries.count == 1)
   }
 
+  @Test func aPendingCaptureIsTranscribedAfterARestart() async throws {
+    let capture = try await pendingCapture()
+    let model = model(FakeRecognizer())
+
+    await model.load()
+
+    #expect(model.captures.first?.entries == [final])
+    #expect(model.captures.first?.isTranscriptPending == false)
+    #expect(try await store.captures().first?.entries == [final])
+    #expect(!FileManager.default.fileExists(atPath: pendingMark(of: capture).path))
+  }
+
+  @Test func aFailedFinalPassKeepsTheChunksAndCanRunAgain() async throws {
+    let capture = try await pendingCapture()
+    let chunk = Entry(time: 0, content: .transcript(text: "chunk"))
+    try store.saveChunks([chunk], to: capture)
+    let model = model(FakeRecognizer(failingPasses: 1))
+
+    await model.load()
+    let failed = try #require(model.captures.first)
+    #expect(failed.entries == [chunk])
+    #expect(model.transcriptStep(of: failed) == .failed)
+
+    await model.retryTranscripts()
+    #expect(model.captures.first?.entries == [final])
+  }
+
+  @Test func withoutAModelTheCaptureStaysPendingUntilARetry() async throws {
+    let capture = try await pendingCapture()
+    // The download at launch and the pending capture can each try once.
+    let model = model(FakeRecognizer(isDownloaded: false, failingLoads: 2))
+
+    await model.load()
+    while model.speech.status != .failed { await Task.yield() }
+    #expect(model.transcriptStep(of: try #require(model.captures.first)) == .waitingForModel)
+    #expect(FileManager.default.fileExists(atPath: pendingMark(of: capture).path))
+
+    while model.captures.first?.isTranscriptPending == true { await model.retryTranscripts() }
+    #expect(model.captures.first?.entries == [final])
+  }
+
+  @Test func everyCopyOfACaptureHoldsItsEntriesInTimeOrder() async throws {
+    let capture = try await pendingCapture()
+    let file = URL.temporaryDirectory.appending(path: "\(UUID().uuidString).txt")
+    try Data("one".utf8).write(to: file)
+    let added = Entry(time: 2, content: try await store.copyFile(file, into: capture))
+    let early = Entry(time: 0.2, content: .note(text: "early"))
+    _ = try store.add(added, to: capture)
+    _ = try store.add(early, to: capture)
+    try store.saveChunks(
+      [0, 3].map { Entry(time: $0, content: .transcript(text: "chunk")) }, to: capture)
+    let model = model(FakeRecognizer())
+
+    await model.load()
+    model.selection = capture.id
+    #expect(model.addNote("late"))
+
+    let shown = try #require(model.selectedCapture)
+    #expect(shown.entries == [early, final, added, Entry(time: 2, content: .note(text: "late"))])
+    let path = "files/\(file.lastPathComponent)"
+    let blocks = [
+      "[0:00] Typed note:", "early", "[0:01] Final.", "[0:02] File: `\(path)`",
+      "[0:02] Typed note:", "late\n",
+    ]
+    #expect(shown.markdown().components(separatedBy: "\n\n").dropFirst() == blocks[...])
+    #expect(
+      shown.markdown(root: shown.folder)
+        == shown.markdown().replacing(path, with: "\(shown.folder.path)/\(path)"))
+
+    let directory = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    #expect(await model.export(shown, to: directory))
+    let exported = directory.appending(path: shown.id)
+    #expect(
+      try String(contentsOf: exported.appending(path: "capture.md"), encoding: .utf8)
+        == shown.markdown())
+    #expect(try await CaptureStore(root: directory).captures().first?.entries == shown.entries)
+    #expect(FileManager.default.fileExists(atPath: exported.appending(path: path).path))
+  }
+
+  @Test func aRetryThatFailsDoesNotTryAgainByItself() async throws {
+    _ = try await pendingCapture()
+    let recognizer = FakeRecognizer(failingLoads: 3)
+    let model = model(recognizer)
+    await model.load()
+    #expect(await recognizer.loads == 1)
+
+    await model.retryTranscripts()
+
+    #expect(await recognizer.loads == 2)
+    #expect(model.speech.status == .failed)
+  }
+
+  @Test func theFinalPassWaitsForAnExport() async throws {
+    let capture = try await pendingCapture()
+    let files = capture.folder.appending(path: "files")
+    try FileManager.default.createDirectory(at: files, withIntermediateDirectories: false)
+    // Enough to keep the copy busy while the final pass ends.
+    for number in 0..<2000 { try Data().write(to: files.appending(path: "\(number)")) }
+    let model = model(FakeRecognizer(failingPasses: 1))
+    await model.load()
+    let directory = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+
+    let pending = try #require(model.captures.first)
+    async let isExported = model.export(pending, to: directory)
+    await model.retryTranscripts()
+
+    #expect(await isExported)
+    #expect(model.captures.first?.entries == [final])
+    let copied = try FileManager.default.contentsOfDirectory(
+      atPath: directory.appending(path: capture.id).path)
+    #expect(copied.contains(".transcript-pending") != copied.contains("transcript.json"))
+  }
+
+  private let final = Entry(time: 1, content: .transcript(text: "Final."))
+
+  private func model(_ recognizer: FakeRecognizer) -> CaptureModel {
+    CaptureModel(
+      store: store, speech: SpeechModel(recognizer: recognizer, idleTime: .seconds(60)))
+  }
+
+  private func pendingMark(of capture: Capture) -> URL {
+    capture.folder.appending(path: ".transcript-pending")
+  }
+
+  private func pendingCapture() async throws -> Capture {
+    let capture = try store.create(startedAt: .now)
+    let writer = try AudioWriter(file: capture.workingAudio)
+    for _ in 0..<10 { _ = try writer.append(tone(seconds: 0.1)) }
+    writer.close()
+    #expect(try await store.finish(capture))
+    return capture
+  }
+
   private func modelWithOpenCapture() async throws -> CaptureModel {
     let capture = try store.create(startedAt: .now)
-    let model = CaptureModel(store: store)
+    let model = model(FakeRecognizer())
     await model.load()
     model.selection = capture.id
     return model

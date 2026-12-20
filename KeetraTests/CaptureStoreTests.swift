@@ -17,7 +17,7 @@ struct CaptureStoreTests {
     #expect(listed.id == capture.id)
     #expect(listed.startedAt == startedAt)
     #expect(abs(try #require(duration(of: listed)) - 2) < 0.1)
-    #expect(try files(in: capture) == ["audio.m4a", "capture.json"])
+    #expect(try files(in: capture) == [".transcript-pending", "audio.m4a", "capture.json"])
     #expect(try AVAudioFile(forReading: capture.savedAudio).length > 90_000)
   }
 
@@ -29,7 +29,7 @@ struct CaptureStoreTests {
     #expect(try await store.recoverInterrupted().isEmpty)
     let listed = try #require(try await store.captures().first)
     #expect(abs(try #require(duration(of: listed)) - 2) < 0.1)
-    #expect(try files(in: capture) == ["audio.m4a", "capture.json"])
+    #expect(try files(in: capture) == [".transcript-pending", "audio.m4a", "capture.json"])
   }
 
   @Test func leavesACaptureThatIsStillRecording() async throws {
@@ -59,7 +59,7 @@ struct CaptureStoreTests {
     async let second = store.recoverInterrupted()
     let failures = try await first + second
     #expect(failures.isEmpty)
-    #expect(try files(in: capture) == ["audio.m4a", "capture.json"])
+    #expect(try files(in: capture) == [".transcript-pending", "audio.m4a", "capture.json"])
   }
 
   @Test(arguments: ["", "not audio"])
@@ -148,6 +148,38 @@ struct CaptureStoreTests {
 
     #expect(try await store.finish(capture))
     #expect(try await store.captures().first?.entries.count == 1)
+  }
+
+  @Test func theFinalPassReplacesTheChunksAndKeepsNotes() async throws {
+    let capture = try store.create(startedAt: startedAt)
+    try recordTwoSeconds(into: capture).close()
+    let note = Entry(time: 1, content: .note(text: "a"))
+    _ = try store.add(note, to: capture)
+    try store.saveChunks([Entry(time: 0, content: .transcript(text: "chunk"))], to: capture)
+    #expect(try await store.finish(capture))
+    #expect(try await store.captures().first?.isTranscriptPending == true)
+
+    let final = Entry(time: 0, content: .transcript(text: "Final."))
+    #expect(try store.saveTranscript([final], to: capture) == [final, note])
+
+    let listed = try #require(try await store.captures().first)
+    #expect(listed.entries == [final, note] && !listed.isTranscriptPending)
+    let raw = try Data(contentsOf: capture.folder.appending(path: "transcript.json"))
+    #expect(try JSONDecoder().decode([Entry].self, from: raw) == [final])
+    let markdown = try String(
+      contentsOf: capture.folder.appending(path: "capture.md"), encoding: .utf8)
+    #expect(markdown == listed.markdown() && markdown.contains("[0:00] Final."))
+  }
+
+  @Test func aTranscriptCanBeSavedAfterAnotherCopyFinishedTheCapture() async throws {
+    let capture = try store.create(startedAt: startedAt)
+    try recordTwoSeconds(into: capture).close()
+    #expect(try await store.finish(capture))
+    let final = Entry(time: 0, content: .transcript(text: "Final."))
+    _ = try store.saveTranscript([final], to: capture)
+
+    #expect(try store.saveTranscript([final], to: capture) == [final])
+    #expect(try await store.captures().first?.isTranscriptPending == false)
   }
 
   @Test func keepsNotesOfACaptureWithoutAudio() async throws {

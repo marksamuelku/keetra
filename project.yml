@@ -5,6 +5,13 @@ options:
   deploymentTarget:
     macOS: "15.0"
   createIntermediateGroups: true
+packages:
+  # The version `docs/decisions/0002-live-chunk-length.md` measured. It says what to run before
+  # changing it. No traits: without text-to-speech, diarization and the NeMo binary.
+  FluidAudio:
+    url: https://github.com/FluidInference/FluidAudio.git
+    exactVersion: 0.18.7
+    traits: []
 settings:
   base:
     SWIFT_VERSION: "6.0"
@@ -21,6 +28,8 @@ targets:
     type: application
     platform: macOS
     sources: [Keetra]
+    dependencies:
+      - package: FluidAudio
     scheme:
       testTargets: [KeetraTests]
     # The hardened runtime refuses the microphone without this entitlement.

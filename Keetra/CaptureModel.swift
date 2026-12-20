@@ -31,6 +31,14 @@ final class CaptureModel {
     case cannotExport(String)
   }
 
+  /// What has to happen before a capture has its final transcript.
+  enum TranscriptStep: Equatable {
+    case waitingForModel
+    case waitingForOtherCaptures
+    case transcribing
+    case failed
+  }
+
   static let levelCount = 32
 
   private(set) var phase = Phase.loading
@@ -41,27 +49,53 @@ final class CaptureModel {
   /// The newest level is last.
   private(set) var levels: [Float] = []
   var selection: Capture.ID?
+  let speech: SpeechModel
 
+  /// The live chunks of the current recording.
+  private var chunks: [Entry] = []
+  private var transcribing: Capture.ID?
+  private var failedTranscripts: Set<Capture.ID> = []
+  @ObservationIgnored private var isWorkingThroughPending = false
+  @ObservationIgnored private var following: Task<Void, Never>?
   private var filesBeingAdded = 0
+  @ObservationIgnored private var runningExports = 0
   private var current: (capture: Capture, recorder: MicrophoneRecorder)?
   private let store: CaptureStore
   private let logger = Logger(subsystem: "dev.marksamuelku.Keetra", category: "recording")
 
-  init(store: CaptureStore) {
+  init(store: CaptureStore, speech: SpeechModel) {
     self.store = store
+    self.speech = speech
   }
 
   var selectedCapture: Capture? { captures.first { $0.id == selection } }
-  var recordingCapture: Capture? { current?.capture }
+  var recordingCapture: Capture? {
+    guard var capture = current?.capture else { return nil }
+    capture.entries = capture.entries.replacingTranscript(with: chunks)
+    return capture
+  }
   /// The capture that notes and files go to: the recording, even while another one is open.
   var additionTarget: Capture? { recordingCapture ?? selectedCapture }
   var isCopyingFiles: Bool { filesBeingAdded > 0 }
+
+  /// Nil when nothing is pending.
+  func transcriptStep(of capture: Capture) -> TranscriptStep? {
+    if !capture.isTranscriptPending { return nil }
+    if capture.id == transcribing { return .transcribing }
+    if failedTranscripts.contains(capture.id) { return .failed }
+    switch speech.status {
+    case .downloading, .preparing, .failed: return .waitingForModel
+    case .ready, .unloaded: return .waitingForOtherCaptures
+    }
+  }
 
   var isRecording: Bool {
     if case .recording = phase { true } else { false }
   }
 
   func load() async {
+    // Not after the recovery below, which can take a while.
+    if case .downloading = speech.status { Task { try? await speech.use { _ in } } }
     do {
       let failures = try await store.recoverInterrupted()
       if !failures.isEmpty {
@@ -73,6 +107,7 @@ final class CaptureModel {
     }
     await reload()
     phase = .idle
+    await transcribePending()
   }
 
   func record() async {
@@ -94,9 +129,13 @@ final class CaptureModel {
         throw error
       }
       levels = []
+      chunks = []
       selection = nil
       // The microphone can take seconds to start, and the clock has to match the saved audio.
       phase = .recording(since: .now)
+      following = Task { await followSpeech(in: capture) }
+      // The recording loads the model, which captures from a failed load still wait for.
+      Task { await transcribePending() }
     } catch {
       logger.error("Couldn't start recording: \(error)")
       problem = error is MicrophoneRecorder.NoMicrophone ? .noMicrophone : .cannotStart
@@ -113,6 +152,13 @@ final class CaptureModel {
     // Or notes meant for this capture would go to another one that is open until the save ends.
     selection = nil
     recorder.stop()
+    following?.cancel()
+    do {
+      if !chunks.isEmpty { try store.saveChunks(chunks, to: capture) }
+    } catch {
+      // The final pass makes them again from the audio.
+      logger.error("Couldn't save the live chunks: \(error)")
+    }
     do {
       if try await !store.finish(capture) { problem = .nothingRecorded }
     } catch {
@@ -123,6 +169,15 @@ final class CaptureModel {
     // The person may have opened another capture during the save, and be writing a note in it.
     if selection == nil { selection = capture.id }
     phase = .idle
+    await transcribePending()
+  }
+
+  /// Downloads the model again if that failed, and runs the final passes that failed.
+  func retryTranscripts() async {
+    failedTranscripts = []
+    // `speech.status` shows a failure, and the pending captures would load the model again at once.
+    guard (try? await speech.use { _ in }) != nil else { return }
+    await transcribePending()
   }
 
   func dismissProblem() { problem = nil }
@@ -172,6 +227,8 @@ final class CaptureModel {
 
   func export(_ capture: Capture, to directory: URL) async -> Bool {
     problem = nil
+    runningExports += 1
+    defer { runningExports -= 1 }
     do {
       try await store.export(capture, to: directory)
       return true
@@ -200,6 +257,53 @@ final class CaptureModel {
       current?.capture.entries = entries
     } else if let index = captures.firstIndex(where: { $0.id == capture.id }) {
       captures[index].entries = entries
+    }
+  }
+
+  private func followSpeech(in capture: Capture) async {
+    do {
+      try await speech.follow(capture.workingAudio) { [weak self] words in
+        guard let self, current?.capture.id == capture.id else { return }
+        chunks = .transcript(from: words)
+      }
+    } catch is CancellationError {
+    } catch {
+      // The chunks so far stay, and the final pass covers the whole recording.
+      logger.error("Live text stopped: \(error)")
+    }
+  }
+
+  /// Runs the final pass over every capture that waits for one, newest first. Without a model they
+  /// stay pending.
+  private func transcribePending() async {
+    guard !isWorkingThroughPending else { return }
+    isWorkingThroughPending = true
+    defer { isWorkingThroughPending = false }
+    while let capture = captures.filter({
+      $0.isTranscriptPending && !failedTranscripts.contains($0.id)
+    }).max(by: { $0.startedAt < $1.startedAt }) {
+      do {
+        let words = try await speech.use { recognizer in
+          transcribing = capture.id
+          defer { transcribing = nil }
+          let words = try await recognizer.transcribe(capture.savedAudio)
+          // Files that change during an export's copy can make it fail.
+          while runningExports > 0 { try await Task.sleep(for: .milliseconds(100)) }
+          return words
+        }
+        let entries = try store.saveTranscript(.transcript(from: words), to: capture)
+        if let index = captures.firstIndex(where: { $0.id == capture.id }) {
+          captures[index].entries = entries
+          captures[index].isTranscriptPending = false
+        }
+      } catch is SpeechModel.LoadFailure {
+        return
+      } catch is CancellationError {
+        return
+      } catch {
+        logger.error("A final pass failed: \(error)")
+        failedTranscripts.insert(capture.id)
+      }
     }
   }
 

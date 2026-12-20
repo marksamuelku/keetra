@@ -11,7 +11,12 @@ struct KeetraApp: App {
   var body: some Scene {
     Window("Keetra", id: "main") {
       MainView(model: delegate.model)
-        .task { await delegate.model.load() }
+        .task {
+          // The tests run inside the app, and loading would download the speech model on every run.
+          if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
+            await delegate.model.load()
+          }
+        }
     }
     .windowStyle(.hiddenTitleBar)
     .defaultSize(width: 1200, height: 800)
@@ -21,7 +26,11 @@ struct KeetraApp: App {
 @MainActor
 private final class AppDelegate: NSObject, NSApplicationDelegate {
   let model = CaptureModel(
-    store: CaptureStore(root: .applicationSupportDirectory.appending(path: "Keetra/Captures")))
+    store: CaptureStore(root: .applicationSupportDirectory.appending(path: "Keetra/Captures")),
+    speech: SpeechModel(
+      recognizer: Parakeet(
+        modelsFolder: .applicationSupportDirectory.appending(path: "Keetra/Models")),
+      idleTime: .seconds(300)))
   private var quitsOnUnhide = false
 
   /// SwiftUI skips the window's quit dialog while the app is hidden, so the quit starts again once

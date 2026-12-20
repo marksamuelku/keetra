@@ -49,6 +49,8 @@ struct CaptureStore: Sendable {
             // Any tool can edit the file, and formatting an absurd duration traps. 1e9 s is 31 years.
             let duration = metadata.duration.flatMap { (0..<1e9).contains($0) ? $0 : nil }
             capture.audio = .saved(duration: duration)
+            capture.isTranscriptPending = FileManager.default.fileExists(
+              atPath: pendingMark(in: folder).path)
           }
           return capture
         } catch {
@@ -94,6 +96,7 @@ struct CaptureStore: Sendable {
 
     let duration = try await AVURLAsset(url: capture.savedAudio).load(.duration).seconds
     try write(Metadata(startedAt: capture.startedAt, duration: duration), to: capture.folder)
+    try Data().write(to: pendingMark(in: capture.folder))
     try FileManager.default.removeItem(at: capture.workingAudio)
     return true
   }
@@ -119,18 +122,34 @@ struct CaptureStore: Sendable {
   /// Saves the entry and returns all of the capture's entries. It must not run twice at once for one
   /// capture, or one of the two entries is lost.
   func add(_ entry: Entry, to capture: Capture) throws -> [Entry] {
-    var capture = capture
-    capture.entries = try entries(in: capture.folder)
-    let index = capture.entries.firstIndex { $0.time > entry.time } ?? capture.entries.endIndex
-    capture.entries.insert(entry, at: index)
-    let encoder = JSONEncoder()
-    encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-    let data = try encoder.encode(capture.entries)
-    try Data(capture.markdown().utf8)
-      .write(to: capture.folder.appending(path: "capture.md"), options: .atomic)
-    // Last, because this file decides which entries exist.
-    try data.write(to: entriesFile(in: capture.folder), options: .atomic)
-    return capture.entries
+    var entries = try entries(in: capture.folder)
+    let index = entries.firstIndex { $0.time > entry.time } ?? entries.endIndex
+    entries.insert(entry, at: index)
+    try write(entries, to: capture)
+    return entries
+  }
+
+  /// Keeps the live chunks until the final pass replaces them. Like `add`, it must not run twice at
+  /// once for one capture.
+  func saveChunks(_ chunks: [Entry], to capture: Capture) throws {
+    try write(
+      entries(in: capture.folder).replacingTranscript(with: chunks), to: capture)
+  }
+
+  /// Saves the final pass's output as the raw transcript, puts it in the timeline and returns all of
+  /// the capture's entries. Like `add`, it must not run twice at once for one capture.
+  func saveTranscript(_ transcript: [Entry], to capture: Capture) throws -> [Entry] {
+    let entries = try entries(in: capture.folder).replacingTranscript(with: transcript)
+    try encode(transcript)
+      .write(to: capture.folder.appending(path: "transcript.json"), options: .atomic)
+    try write(entries, to: capture)
+    // Last, so a crash before this point only means that the pass runs again.
+    do {
+      try FileManager.default.removeItem(at: pendingMark(in: capture.folder))
+    } catch CocoaError.fileNoSuchFile {
+      // Another copy of Keetra, or an earlier pass, has already finished this capture.
+    }
+    return entries
   }
 
   /// Copies a file into the capture's folder. `add` then puts it in the timeline.
@@ -207,6 +226,22 @@ struct CaptureStore: Sendable {
     return entries
   }
 
+  private func write(_ entries: [Entry], to capture: Capture) throws {
+    var capture = capture
+    capture.entries = entries
+    let data = try encode(entries)
+    try Data(capture.markdown().utf8)
+      .write(to: capture.folder.appending(path: "capture.md"), options: .atomic)
+    // Last, because this file decides which entries exist.
+    try data.write(to: entriesFile(in: capture.folder), options: .atomic)
+  }
+
+  private func encode(_ entries: [Entry]) throws -> Data {
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+    return try encoder.encode(entries)
+  }
+
   private func write(_ metadata: Metadata, to folder: URL) throws {
     let encoder = JSONEncoder()
     encoder.dateEncodingStrategy = .iso8601
@@ -216,6 +251,7 @@ struct CaptureStore: Sendable {
 
   private func metadataFile(in folder: URL) -> URL { folder.appending(path: "capture.json") }
   private func entriesFile(in folder: URL) -> URL { folder.appending(path: "entries.json") }
+  private func pendingMark(in folder: URL) -> URL { folder.appending(path: ".transcript-pending") }
   private func filesFolder(in folder: URL) -> URL { folder.appending(path: "files") }
 }
 

@@ -17,7 +17,7 @@ build: install
 	$(XCB) build $(if $(QA),QA_BUNDLE_SUFFIX=.$(QA) \
 		$(if $(TEAM),CODE_SIGN_IDENTITY="Apple Development" DEVELOPMENT_TEAM=$(TEAM)))
 
-# The tests run inside the app, which reads its captures at launch: give it an empty home.
+# The tests run inside the app: give it an empty home, so none can reach the person's captures.
 test: install
 	TEST_RUNNER_CFFIXED_USER_HOME=$$(mktemp -d) $(XCB) test
 
