@@ -35,5 +35,18 @@ struct MainView: View {
       }
       .ignoresSafeArea()
     }
+    .dismissalConfirmationDialog(
+      "Stop recording and quit Keetra?", shouldPresent: model.isRecording
+    ) {
+      Button("Stop and Quit") {}
+    } message: {
+      Text(
+        "Your audio so far is kept. The next time you open Keetra, it finishes saving the capture.")
+    }
+    .onChange(of: model.isRecording) { _, isRecording in
+      // When recording ends under the quit dialog, SwiftUI closes the dialog but leaves the quit
+      // unanswered, and AppKit then ignores every later quit.
+      if !isRecording { NSApp.reply(toApplicationShouldTerminate: false) }
+    }
   }
 }

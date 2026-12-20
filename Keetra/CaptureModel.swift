@@ -57,6 +57,10 @@ final class CaptureModel {
   var additionTarget: Capture? { recordingCapture ?? selectedCapture }
   var isCopyingFiles: Bool { filesBeingAdded > 0 }
 
+  var isRecording: Bool {
+    if case .recording = phase { true } else { false }
+  }
+
   func load() async {
     do {
       let failures = try await store.recoverInterrupted()
