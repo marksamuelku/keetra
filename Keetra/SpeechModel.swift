@@ -1,3 +1,5 @@
+import FluidAudio
+import Foundation
 import Observation
 import os
 
@@ -45,6 +47,19 @@ final class SpeechModel {
     try await load()
     try Task.checkCancellation()
     return try await work(recognizer)
+  }
+
+  /// Reports the words of a recording while it grows, until the task is cancelled. When the model
+  /// doesn't load, it waits for a retry that does, and then starts from the first word.
+  func follow(
+    _ recording: URL, onUpdate: @escaping @MainActor ([WordTiming]) -> Void
+  ) async throws {
+    do {
+      try await use { _ in }
+    } catch  where status == .failed {
+      while status != .ready { try await Task.sleep(for: .milliseconds(500)) }
+    }
+    try await use { try await $0.follow(recording, onUpdate: onUpdate) }
   }
 
   private func load() async throws {

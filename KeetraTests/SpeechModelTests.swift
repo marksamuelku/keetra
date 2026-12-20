@@ -40,7 +40,9 @@ actor FakeRecognizer: SpeechRecognizer {
     return [WordTiming(word: "Final.", startTime: 1, endTime: 2)]
   }
 
-  func follow(_ recording: URL, onUpdate: @escaping @MainActor ([WordTiming]) -> Void) {}
+  func follow(_ recording: URL, onUpdate: @escaping @MainActor ([WordTiming]) -> Void) async {
+    await onUpdate([WordTiming(word: "live", startTime: 0, endTime: 1)])
+  }
 }
 
 @MainActor
@@ -88,5 +90,19 @@ struct SpeechModelTests {
     #expect(model.status == .failed)
     try await model.use { _ in }
     #expect(model.status == .ready)
+  }
+
+  @Test func liveTextStartsWhenARetryLoadsTheModel() async throws {
+    let model = SpeechModel(
+      recognizer: FakeRecognizer(isDownloaded: false, failingLoads: 1), idleTime: .seconds(60))
+    var words: [String] = []
+    let following = Task {
+      try await model.follow(URL(filePath: "/recording.caf")) { words = $0.map(\.word) }
+    }
+    while model.status != .failed { await Task.yield() }
+
+    try await model.use { _ in }
+    try await following.value
+    #expect(words == ["live"])
   }
 }

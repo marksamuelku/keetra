@@ -247,11 +247,9 @@ final class CaptureModel {
 
   private func followSpeech(in capture: Capture) async {
     do {
-      try await speech.use { recognizer in
-        try await recognizer.follow(capture.workingAudio) { [weak self] words in
-          guard let self, current?.capture.id == capture.id else { return }
-          chunks = .transcript(from: words)
-        }
+      try await speech.follow(capture.workingAudio) { [weak self] words in
+        guard let self, current?.capture.id == capture.id else { return }
+        chunks = .transcript(from: words)
       }
     } catch is CancellationError {
     } catch {

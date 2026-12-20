@@ -44,7 +44,10 @@ struct PendingBanner: View {
         Text("Audio saved — Parakeet didn't download")
         Button("Try again", action: retry).buttonStyle(CapsuleButtonStyle(kind: .record))
       case .waitingForModel:
-        Text("Audio saved — will transcribe once Parakeet finishes downloading")
+        Text(
+          modelStatus == .preparing
+            ? "Audio saved — will transcribe once Parakeet is ready"
+            : "Audio saved — will transcribe once Parakeet finishes downloading")
         SpeechModelProgress(status: modelStatus)
         Text(modelStatus.progressLabel).font(.mono.monospacedDigit())
       case .waitingForOtherCaptures:
@@ -54,7 +57,7 @@ struct PendingBanner: View {
         ProgressView().progressViewStyle(.linear).tint(Color.pending)
           .accessibilityLabel("Transcribing")
       case .failed:
-        Text("The final transcript didn't finish. The audio is safe.")
+        Text("The final transcript didn't finish. The audio file is still in the capture's folder.")
         Button("Transcribe again", action: retry)
           .buttonStyle(CapsuleButtonStyle(kind: .record))
       }
@@ -77,7 +80,7 @@ private struct SpeechModelProgress: View {
     }
     .progressViewStyle(.linear)
     .tint(Color.pending)
-    .accessibilityLabel("Parakeet download")
+    .accessibilityLabel(status == .preparing ? "Preparing Parakeet" : "Parakeet download")
   }
 }
 
