@@ -75,8 +75,7 @@ extension CaptureModel.Problem {
     case .cannotAddScreenshot: "Your screenshot wasn't added"
     case .cannotStar: "The star wasn't added"
     case .hotkeysTaken(let hotkeys):
-      hotkeys.count == 1
-        ? "Another app uses \(hotkeys[0].label)" : "Another app uses Keetra's hotkeys"
+      hotkeys.count == 1 ? "Your Mac uses \(hotkeys[0].label)" : "Your Mac uses Keetra's hotkeys"
     }
   }
 
@@ -114,8 +113,9 @@ extension CaptureModel.Problem {
       "Check that your disk has free space, then star it again. The recording goes on."
     case .hotkeysTaken(let hotkeys):
       """
-      \(hotkeys.map(\.label).formatted(.list(type: .and))) won't reach Keetra. Change the shortcut in \
-      the other app, then reopen Keetra. Until then, use the buttons in the floating bar.
+      A shortcut in System Settings › Keyboard › Keyboard Shortcuts already uses \
+      \(hotkeys.map(\.label).formatted(.list(type: .and))). Turn it off, then reopen Keetra. \
+      Until then, use the buttons in the floating bar.
       """
     }
   }

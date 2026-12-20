@@ -41,7 +41,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
     let hud = HUDPanel(model: model)
     hud.orderFrontRegardless()
     self.hud = hud
-    let taken = Hotkey.register { [model] hotkey in
+    Hotkey.register { [model] hotkey in
       hud.moveToActiveDisplay()
       switch hotkey {
       case .record:
@@ -58,7 +58,8 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
         model.star()
       }
     }
-    if !taken.isEmpty { model.showTakenHotkeys(taken) }
+    let usedByTheMac = Hotkey.usedByTheMac()
+    if !usedByTheMac.isEmpty { model.showTakenHotkeys(usedByTheMac) }
   }
 
   /// SwiftUI skips the window's quit dialog while the app is hidden, so the quit starts again once
