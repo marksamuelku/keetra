@@ -14,6 +14,7 @@ colors:
   outline: "#E3DACB"
   outline-strong: "#CFC4B2"
   recording: "#D9623B"
+  icon-back-paper: "#B9DCC8"
   pending: "#C9912B"
   pending-container: "#FAF1DE"
   on-pending-container: "#78520E"
@@ -122,6 +123,7 @@ fallback and the custom vocabulary field.
 - `recording` is only for recording: the Record dot, the Stop square, the level bars. It is never a
   text colour.
 - `pending` marks a model download or a pending transcript. Text on it uses `on-pending-container`.
+- `icon-back-paper` is only for the back sheet in the app icon. It is the same in both appearances.
 - Colour never carries a state alone: pair it with a word or a shape.
 - Text meets 4.5:1 contrast on its background in both appearances.
 
@@ -151,6 +153,21 @@ sheets cast a shadow. The HUD is opaque, with no glass blur.
 
 `full` for buttons and the HUD, `lg` for panels, `md` for rows, fields and cards, `sm` for
 thumbnails. Icons are SF Symbols at regular weight.
+
+## Icon and mark
+
+Both show "Paper stack": a voice note with three level bars, on top of another paper.
+
+- **App icon:** the full-colour moss tile. Use it where the app stands for itself outside its own
+  interface: Finder, the Dock, the app switcher, the README, a release page. Don't recolour it or
+  redraw it inside the interface.
+- **Keetra mark:** the one-colour drawing, `KeetraMark` in the asset catalog. Use it inside the app,
+  such as in the idle HUD. It is a template image, so it takes the foreground colour: `on-surface`
+  by default, `primary` for emphasis, never `recording`. Draw it at 18 pt or a multiple, so its
+  edges stay sharp.
+- At 16 and 32 px the app icon uses simplified drawings with upright sheets. They differ only in the
+  tile: macOS resamples a 32 px tile wider than 26 px, and a 13 px tile blurs at 16 px. The sources
+  are in `design/icon/`; `make icon` exports every size again.
 
 ## Components
 
