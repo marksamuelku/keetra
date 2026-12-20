@@ -17,6 +17,7 @@ The sections below say what is planned; the ticket that builds a part moves it i
 | Part | Where | Owns |
 |---|---|---|
 | App | `Keetra/` | The app's entry point and main window |
+| App icon sources | `design/icon/` | The SVGs that `make icon` exports into `Keetra/Assets.xcassets` |
 | Tests | `KeetraTests/` | Swift Testing tests, run inside the app |
 | Speech benchmark | `Tools/SpeechBench/` | A separate Swift package that measures Parakeet through FluidAudio. `make bench` runs it; the app doesn't link it and CI doesn't build it |
 
