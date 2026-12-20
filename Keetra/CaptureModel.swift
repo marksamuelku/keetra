@@ -120,7 +120,8 @@ final class CaptureModel {
       problem = error is CaptureStore.UnreadableRecording ? .unreadableRecording : .cannotSave
     }
     await reload()
-    selection = capture.id
+    // The person may have opened another capture during the save, and be writing a note in it.
+    if selection == nil { selection = capture.id }
     phase = .idle
   }
 
