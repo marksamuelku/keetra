@@ -116,6 +116,8 @@ final class CaptureModel {
     phase = .idle
   }
 
+  func dismissProblem() { problem = nil }
+
   /// Returns false when the note couldn't be saved, so the person's text isn't cleared.
   func addNote(_ text: String) -> Bool {
     guard let capture = additionTarget else { return false }
@@ -140,9 +142,18 @@ final class CaptureModel {
     var failures: [String] = []
     for file in files {
       do {
-        try add(Entry(time: time, content: await store.copyFile(file, into: capture)), to: capture)
+        let content = try await store.copyFile(file, into: capture)
+        do {
+          try add(Entry(time: time, content: content), to: capture)
+        } catch {
+          logger.error("Couldn't add a copied file to the timeline: \(error)")
+          store.removeCopy(content, from: capture)
+          // The system's message names the timeline's file, not the one the person added.
+          failures.append(
+            "“\(file.lastPathComponent)” couldn't be added. \(error.localizedDescription)")
+        }
       } catch {
-        logger.error("Couldn't add a file: \(error)")
+        logger.error("Couldn't copy a file: \(error)")
         failures.append(error.localizedDescription)
       }
     }

@@ -7,11 +7,12 @@ struct CapturePane: View {
   var body: some View {
     VStack(spacing: 0) {
       if let problem = model.problem {
-        ProblemNotice(problem: problem).padding(24)
+        ProblemNotice(problem: problem, dismiss: model.dismissProblem).padding(24)
       }
       content.frame(maxWidth: .infinity, maxHeight: .infinity)
       if model.additionTarget != nil {
-        Composer(model: model, draft: $draft).padding(24)
+        // Gets its height first, so a long notice or timeline can't push it out of a short window.
+        Composer(model: model, draft: $draft).padding(24).layoutPriority(1)
       }
     }
   }

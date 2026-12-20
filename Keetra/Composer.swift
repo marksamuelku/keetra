@@ -14,7 +14,9 @@ struct Composer: View {
         Button("Add files", systemImage: "paperclip") { isChoosingFiles = true }
         Button("Text", systemImage: "text.alignleft") {
           isWritingWhileRecording = true
-          isFieldFocused = true
+          // In the next update: asked for while the field is being added, SwiftUI gives the focus to
+          // the capture list.
+          DispatchQueue.main.async { isFieldFocused = true }
         }
         if model.isCopyingFiles {
           ProgressView().controlSize(.small)
@@ -25,7 +27,6 @@ struct Composer: View {
       if case .recording(let start) = model.phase {
         if isWritingWhileRecording {
           field
-            .onAppear { isFieldFocused = true }
             .onExitCommand { isWritingWhileRecording = false }
         }
         RecordingBar(start: start, levels: model.levels) {

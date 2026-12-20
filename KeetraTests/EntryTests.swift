@@ -14,7 +14,7 @@ struct EntryTests {
       Entry(time: 2, content: .transcript(text: "Look at the header.")),
       Entry(time: 65, content: .note(text: "```\nlet a = 1\n```")),
       Entry(time: 3700, content: .file(path: "files/plan 2.txt", size: 3)),
-      Entry(time: 3701, content: .file(path: "screenshots/a`b.png", size: 3)),
+      Entry(time: 3701, content: .file(path: "screenshots/a``b`.png", size: 3)),
     ])
 
     #expect(
@@ -29,7 +29,7 @@ struct EntryTests {
 
         [1:01:40] File: `/Captures/One/files/plan 2.txt`
 
-        [1:01:41] File: `` /Captures/One/screenshots/a`b.png ``
+        [1:01:41] File: ``` /Captures/One/screenshots/a``b`.png ```
 
         """)
     #expect(capture.markdown().contains("File: `files/plan 2.txt`"))

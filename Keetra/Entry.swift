@@ -35,8 +35,11 @@ extension Capture {
       case .note(let text): return "\(time) Typed note:\n\n\(text)"
       case .file(let path, _):
         let path = root?.appending(path: path).path ?? path
-        // A longer fence lets the path itself hold a backtick.
-        return path.contains("`") ? "\(time) File: `` \(path) ``" : "\(time) File: `\(path)`"
+        // Only a fence longer than every run of backticks in the path keeps the path whole.
+        let longestRun = path.split { $0 != "`" }.map(\.count).max() ?? 0
+        let fence = String(repeating: "`", count: longestRun + 1)
+        let padding = longestRun > 0 ? " " : ""
+        return "\(time) File: \(fence)\(padding)\(path)\(padding)\(fence)"
       }
     }
     return (["# Capture \(start)"] + blocks).joined(separator: "\n\n") + "\n"
