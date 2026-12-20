@@ -84,8 +84,9 @@ Rejected:
 - A window can correct words that the one before it showed. The HUD must show the manager's
   `confirmedTranscript` and `volatileTranscript`, not join the text of each update.
 - The download step ends 17 to 19 s after the last byte arrives, because it includes the
-  preparation. The app needs no warm-up of its own. Moving the model's files brings the wait back, at
-  the next load.
+  preparation. macOS keeps the result in the app's folder in `~/Library/Caches`, one per macOS
+  build. Clearing that folder or moving the model's files brings the wait back at the next load.
+  Until the load ends, a recording is a pending transcript.
 - FluidAudio contacts two hosts, both only to download a model: `huggingface.co`, for the file list
   and small files, and `us.aws.cdn.hf.co`, where Hugging Face redirects the large ones. Hugging Face
   picks the second and can change it. The environment variables `REGISTRY_URL` and
