@@ -216,6 +216,21 @@ struct CaptureStoreTests {
     #expect(try #require(error).localizedDescription.contains(link.lastPathComponent))
   }
 
+  @Test func anAliasIsCopiedAsTheFileItPointsTo() async throws {
+    let capture = try store.create(startedAt: startedAt)
+    let file = try source("plan.txt", "one")
+    let alias = file.deletingLastPathComponent().appending(path: "plan.txt alias")
+    try URL.writeBookmarkData(
+      file.bookmarkData(options: .suitableForBookmarkFile), to: alias)
+
+    #expect(
+      try await store.copyFile(alias, into: capture) == .file(path: "files/plan.txt", size: 3))
+
+    try FileManager.default.removeItem(at: file)
+    await #expect(throws: (any Error).self) { try await store.copyFile(alias, into: capture) }
+    #expect(try filesAdded(to: capture) == ["plan.txt"])
+  }
+
   @Test func doesNotBringBackACaptureThatWasDeleted() async throws {
     let capture = try store.create(startedAt: startedAt)
     try FileManager.default.removeItem(at: capture.folder)

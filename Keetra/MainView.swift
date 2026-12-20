@@ -22,7 +22,7 @@ struct MainView: View {
     .tint(Color.accent)
     .overlay {
       if isDropTargeted {
-        Text("Drop to add to this capture")
+        Text("Drop to add to \(model.recordingCapture == nil ? "this capture" : "the recording")")
           .font(.titleText)
           .padding(16)
           .background(Color.surfaceCard, in: .rect(cornerRadius: 12))

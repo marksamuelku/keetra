@@ -14,7 +14,7 @@ struct Composer: View {
       HStack(spacing: 8) {
         Button("Add files", systemImage: "paperclip") { isChoosingFiles = true }
         Button("Text", systemImage: "text.alignleft") {
-          isWritingWhileRecording = true
+          isWritingWhileRecording = isRecording
           // In the next update: asked for while the field is being added, SwiftUI gives the focus to
           // the capture list.
           DispatchQueue.main.async {

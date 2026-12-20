@@ -48,6 +48,37 @@ struct CaptureModelTests {
     #expect(reasons.count == 1 && reasons[0].contains(file.lastPathComponent))
   }
 
+  @Test func theNoticeNamesAnAddedFolderWithAnUnreadableFile() async throws {
+    let model = try await modelWithOpenCapture()
+    let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    let inner = folder.appending(path: "inner.txt")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+    try Data("one".utf8).write(to: inner)
+    try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: inner.path)
+
+    await model.addFiles([folder])
+
+    guard case .cannotAddFiles(let reasons) = model.problem else {
+      Issue.record("No problem is shown")
+      return
+    }
+    #expect(reasons.count == 1 && reasons[0].hasPrefix("“\(folder.lastPathComponent)”"))
+    #expect(model.selectedCapture?.entries.isEmpty == true)
+  }
+
+  @Test func anUnreadableListIsRememberedAfterTheNoticeIsDismissed() async throws {
+    try FileManager.default.createDirectory(
+      at: store.root.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try Data().write(to: store.root)
+    let model = CaptureModel(store: store)
+    await model.load()
+    #expect(model.problem == .cannotReadCaptures)
+
+    model.dismissProblem()
+
+    #expect(model.isListUnreadable)
+  }
+
   @Test func aNoteThatCannotBeSavedIsReported() async throws {
     let model = try await modelWithOpenCapture()
     #expect(model.addNote("a"))

@@ -47,10 +47,12 @@ extension Capture {
 }
 
 extension TimeInterval {
+  /// The same in every language and region, because agents read it in `capture.md`.
   var timestamp: String {
     // Rounded before choosing the pattern, so 3599.7 s doesn't become "60:00".
     let seconds = rounded()
     return Duration.seconds(seconds).formatted(
-      .time(pattern: seconds < 3600 ? .minuteSecond : .hourMinuteSecond))
+      .time(pattern: seconds < 3600 ? .minuteSecond : .hourMinuteSecond)
+        .locale(Locale(identifier: "en_US_POSIX")))
   }
 }
