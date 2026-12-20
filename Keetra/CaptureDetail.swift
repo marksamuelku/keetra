@@ -24,6 +24,11 @@ struct CaptureDetail: View {
               }
             }
           }
+          if let step = model.transcriptStep(of: capture) {
+            PendingBanner(step: step, modelStatus: model.speech.status) {
+              Task { await model.retryTranscripts() }
+            }
+          }
           if !isRecording {
             if capture.audio == .missing {
               Text("This capture has no audio.")
@@ -33,15 +38,17 @@ struct CaptureDetail: View {
               AudioEntry(capture: capture)
             }
           }
-          ForEach(Array(capture.entries.enumerated()), id: \.offset) { _, entry in
-            EntryRow(entry: entry)
+          ForEach(Array(capture.entries.enumerated()), id: \.offset) { index, entry in
+            EntryRow(entry: entry, hasJustArrived: isRecording && index == newestTranscript)
           }
         }
         .padding(24)
         .frame(maxWidth: .infinity, alignment: .leading)
       }
-      .onChange(of: capture.entries.count) { _, count in
-        proxy.scrollTo(count - 1, anchor: .bottom)
+      // Keeps the newest text in view, unless the person has scrolled up to read.
+      .defaultScrollAnchor(isRecording ? .bottom : nil, for: .sizeChanges)
+      .onChange(of: capture.entries.count { !$0.isTranscript }) {
+        proxy.scrollTo(capture.entries.count - 1, anchor: .bottom)
       }
     }
   }
@@ -56,6 +63,7 @@ struct CaptureDetail: View {
     }
   }
 
+  private var newestTranscript: Int? { capture.entries.lastIndex(where: \.isTranscript) }
   private var isRecording: Bool { model.recordingCapture?.id == capture.id }
 }
 
@@ -119,12 +127,14 @@ private struct TimelineRow<Content: View>: View {
 
 private struct EntryRow: View {
   let entry: Entry
+  let hasJustArrived: Bool
 
   var body: some View {
     TimelineRow(time: entry.time) {
       switch entry.content {
       case .transcript(let text):
         Text(text).font(.bodyText)
+          .foregroundStyle(hasJustArrived ? Color.accent : Color.onSurface)
       case .note(let text):
         VStack(alignment: .leading, spacing: 4) {
           Text("Typed note").font(.labelText).foregroundStyle(Color.onSurfaceMuted)
@@ -175,16 +185,12 @@ private struct AudioEntry: View {
           name: (capture.audio == .unfinished ? capture.workingAudio : capture.savedAudio)
             .lastPathComponent,
           detail: capture.audio.summary)
-        if !hasTranscript {
-          Text("This capture has no transcript yet.")
+        if !capture.isTranscriptPending, !capture.entries.contains(where: \.isTranscript) {
+          Text("This capture has no transcript.")
             .font(.bodyText)
             .foregroundStyle(Color.onSurfaceMuted)
         }
       }
     }
-  }
-
-  private var hasTranscript: Bool {
-    capture.entries.contains { if case .transcript = $0.content { true } else { false } }
   }
 }

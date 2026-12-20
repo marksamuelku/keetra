@@ -1,0 +1,92 @@
+import FluidAudio
+import Foundation
+import Testing
+
+@testable import Keetra
+
+/// Stands in for Parakeet, which is a 483 MB download.
+actor FakeRecognizer: SpeechRecognizer {
+  struct Failure: Error {}
+
+  nonisolated let isDownloaded: Bool
+  private(set) var loads = 0
+  private(set) var isLoaded = false
+  private var failingLoads: Int
+  private var failingPasses: Int
+
+  init(isDownloaded: Bool = true, failingLoads: Int = 0, failingPasses: Int = 0) {
+    self.isDownloaded = isDownloaded
+    self.failingLoads = failingLoads
+    self.failingPasses = failingPasses
+  }
+
+  func load(progress: @escaping @Sendable (Double?) -> Void) async throws {
+    loads += 1
+    await Task.yield()
+    if failingLoads > 0 {
+      failingLoads -= 1
+      throw Failure()
+    }
+    isLoaded = true
+  }
+
+  func unload() { isLoaded = false }
+
+  func transcribe(_ audio: URL) throws -> [WordTiming] {
+    if failingPasses > 0 {
+      failingPasses -= 1
+      throw Failure()
+    }
+    return [WordTiming(word: "Final.", startTime: 1, endTime: 2)]
+  }
+
+  func follow(_ recording: URL, onUpdate: @escaping @MainActor ([WordTiming]) -> Void) {}
+}
+
+@MainActor
+struct SpeechModelTests {
+  @Test func unloadsWhenIdleAndLoadsAgain() async throws {
+    let recognizer = FakeRecognizer()
+    let model = SpeechModel(recognizer: recognizer, idleTime: .milliseconds(20))
+
+    for load in 1...2 {
+      #expect(try await model.use { await ($0 as? FakeRecognizer)?.isLoaded } == true)
+      #expect(model.status == .ready)
+      while await recognizer.isLoaded { try await Task.sleep(for: .milliseconds(5)) }
+      #expect(model.status == .unloaded)
+      #expect(await recognizer.loads == load)
+    }
+  }
+
+  @Test func staysLoadedWhileItIsUsed() async throws {
+    let recognizer = FakeRecognizer()
+    let model = SpeechModel(recognizer: recognizer, idleTime: .milliseconds(1))
+
+    try await model.use { _ in }
+    try await model.use { _ in
+      try await model.use { _ in }
+      try await Task.sleep(for: .milliseconds(50))
+      #expect(await recognizer.isLoaded)
+    }
+  }
+
+  @Test func twoUsersShareOneLoad() async throws {
+    let recognizer = FakeRecognizer()
+    let model = SpeechModel(recognizer: recognizer, idleTime: .seconds(60))
+
+    async let first: Void = model.use { _ in }
+    async let second: Void = model.use { _ in }
+    _ = try await (first, second)
+    #expect(await recognizer.loads == 1)
+  }
+
+  @Test func aFailedLoadCanBeRetried() async throws {
+    let model = SpeechModel(
+      recognizer: FakeRecognizer(isDownloaded: false, failingLoads: 1), idleTime: .seconds(60))
+
+    await #expect(throws: FakeRecognizer.Failure.self) { try await model.use { _ in } }
+    #expect(model.status == .failed)
+    try await model.use { _ in }
+    #expect(model.status == .ready)
+  }
+}

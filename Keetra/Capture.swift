@@ -13,6 +13,8 @@ struct Capture: Identifiable, Sendable {
   var audio = Audio.missing
   /// In time order.
   var entries: [Entry] = []
+  /// The audio is saved, and the final pass hasn't transcribed it yet.
+  var isTranscriptPending = false
 
   var id: String { folder.lastPathComponent }
   var savedAudio: URL { folder.appending(path: "audio.m4a") }

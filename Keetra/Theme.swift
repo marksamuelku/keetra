@@ -15,6 +15,9 @@ extension Color {
   static let onSurfaceMuted = token(light: 0x6E675C, dark: 0xA8A093)
   static let outline = token(light: 0xE3DACB, dark: 0x3A352E)
   static let outlineStrong = token(light: 0xCFC4B2, dark: 0x4E473E)
+  static let pending = token(light: 0xC9912B, dark: 0xC9912B)
+  static let pendingContainer = token(light: 0xFAF1DE, dark: 0xFAF1DE)
+  static let onPendingContainer = token(light: 0x78520E, dark: 0x78520E)
   static let recording = token(light: 0xD9623B, dark: 0xD9623B)
 
   private static func token(light: Int, dark: Int) -> Color {

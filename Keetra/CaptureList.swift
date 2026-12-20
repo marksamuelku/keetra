@@ -25,6 +25,10 @@ struct CaptureList: View {
       }
       .scrollContentBackground(.hidden)
       Rectangle().fill(Color.outline).frame(height: 1)
+      SpeechModelStatus(status: model.speech.status) {
+        Task { await model.retryTranscripts() }
+      }
+      .padding([.horizontal, .top], 16)
       Button {
         Task { await model.record() }
       } label: {

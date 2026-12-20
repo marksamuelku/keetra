@@ -3,7 +3,11 @@ import SwiftUI
 @main
 struct KeetraApp: App {
   @State private var model = CaptureModel(
-    store: CaptureStore(root: .applicationSupportDirectory.appending(path: "Keetra/Captures")))
+    store: CaptureStore(root: .applicationSupportDirectory.appending(path: "Keetra/Captures")),
+    speech: SpeechModel(
+      recognizer: Parakeet(
+        modelsFolder: .applicationSupportDirectory.appending(path: "Keetra/Models")),
+      idleTime: .seconds(300)))
 
   init() {
     Font.registerFraunces()

@@ -36,9 +36,70 @@ struct CaptureModelTests {
     #expect(model.selectedCapture?.entries.count == 1)
   }
 
+  @Test func aPendingCaptureIsTranscribedAfterARestart() async throws {
+    let capture = try await pendingCapture()
+    let model = model(FakeRecognizer())
+
+    await model.load()
+
+    #expect(model.captures.first?.entries == [final])
+    #expect(model.captures.first?.isTranscriptPending == false)
+    #expect(try await store.captures().first?.entries == [final])
+    #expect(!FileManager.default.fileExists(atPath: pendingMark(of: capture).path))
+  }
+
+  @Test func aFailedFinalPassKeepsTheChunksAndCanRunAgain() async throws {
+    let capture = try await pendingCapture()
+    let chunk = Entry(time: 0, content: .transcript(text: "chunk"))
+    try store.saveChunks([chunk], to: capture)
+    let model = model(FakeRecognizer(failingPasses: 1))
+
+    await model.load()
+    let failed = try #require(model.captures.first)
+    #expect(failed.entries == [chunk])
+    #expect(model.transcriptStep(of: failed) == .failed)
+
+    await model.retryTranscripts()
+    #expect(model.captures.first?.entries == [final])
+  }
+
+  @Test func withoutAModelTheCaptureStaysPendingUntilARetry() async throws {
+    let capture = try await pendingCapture()
+    // The download at launch and the pending capture can each try once.
+    let model = model(FakeRecognizer(isDownloaded: false, failingLoads: 2))
+
+    await model.load()
+    while model.speech.status != .failed { await Task.yield() }
+    #expect(model.transcriptStep(of: try #require(model.captures.first)) == .waitingForModel)
+    #expect(FileManager.default.fileExists(atPath: pendingMark(of: capture).path))
+
+    while model.captures.first?.isTranscriptPending == true { await model.retryTranscripts() }
+    #expect(model.captures.first?.entries == [final])
+  }
+
+  private let final = Entry(time: 1, content: .transcript(text: "Final."))
+
+  private func model(_ recognizer: FakeRecognizer) -> CaptureModel {
+    CaptureModel(
+      store: store, speech: SpeechModel(recognizer: recognizer, idleTime: .seconds(60)))
+  }
+
+  private func pendingMark(of capture: Capture) -> URL {
+    capture.folder.appending(path: ".transcript-pending")
+  }
+
+  private func pendingCapture() async throws -> Capture {
+    let capture = try store.create(startedAt: .now)
+    let writer = try AudioWriter(file: capture.workingAudio)
+    for _ in 0..<10 { _ = try writer.append(tone(seconds: 0.1)) }
+    writer.close()
+    #expect(try await store.finish(capture))
+    return capture
+  }
+
   private func modelWithOpenCapture() async throws -> CaptureModel {
     let capture = try store.create(startedAt: .now)
-    let model = CaptureModel(store: store)
+    let model = model(FakeRecognizer())
     await model.load()
     model.selection = capture.id
     return model
