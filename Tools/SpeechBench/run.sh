@@ -20,12 +20,12 @@ find $models -type f -exec stat -f %z {} + | awk '{ s += $1 } END { printf "  si
 # With the network denied, a run that passes also shows that a downloaded model needs none.
 offline() { sandbox-exec -p '(version 1)(allow default)(deny network*)' "$bench" "$@"; }
 
-# macOS prepares a model for the Neural Engine the first time it sees the files, so a copy loads
-# as slowly as a new download.
-copy=$(mktemp -d $build/first-load.XXXXXX)
+# macOS prepares a model for the Neural Engine the first time it loads from a path. The download
+# does that as its last step, so only a copy at a new path shows how long it takes.
+copy=$(mktemp -d $build/new-path.XXXXXX)
 trap 'rm -r "$copy"' EXIT
 cp -R $models "$copy/"
-echo "First load after a download"
+echo "First load of a copy from a new path"
 offline whole "$copy/$(basename $models)" "$audio" "$script" | grep "model load"
 
 offline whole $models "$audio" "$script"

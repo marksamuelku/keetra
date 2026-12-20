@@ -31,7 +31,7 @@ run: build
 
 # AUDIO=<file> SCRIPT=<text file> measures another recording against its script.
 bench:
-	Tools/SpeechBench/run.sh $(AUDIO) $(SCRIPT)
+	Tools/SpeechBench/run.sh $(if $(AUDIO),"$(AUDIO)") $(if $(SCRIPT),"$(SCRIPT)")
 
 # Redraws the app icon's PNGs from design/icon/. Run it after editing those SVGs and commit both.
 icon:

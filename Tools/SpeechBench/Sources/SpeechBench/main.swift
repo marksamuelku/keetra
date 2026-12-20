@@ -52,10 +52,6 @@ func report(_ label: String, _ value: Double, _ unit: String) {
   )
 }
 
-func readSamples(_ path: String) throws -> [Float] {
-  try AudioConverter().resampleAudioFile(URL(fileURLWithPath: path))
-}
-
 func makeBuffer(_ samples: ArraySlice<Float>) -> sending AVAudioPCMBuffer {
   let format = AVAudioFormat(standardFormatWithSampleRate: 16_000, channels: 1)!
   let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(samples.count))!
@@ -64,19 +60,15 @@ func makeBuffer(_ samples: ArraySlice<Float>) -> sending AVAudioPCMBuffer {
   return buffer
 }
 
-func transcribeWhole(_ samples: [Float], with models: AsrModels) async throws -> String {
-  let manager = AsrManager(models: models)
-  var state = TdtDecoderState.make()
-  let text = try await manager.transcribe(samples, decoderState: &state).text
-  await manager.cleanup()
-  return text
-}
-
 func runWhole(models directory: URL, samples: [Float], script: String) async throws {
   var models: AsrModels?
   let load = try await seconds { models = try await AsrModels.load(from: directory) }
+  let manager = AsrManager(models: models)
+  var state = TdtDecoderState.make()
   var text = ""
-  let pass = try await seconds { text = try await transcribeWhole(samples, with: models!) }
+  let pass = try await seconds {
+    text = try await manager.transcribe(samples, decoderState: &state).text
+  }
   print("Whole recording")
   report("model load from disk", load, "s")
   report("time to transcribe", pass, "s")
@@ -118,6 +110,10 @@ func runLive(
   let peak = Memory().peak
   await manager.cleanup()
   let sorted = await delays.value
+  guard !sorted.isEmpty else {
+    print("No words recognised in this audio")
+    exit(1)
+  }
 
   print("Live, \(chunk) s chunks (\(left) s before, \(right) s after)")
   report("delay, median", sorted[sorted.count / 2], "s")
@@ -161,7 +157,7 @@ if arguments[1] == "download" {
   print("Download")
   report("time", time, "s")
 } else {
-  let samples = try readSamples(arguments[3])
+  let samples = try AudioConverter().resampleAudioFile(URL(fileURLWithPath: arguments[3]))
   let script = try String(contentsOfFile: arguments[4], encoding: .utf8)
   switch arguments[1] {
   case "whole": try await runWhole(models: directory, samples: samples, script: script)
