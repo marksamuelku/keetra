@@ -1,0 +1,88 @@
+# Keetra
+
+<!--
+The whole product on one page: what it is, who it's for, what it does and what it won't do.
+Agents read this to judge whether a change fits. Update it in the same PR as any change to
+user-facing behaviour, user types or scope. Big features get their own spec in docs/specs/.
+-->
+
+## What it is
+
+Giving an AI coding agent good context is slow: people type long prompts, juggle loose screenshots
+and voice memos, or use cloud apps that upload their screen and voice. Keetra is a macOS app that
+records your voice, transcribes it on the Mac, and puts it in one timeline with your screenshots,
+files and typed notes, ready to paste into Claude Code or Cursor as Markdown.
+
+It is a capture-and-handoff tool, not a meeting note-taker. It is free and open source (MIT).
+
+## Who it's for
+
+- **Developers, product builders and technical operators on macOS:** they work with AI coding
+  agents every day and explain things faster by talking and showing than by typing. Many work on
+  private code, or don't want another account or subscription.
+
+## What it does
+
+The v1 scope. Nothing here is built yet unless `ARCHITECTURE.md` lists it.
+
+- Start and stop a capture from any app with a global hotkey, or from a floating bar (the HUD).
+- Record the microphone and transcribe it on the Mac with Parakeet. While recording, text appears
+  in short chunks, a little behind the voice. When recording stops, a final pass over the whole
+  recording replaces the chunks with a cleaner transcript.
+- Record before the speech model has finished downloading: the audio is saved, and the transcript
+  is filled in once the model is ready.
+- Take region screenshots, drop in files, and type or paste notes during or after a recording.
+- Star a moment to mark it as important.
+- See everything in one timeline, in time order.
+- Search past captures from the list.
+- Correct transcript text in place. The raw transcript is kept.
+- Open a screenshot at full size and zoom in.
+- Copy a capture as Markdown, or export its folder.
+- Keep each capture as a plain folder on disk that any tool can read.
+
+## What it won't do
+
+- Summaries, action items or a notes drawer: agents work better with the raw timestamped
+  transcript, screenshots and files.
+- Accounts, payments, sync or hosted links: captures stay on the Mac.
+- A Library or Projects sidebar: the list of captures and search are enough.
+- Intel Macs, iOS, Windows or Linux: one audio and speech code path.
+
+## Later
+
+<!-- Product scope already decided for later. A request that matches a line here, or falls
+outside the scope above, is filed as an issue labelled `later`; this list doesn't grow from it. -->
+
+Right after v1, in this order:
+
+- Computer audio, recorded beside the microphone and tagged in the timeline.
+- Automatic screenshots when the screen changes.
+- A local `keetra` CLI and MCP server, so Claude Code and Cursor can read captures directly.
+
+After that:
+
+- Opt-in auto-titling or light cleanup with a local LLM (Ollama). It always keeps the full raw
+  transcript.
+- A language picker, and Whisper for languages Parakeet doesn't cover, such as Tagalog.
+- Docs site (agent-kit docs skill).
+
+## Hard limits
+
+<!-- Constraints no change may break: budget, hosting, compliance, platforms, data rules. This
+section is their one home, and the review reads it: CLAUDE.md, DESIGN.md and specs point here
+rather than restate a limit, so a changed limit changes in one place. -->
+
+- **Privacy:** Keetra never uploads captures, has no accounts and sends no telemetry. Its only
+  network use is downloading models and checking for updates with Sparkle against GitHub Releases.
+  What the user copies or hands to an agent follows that agent's own provider, and product copy
+  says so. Never claim that Keetra makes no network requests at all.
+- **Raw data:** nothing Keetra does may replace or drop the audio or the raw transcript, which is
+  the final pass's output. The user's edits are saved beside it. Live chunks are temporary.
+- **Storage:** a capture's folder is the source of truth. The search index can be deleted and
+  rebuilt from the folders.
+- **Platform:** Apple Silicon only, macOS 15 or later.
+- **Budget:** $0. No paid Apple Developer account, so releases aren't notarized.
+- **Distribution:** outside the Mac App Store: a Homebrew cask in `marksamuelku/tap`, a DMG and zip
+  on GitHub Releases, and Sparkle updates. Every release is signed with the same self-signed
+  certificate, because macOS ties Microphone and Screen Recording permission to the signature.
+- **Language:** English at launch.

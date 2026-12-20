@@ -1,0 +1,52 @@
+# XcodeGen spec. `make install` turns it into Keetra.xcodeproj, which is gitignored.
+name: Keetra
+options:
+  bundleIdPrefix: dev.marksamuelku
+  deploymentTarget:
+    macOS: "15.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    ARCHS: arm64
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "0.1.0"
+    # Ad-hoc signing for local and CI builds. Release signing (a stable self-signed
+    # certificate) is the release workflow's job.
+    CODE_SIGN_IDENTITY: "-"
+    CODE_SIGN_STYLE: Manual
+    DEVELOPMENT_TEAM: ""
+targets:
+  Keetra:
+    type: application
+    platform: macOS
+    sources: [Keetra]
+    scheme:
+      testTargets: [KeetraTests]
+    # The hardened runtime refuses the microphone without this entitlement.
+    entitlements:
+      path: Keetra/Keetra.entitlements
+      properties:
+        com.apple.security.device.audio-input: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.marksamuelku.Keetra
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Keetra
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.developer-tools
+        INFOPLIST_KEY_NSMicrophoneUsageDescription: Keetra records your voice and transcribes it on this Mac.
+        ENABLE_HARDENED_RUNTIME: YES
+      # A Debug build must not share the installed app's user defaults. A QA build appends
+      # `.<issue>` (`make build QA=<issue>`), so parallel QA rounds don't share them either.
+      configs:
+        Debug:
+          PRODUCT_BUNDLE_IDENTIFIER: dev.marksamuelku.Keetra.debug$(QA_BUNDLE_SUFFIX)
+  KeetraTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources: [KeetraTests]
+    dependencies:
+      - target: Keetra
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES

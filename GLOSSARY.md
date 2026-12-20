@@ -1,0 +1,22 @@
+# Glossary
+
+<!--
+The project's domain terms. Agents use these words in code, tickets, specs and UI copy, and
+avoid the synonyms listed. Add a term when it first appears; update it in the same PR when its
+meaning changes. Alphabetical.
+-->
+
+| Term | Meaning | Avoid |
+|---|---|---|
+| Capture | One recording session and everything added to it, kept as one folder. | session, note, recording (for the whole thing) |
+| Chunk | A short piece of transcript that appears while recording. | partial, segment |
+| Entry | One item in a timeline: transcript text, a screenshot, a file or a typed note. | event, block |
+| Export folder | Saving a copy of a capture's folder somewhere else. | share |
+| Final pass | The transcription of the whole recording after it stops, which replaces the chunks. | cleanup, reprocessing |
+| HUD | The horizontal floating bar at the bottom centre of the active display. | overlay, widget, pill |
+| Pending transcript | Audio that is saved but not transcribed yet, because the model isn't ready. | queued, processing |
+| Raw transcript | The final pass's output, kept unchanged when the user edits the text. | original, backup |
+| Speech model | The on-device model that turns audio into text. In v1 that is Parakeet TDT v3. | AI, engine |
+| Star | A mark the user puts on a moment to say it matters. | bookmark, favourite, flag |
+| Timeline | All entries of one capture, in time order. | feed, transcript (for the whole list) |
+| Typed note | Text the user types or pastes into a capture. | comment, thought |
