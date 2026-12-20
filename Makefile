@@ -1,7 +1,7 @@
 # One-word commands for Kit config, the allow list and CI.
 XCB = xcodebuild -project Keetra.xcodeproj -scheme Keetra \
 	-destination 'platform=macOS,arch=arm64' -derivedDataPath .build/DerivedData -quiet
-SOURCES = Keetra KeetraTests
+SOURCES = Keetra KeetraTests scripts
 
 .PHONY: install build test fmt lint run icon
 
