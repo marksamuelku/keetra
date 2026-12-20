@@ -2,9 +2,10 @@
 
 - **Date:** 2026-12-21
 - **Status:** accepted
-- **Supersedes:** one part of `0005-hotkeys-and-region-screenshots.md`: that `RegisterEventHotKey`
-  fails for a combination another app has registered, and that this is how Keetra knows to show its
-  message. The rest of 0005 still holds.
+- **Supersedes:** two parts of `0005-hotkeys-and-region-screenshots.md`. First, that
+  `RegisterEventHotKey` fails for a combination another app has registered, and that this is how
+  Keetra knows to show its message. Second, that Keetra opens System Settings as soon as Screen
+  Recording permission is missing: see the last consequence below. The rest of 0005 still holds.
 
 ## Context
 
@@ -33,3 +34,6 @@ Rejected:
 - A hotkey that another app holds is not found. Both apps may then react to the key, or only one.
   The person sees no message.
 - A system shortcut changed while Keetra runs is found only at the next launch.
+- Screen Recording permission has the same limit: no public API tells a first request from an
+  earlier refusal. So the first screenshot without it asks macOS and shows a notice that fits both,
+  and only later ones open System Settings.

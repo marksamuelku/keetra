@@ -13,6 +13,7 @@ final class HUDPanel: NSPanel {
     collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
     // A panel hides when its app is inactive, and Keetra is inactive while the person works.
     hidesOnDeactivate = false
+    canHide = false
     isOpaque = false
     backgroundColor = .clear
     // The capsule draws its own, which follows its shape.
@@ -61,6 +62,8 @@ private struct HUD: View {
     .onGeometryChange(for: CGSize.self, of: \.size, action: resize)
     .foregroundStyle(Color.onSurface)
     .tint(Color.accent)
+    // Or the bar would be in the person's screenshot.
+    .opacity(model.isTakingScreenshot ? 0 : 1)
   }
 
   private var bar: some View {

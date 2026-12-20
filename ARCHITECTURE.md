@@ -86,7 +86,8 @@ model was loaded isn't lost. The chunks are in memory, and are saved in `entries
 **Screenshot.** The time is read when the person asks, before the selection. macOS's
 `screencapture -i` writes the region to a temporary folder; Escape writes nothing, and nothing is
 added. The image is then copied into `screenshots/` like a file. Without Screen Recording
-permission, Keetra opens its System Settings page instead.
+permission, the first press asks macOS and shows a notice, and later presses open its System
+Settings page.
 
 **Final pass.** Every capture with a `.transcript-pending` mark is transcribed from `audio.m4a`,
 newest first: at launch, when a recording starts (it loads the model), after Stop, and when a person
