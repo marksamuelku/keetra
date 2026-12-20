@@ -68,6 +68,11 @@ The one place kit skills and agents read project facts from. Change a fact here,
     a sample file. Delete the throwaway home when the round ends. This repository is public: never
     upload or quote the person's voice, its transcript, or a screenshot that shows anything but the
     QA app or a test image.
+  - Launch only an app that `make build QA=<n>` or `make build QA=granted` produced, never a copied,
+    re-signed or edited one: macOS refuses its mismatched signatures and puts an alert on the
+    person's screen (seen on #2's QA). After a crash at launch, read the newest report in
+    `~/Library/Logs/DiagnosticReports` before launching again. Test input that can crash the app
+    with a unit test first.
   - Quit only the QA app's PID, and check it is above 0 first: `NSRunningApplication` returns -1 for
     an app that has exited, and `kill(-1)` kills every process the person owns.
 - **Copy into worktrees:** none (gitignored files a new worktree needs)
