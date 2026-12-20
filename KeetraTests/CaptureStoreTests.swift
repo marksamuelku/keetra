@@ -41,6 +41,27 @@ struct CaptureStoreTests {
     writer.close()
   }
 
+  @Test func doesNotFinishACaptureThatAnotherCopyHolds() async throws {
+    let capture = try store.create(startedAt: startedAt)
+    try recordTwoSeconds(into: capture).close()
+    let lock = try FileHandle.recordingLock(on: capture.workingAudio)
+
+    await #expect(throws: POSIXError.self) { try await store.finish(capture) }
+    #expect(try files(in: capture) == ["capture.json", "recording.caf"])
+    withExtendedLifetime(lock) {}
+  }
+
+  @Test func twoCopiesCanRecoverAtOnce() async throws {
+    let capture = try store.create(startedAt: startedAt)
+    try recordTwoSeconds(into: capture).close()
+
+    async let first = store.recoverInterrupted()
+    async let second = store.recoverInterrupted()
+    let failures = try await first + second
+    #expect(failures.isEmpty)
+    #expect(try files(in: capture) == ["audio.m4a", "capture.json"])
+  }
+
   @Test(arguments: ["", "not audio"])
   func keepsARecordingThatCannotBeRead(contents: String) async throws {
     let capture = try store.create(startedAt: startedAt)

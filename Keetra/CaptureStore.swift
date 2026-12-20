@@ -59,8 +59,11 @@ struct CaptureStore: Sendable {
 
   /// Turns the working audio into `audio.m4a`. The working audio is deleted last, so a crash at any
   /// point leaves a capture that can be finished again. Returns false, and removes the folder, when no
-  /// audio was recorded.
+  /// audio was recorded. Throws `EAGAIN` while another copy of Keetra, such as a debug build, records
+  /// into it or finishes it.
   func finish(_ capture: Capture) async throws -> Bool {
+    let lock = try FileHandle.recordingLock(on: capture.workingAudio)
+    defer { try? lock.close() }
     let recording: AVAudioFile
     do {
       recording = try AVAudioFile(forReading: capture.workingAudio)
@@ -98,10 +101,10 @@ struct CaptureStore: Sendable {
     var failures: [any Error] = []
     for capture in try await captures() where capture.audio == .unfinished {
       do {
-        // Another running copy of Keetra, such as a debug build, may still be recording into it.
-        guard let lock = try FileHandle.recordingLock(on: capture.workingAudio) else { continue }
-        defer { try? lock.close() }
         _ = try await finish(capture)
+      } catch let error as POSIXError where error.code == .EAGAIN || error.code == .ENOENT {
+        // Another copy holds it, or finished it after this one listed the folders.
+        continue
       } catch {
         Self.logger.error("Couldn't finish an interrupted capture: \(error)")
         failures.append(error)
@@ -122,14 +125,11 @@ struct CaptureStore: Sendable {
 
 extension FileHandle {
   /// Marks a file as being recorded into, across processes, until the handle closes. The system
-  /// closes it when the process ends, so a crash never leaves a lock behind. Returns nil when
+  /// closes it when the process ends, so a crash never leaves a lock behind. Throws `EAGAIN` when
   /// another handle holds the lock.
-  static func recordingLock(on file: URL) throws -> FileHandle? {
+  static func recordingLock(on file: URL) throws -> FileHandle {
     let descriptor = open(file.path, O_RDONLY | O_EXLOCK | O_NONBLOCK | O_CLOEXEC)
-    if descriptor < 0 {
-      guard errno == EWOULDBLOCK else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
-      return nil
-    }
+    if descriptor < 0 { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
     return FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
   }
 }

@@ -56,7 +56,7 @@ private struct CaptureRow: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 4) {
       Text("Untitled capture")
-        .font(.titleText)
+        .font(.headlineMedium)
         .foregroundStyle(Color.onSurface)
       HStack(spacing: 8) {
         Text(capture.startedAt, format: .dateTime.hour().minute())

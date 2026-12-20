@@ -17,10 +17,11 @@ final class MicrophoneRecorder {
   init(file: URL) throws {
     writer = try AudioWriter(file: file)
     (levels, continuation) = AsyncThrowingStream.makeStream(bufferingPolicy: .bufferingNewest(1))
+    // Subscribed before the engine starts, because a change during the start would be missed.
+    let changes = NotificationCenter.default
+      .notifications(named: .AVAudioEngineConfigurationChange, object: engine).map { _ in }
     try listen()
-    deviceChanges = Task { [weak self, engine] in
-      let changes = NotificationCenter.default
-        .notifications(named: .AVAudioEngineConfigurationChange, object: engine).map { _ in }
+    deviceChanges = Task { [weak self] in
       for await _ in changes {
         guard let self else { return }
         do {

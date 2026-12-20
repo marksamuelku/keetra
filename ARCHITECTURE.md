@@ -57,7 +57,8 @@ last.
 
 **Recovery.** At launch, every folder that still has a `recording.caf` goes through the same export.
 A file lock on `recording.caf` keeps a second copy of the app, such as a debug build, away from a
-recording in progress. When the export fails, `recording.caf` stays and the next launch tries again. A folder without any
-audio is listed and never removed: another copy of the app may be about to record into it.
+capture that is being recorded or saved. When the export fails, `recording.caf` stays and the next
+launch tries again. A folder without any audio is listed and never removed: another copy of the app
+may be about to record into it.
 
 Planned: transcript chunks and the timeline.

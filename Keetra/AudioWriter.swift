@@ -24,10 +24,7 @@ final class AudioWriter: Sendable {
         AVLinearPCMIsFloatKey: false,
       ],
       commonFormat: .pcmFormatFloat32, interleaved: false)
-    guard let lock = try FileHandle.recordingLock(on: url) else {
-      throw CocoaError(.fileWriteNoPermission)
-    }
-    state = Mutex(State(file: file, lock: lock))
+    state = Mutex(State(file: file, lock: try FileHandle.recordingLock(on: url)))
   }
 
   /// Returns the buffer's level, from 0 (silent) to 1. The format may change between calls, as it
