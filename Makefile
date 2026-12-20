@@ -1,9 +1,9 @@
 # One-word commands for Kit config, the allow list and CI.
 XCB = xcodebuild -project Keetra.xcodeproj -scheme Keetra \
 	-destination 'platform=macOS,arch=arm64' -derivedDataPath .build/DerivedData -quiet
-SOURCES = Keetra KeetraTests
+SOURCES = Keetra KeetraTests Tools
 
-.PHONY: install build test fmt lint run
+.PHONY: install build test fmt lint run bench
 
 install:
 	xcodegen generate --quiet
@@ -23,3 +23,7 @@ lint:
 
 run: build
 	open .build/DerivedData/Build/Products/Debug/Keetra.app
+
+# AUDIO=<file> SCRIPT=<text file> measures another recording against its script.
+bench:
+	Tools/SpeechBench/run.sh $(AUDIO) $(SCRIPT)

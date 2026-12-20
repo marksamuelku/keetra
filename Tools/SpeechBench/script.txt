@@ -1,0 +1,11 @@
+I want to walk through the bug I found in the export screen this morning. When you open a capture and press the export button, the sheet appears, but the folder name is empty. If you type a name and press return, nothing happens. You have to click the save button with the mouse.
+
+I think the problem is in the view model. The default name is computed before the capture has finished loading, so it falls back to an empty string. The fix is probably to compute the name when the sheet opens, and not when the window is created.
+
+While you are in that file, please look at the error message as well. Right now it says that something went wrong, which does not help anybody. It should say which folder could not be written, and offer to choose another one.
+
+The second thing is the search field. Typing is slow when there are more than a few hundred captures. I recorded a trace, and most of the time is spent reading files from the disk on the main thread. We already have a database index for this, so the search should use the index and never touch the files.
+
+Please write a failing test before you change anything. The test should create three captures, delete the index, and check that the search still finds all of them after the index has been rebuilt. Do not add a new dependency for this.
+
+The last thing is a small design change. The stop button is too close to the screenshot button, and I keep pressing the wrong one. Move them apart, and make the stop button a little wider. Keep the colors as they are. When you are done, run the linter, build the project, and open a pull request with a short summary of what changed and why.
