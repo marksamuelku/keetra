@@ -9,24 +9,36 @@ docs/decisions/, not here.
 
 ## Overview
 
-One native macOS app with no server. Today it is a skeleton: a window with an empty state.
+One native macOS app with no server. Today it records the microphone into capture
+folders and lists them.
 The sections below say what is planned; the ticket that builds a part moves it into Parts.
 
 ## Parts
 
 | Part | Where | Owns |
 |---|---|---|
-| App | `Keetra/` | The app's entry point and main window |
+| App | `Keetra/KeetraApp.swift`, `Keetra/MainView.swift` and the views it holds | The entry point and the two-pane window |
+| Theme | `Keetra/Theme.swift`, `Keetra/Fonts/` | `DESIGN.md`'s colour and type tokens, button styles, and the bundled Fraunces (OFL) |
+| Capture model | `Keetra/CaptureModel.swift` | What the window shows: the recording's state, the list, the selection and the current problem |
+| Capture store | `Keetra/CaptureStore.swift` | Reading, writing and recovering capture folders |
+| Recorder | `Keetra/MicrophoneRecorder.swift`, `Keetra/AudioWriter.swift` | The microphone, and writing its buffers to disk off the main thread |
 | App icon sources | `design/icon/` | The SVGs that `make icon` exports into `Keetra/Assets.xcassets` |
 | Tests | `KeetraTests/` | Swift Testing tests, run inside the app |
 
 ## Data
 
-Nothing is stored yet. Planned: one folder per capture under
-`~/Library/Application Support/Keetra/Captures`, holding `capture.md`, `audio.m4a`, `screenshots/`,
-`files/` and a small metadata JSON file. `capture.md` holds the text with the user's edits; the raw
-transcript is kept unchanged beside it. A `.transcript-pending` file marks audio that still needs
-transcribing. A local SQLite index serves search and can be rebuilt from the folders.
+One folder per capture under `~/Library/Application Support/Keetra/Captures`, named by its start
+time. The list is read from these folders; nothing else stores it.
+
+| File | Holds |
+|---|---|
+| `capture.json` | `startedAt`, and `duration` in seconds once the audio is saved |
+| `audio.m4a` | The finished recording |
+| `recording.caf` | The audio while recording. While it exists, `audio.m4a` is missing or may be cut short |
+
+Planned: `capture.md`, `screenshots/` and `files/`. `capture.md` holds the text with the user's
+edits; the raw transcript is kept unchanged beside it. A `.transcript-pending` file marks audio that
+still needs transcribing. A local SQLite index serves search and can be rebuilt from the folders.
 
 ## External services
 
@@ -39,5 +51,15 @@ None yet. Planned:
 
 ## Flows
 
-None yet. The first to document is a recording: microphone, audio file, transcript chunks,
-timeline.
+**Recording.** Record creates the folder and `capture.json`, then the microphone's buffers are
+written to `recording.caf` as they arrive. CAF stays readable when the app dies; an unclosed `.m4a`
+doesn't. Stop exports `audio.m4a`, adds the duration to `capture.json`, and deletes `recording.caf`
+last.
+
+**Recovery.** At launch, every folder that still has a `recording.caf` goes through the same export.
+A file lock on `recording.caf` keeps a second copy of the app, such as a debug build, away from a
+capture that is being recorded or saved. When the export fails, `recording.caf` stays and the next
+launch tries again. A folder without any audio is listed and never removed: another copy of the app
+may be about to record into it.
+
+Planned: transcript chunks and the timeline.

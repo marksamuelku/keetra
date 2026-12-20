@@ -17,8 +17,9 @@ build: install
 	$(XCB) build $(if $(QA),QA_BUNDLE_SUFFIX=.$(QA) \
 		$(if $(TEAM),CODE_SIGN_IDENTITY="Apple Development" DEVELOPMENT_TEAM=$(TEAM)))
 
+# The tests run inside the app, which reads its captures at launch: give it an empty home.
 test: install
-	$(XCB) test
+	TEST_RUNNER_CFFIXED_USER_HOME=$$(mktemp -d) $(XCB) test
 
 fmt:
 	swift format --in-place --recursive $(SOURCES)
