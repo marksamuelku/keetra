@@ -169,6 +169,41 @@ struct CaptureModelTests {
     #expect(FileManager.default.fileExists(atPath: exported.appending(path: path).path))
   }
 
+  @Test func aRetryThatFailsDoesNotTryAgainByItself() async throws {
+    _ = try await pendingCapture()
+    let recognizer = FakeRecognizer(failingLoads: 3)
+    let model = model(recognizer)
+    await model.load()
+    #expect(await recognizer.loads == 1)
+
+    await model.retryTranscripts()
+
+    #expect(await recognizer.loads == 2)
+    #expect(model.speech.status == .failed)
+  }
+
+  @Test func theFinalPassWaitsForAnExport() async throws {
+    let capture = try await pendingCapture()
+    let files = capture.folder.appending(path: "files")
+    try FileManager.default.createDirectory(at: files, withIntermediateDirectories: false)
+    // Enough to keep the copy busy while the final pass ends.
+    for number in 0..<2000 { try Data().write(to: files.appending(path: "\(number)")) }
+    let model = model(FakeRecognizer(failingPasses: 1))
+    await model.load()
+    let directory = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+
+    let pending = try #require(model.captures.first)
+    async let isExported = model.export(pending, to: directory)
+    await model.retryTranscripts()
+
+    #expect(await isExported)
+    #expect(model.captures.first?.entries == [final])
+    let copied = try FileManager.default.contentsOfDirectory(
+      atPath: directory.appending(path: capture.id).path)
+    #expect(copied.contains(".transcript-pending") != copied.contains("transcript.json"))
+  }
+
   private let final = Entry(time: 1, content: .transcript(text: "Final."))
 
   private func model(_ recognizer: FakeRecognizer) -> CaptureModel {

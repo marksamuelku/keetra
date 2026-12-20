@@ -58,6 +58,7 @@ final class CaptureModel {
   @ObservationIgnored private var isWorkingThroughPending = false
   @ObservationIgnored private var following: Task<Void, Never>?
   private var filesBeingAdded = 0
+  @ObservationIgnored private var runningExports = 0
   private var current: (capture: Capture, recorder: MicrophoneRecorder)?
   private let store: CaptureStore
   private let logger = Logger(subsystem: "dev.marksamuelku.Keetra", category: "recording")
@@ -94,7 +95,7 @@ final class CaptureModel {
 
   func load() async {
     // Not after the recovery below, which can take a while.
-    if case .downloading = speech.status { Task { await loadSpeechModel() } }
+    if case .downloading = speech.status { Task { try? await speech.use { _ in } } }
     do {
       let failures = try await store.recoverInterrupted()
       if !failures.isEmpty {
@@ -174,7 +175,8 @@ final class CaptureModel {
   /// Downloads the model again if that failed, and runs the final passes that failed.
   func retryTranscripts() async {
     failedTranscripts = []
-    await loadSpeechModel()
+    // `speech.status` shows a failure, and the pending captures would load the model again at once.
+    guard (try? await speech.use { _ in }) != nil else { return }
     await transcribePending()
   }
 
@@ -225,6 +227,8 @@ final class CaptureModel {
 
   func export(_ capture: Capture, to directory: URL) async -> Bool {
     problem = nil
+    runningExports += 1
+    defer { runningExports -= 1 }
     do {
       try await store.export(capture, to: directory)
       return true
@@ -256,11 +260,6 @@ final class CaptureModel {
     }
   }
 
-  private func loadSpeechModel() async {
-    // `speech.status` shows a failure.
-    try? await speech.use { _ in }
-  }
-
   private func followSpeech(in capture: Capture) async {
     do {
       try await speech.follow(capture.workingAudio) { [weak self] words in
@@ -287,7 +286,10 @@ final class CaptureModel {
         let words = try await speech.use { recognizer in
           transcribing = capture.id
           defer { transcribing = nil }
-          return try await recognizer.transcribe(capture.savedAudio)
+          let words = try await recognizer.transcribe(capture.savedAudio)
+          // Files that change during an export's copy can make it fail.
+          while runningExports > 0 { try await Task.sleep(for: .milliseconds(100)) }
+          return words
         }
         let entries = try store.saveTranscript(.transcript(from: words), to: capture)
         if let index = captures.firstIndex(where: { $0.id == capture.id }) {
