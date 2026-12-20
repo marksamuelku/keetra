@@ -119,7 +119,7 @@ actor Parakeet: SpeechRecognizer {
 
 /// Converts a growing file to the 16 kHz that the model takes. One converter serves the whole
 /// recording, because a new one for each piece would click where the pieces meet.
-private struct RecordingReader {
+struct RecordingReader {
   private let converter: AVAudioConverter
 
   init(format: AVAudioFormat) throws {

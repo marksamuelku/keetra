@@ -33,7 +33,9 @@ struct CapturePane: View {
       case .idle, .starting:
         if !model.captures.isEmpty {
           EmptyPane(title: "No capture selected", message: "Choose one from the list.")
-        } else if model.problem != .cannotReadCaptures {
+        } else if model.isListUnreadable {
+          EmptyPane(title: "Your captures can't be shown", message: "Reopen Keetra to try again.")
+        } else {
           EmptyPane(
             title: "No captures yet",
             message: "Click Record and start talking. Your capture appears in the list.")

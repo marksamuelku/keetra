@@ -79,6 +79,7 @@ private struct CaptureActions: View {
     HStack(spacing: 8) {
       Button(finished == .exported ? "Exported" : "Export folder") { isChoosingFolder = true }
         .buttonStyle(CapsuleButtonStyle(kind: .record))
+        .disabled(model.isCopyingFiles)
       Button(finished == .copied ? "Copied" : "Copy as Markdown") {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(capture.markdown(root: capture.folder), forType: .string)

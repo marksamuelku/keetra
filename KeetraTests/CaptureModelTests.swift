@@ -48,6 +48,37 @@ struct CaptureModelTests {
     #expect(reasons.count == 1 && reasons[0].contains(file.lastPathComponent))
   }
 
+  @Test func theNoticeNamesAnAddedFolderWithAnUnreadableFile() async throws {
+    let model = try await modelWithOpenCapture()
+    let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    let inner = folder.appending(path: "inner.txt")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+    try Data("one".utf8).write(to: inner)
+    try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: inner.path)
+
+    await model.addFiles([folder])
+
+    guard case .cannotAddFiles(let reasons) = model.problem else {
+      Issue.record("No problem is shown")
+      return
+    }
+    #expect(reasons.count == 1 && reasons[0].hasPrefix("“\(folder.lastPathComponent)”"))
+    #expect(model.selectedCapture?.entries.isEmpty == true)
+  }
+
+  @Test func anUnreadableListIsRememberedAfterTheNoticeIsDismissed() async throws {
+    try FileManager.default.createDirectory(
+      at: store.root.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try Data().write(to: store.root)
+    let model = model(FakeRecognizer())
+    await model.load()
+    #expect(model.problem == .cannotReadCaptures)
+
+    model.dismissProblem()
+
+    #expect(model.isListUnreadable)
+  }
+
   @Test func aNoteThatCannotBeSavedIsReported() async throws {
     let model = try await modelWithOpenCapture()
     #expect(model.addNote("a"))
@@ -97,6 +128,45 @@ struct CaptureModelTests {
 
     while model.captures.first?.isTranscriptPending == true { await model.retryTranscripts() }
     #expect(model.captures.first?.entries == [final])
+  }
+
+  @Test func everyCopyOfACaptureHoldsItsEntriesInTimeOrder() async throws {
+    let capture = try await pendingCapture()
+    let file = URL.temporaryDirectory.appending(path: "\(UUID().uuidString).txt")
+    try Data("one".utf8).write(to: file)
+    let added = Entry(time: 2, content: try await store.copyFile(file, into: capture))
+    let early = Entry(time: 0.2, content: .note(text: "early"))
+    _ = try store.add(added, to: capture)
+    _ = try store.add(early, to: capture)
+    try store.saveChunks(
+      [0, 3].map { Entry(time: $0, content: .transcript(text: "chunk")) }, to: capture)
+    let model = model(FakeRecognizer())
+
+    await model.load()
+    model.selection = capture.id
+    #expect(model.addNote("late"))
+
+    let shown = try #require(model.selectedCapture)
+    #expect(shown.entries == [early, final, added, Entry(time: 2, content: .note(text: "late"))])
+    let path = "files/\(file.lastPathComponent)"
+    let blocks = [
+      "[0:00] Typed note:", "early", "[0:01] Final.", "[0:02] File: `\(path)`",
+      "[0:02] Typed note:", "late\n",
+    ]
+    #expect(shown.markdown().components(separatedBy: "\n\n").dropFirst() == blocks[...])
+    #expect(
+      shown.markdown(root: shown.folder)
+        == shown.markdown().replacing(path, with: "\(shown.folder.path)/\(path)"))
+
+    let directory = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    #expect(await model.export(shown, to: directory))
+    let exported = directory.appending(path: shown.id)
+    #expect(
+      try String(contentsOf: exported.appending(path: "capture.md"), encoding: .utf8)
+        == shown.markdown())
+    #expect(try await CaptureStore(root: directory).captures().first?.entries == shown.entries)
+    #expect(FileManager.default.fileExists(atPath: exported.appending(path: path).path))
   }
 
   private let final = Entry(time: 1, content: .transcript(text: "Final."))

@@ -181,16 +181,21 @@ struct CaptureStore: Sendable {
     guard fileManager.fileExists(atPath: source.path) else {
       throw CocoaError(.fileReadNoSuchFile, userInfo: [NSFilePathErrorKey: source.path])
     }
-    guard fileManager.isReadableFile(atPath: source.path) else {
+    let linked = source.resolvingSymlinksInPath()
+    let original = try URL(
+      resolvingAliasFileAt: linked, options: [.withoutUI, .withoutMounting])
+    guard fileManager.isReadableFile(atPath: original.path) else {
       throw CocoaError(.fileReadNoPermission, userInfo: [NSFilePathErrorKey: source.path])
     }
     // Under a hidden name first, so a copy that is cut off never looks complete.
     let partial = directory.appending(path: ".\(UUID().uuidString)")
     defer { try? fileManager.removeItem(at: partial) }
-    try fileManager.copyItem(at: source.resolvingSymlinksInPath(), to: partial)
+    try fileManager.copyItem(at: original, to: partial)
     // A file locked in Finder stays locked when copied, and then can't be moved.
     try fileManager.setAttributes([.immutable: false], ofItemAtPath: partial.path)
-    var copy = directory.appending(path: source.lastPathComponent)
+    // Finder names an alias "plan.md alias", which hides the file's type.
+    let name = (original.path == linked.path ? source : original).lastPathComponent as NSString
+    var copy = directory.appending(path: name as String)
     var number = 1
     while true {
       do {
@@ -200,7 +205,6 @@ struct CaptureStore: Sendable {
         number += 1
         // NSString, because URL takes the ".07 ABCD" that ends a capture's folder name for an
         // extension.
-        let name = source.lastPathComponent as NSString
         let suffix = name.pathExtension.isEmpty ? "" : ".\(name.pathExtension)"
         copy = directory.appending(path: "\(name.deletingPathExtension) \(number)\(suffix)")
       }
