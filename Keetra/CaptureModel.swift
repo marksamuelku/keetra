@@ -74,8 +74,7 @@ final class CaptureModel {
       return
     }
     do {
-      let startedAt = Date.now
-      let capture = try store.create(startedAt: startedAt)
+      let capture = try store.create(startedAt: .now)
       do {
         current = (capture, try MicrophoneRecorder(file: capture.workingAudio))
       } catch {
