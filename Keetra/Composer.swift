@@ -6,6 +6,7 @@ struct Composer: View {
   @Binding var draft: String
   @State private var isChoosingFiles = false
   @State private var isWritingWhileRecording = false
+  @State private var selection: TextSelection?
   @FocusState private var isFieldFocused: Bool
 
   var body: some View {
@@ -16,7 +17,14 @@ struct Composer: View {
           isWritingWhileRecording = true
           // In the next update: asked for while the field is being added, SwiftUI gives the focus to
           // the capture list.
-          DispatchQueue.main.async { isFieldFocused = true }
+          DispatchQueue.main.async {
+            isFieldFocused = true
+            // One update later still, because taking the focus selects the whole draft, and the next
+            // key would replace it.
+            DispatchQueue.main.async {
+              selection = TextSelection(insertionPoint: draft.endIndex)
+            }
+          }
         }
         if model.isCopyingFiles {
           ProgressView().controlSize(.small)
@@ -55,7 +63,7 @@ struct Composer: View {
   private var field: some View {
     HStack(alignment: .bottom, spacing: 8) {
       TextField(
-        "Note", text: $draft,
+        "Note", text: $draft, selection: $selection,
         prompt: Text("Type or paste a note").foregroundStyle(Color.onSurfaceMuted), axis: .vertical
       )
       .textFieldStyle(.plain)
@@ -92,6 +100,7 @@ struct Composer: View {
 
   private func addNote() {
     guard !isDraftBlank, model.addNote(draft) else { return }
+    selection = nil
     draft = ""
     isWritingWhileRecording = false
   }
