@@ -1,9 +1,9 @@
 # One-word commands for Kit config, the allow list and CI.
 XCB = xcodebuild -project Keetra.xcodeproj -scheme Keetra \
 	-destination 'platform=macOS,arch=arm64' -derivedDataPath .build/DerivedData -quiet
-SOURCES = Keetra KeetraTests scripts
+SOURCES = Keetra KeetraTests Tools scripts
 
-.PHONY: install build test fmt lint run icon
+.PHONY: install build test fmt lint run bench icon
 
 install:
 	xcodegen generate --quiet
@@ -29,6 +29,10 @@ lint:
 
 run: build
 	open .build/DerivedData/Build/Products/Debug/Keetra.app
+
+# AUDIO=<file> SCRIPT=<text file> measures another recording against its script.
+bench:
+	Tools/SpeechBench/run.sh $(if $(AUDIO),"$(AUDIO)") $(if $(SCRIPT),"$(SCRIPT)")
 
 # Redraws the app icon's PNGs from design/icon/. Run it after editing those SVGs and commit both.
 icon:
