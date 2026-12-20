@@ -18,6 +18,7 @@ The sections below say what is planned; the ticket that builds a part moves it i
 |---|---|---|
 | App | `Keetra/` | The app's entry point and main window |
 | Tests | `KeetraTests/` | Swift Testing tests, run inside the app |
+| Speech benchmark | `Tools/SpeechBench/` | A separate Swift package that measures Parakeet through FluidAudio. `make bench` runs it; the app doesn't link it and CI doesn't build it |
 
 ## Data
 
@@ -29,11 +30,11 @@ transcribing. A local SQLite index serves search and can be rebuilt from the fol
 
 ## External services
 
-None yet. Planned:
+The app uses none yet. The speech benchmark already downloads the model from Hugging Face. Planned:
 
 | Service | Used for | Config |
 |---|---|---|
-| Hugging Face | Downloading the Parakeet model, through FluidAudio | none |
+| Hugging Face (`huggingface.co`, and its file host, today `us.aws.cdn.hf.co`) | Downloading the Parakeet model, through FluidAudio | none |
 | GitHub Releases | Sparkle's appcast and app downloads | none |
 
 ## Flows

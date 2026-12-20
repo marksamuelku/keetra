@@ -1,0 +1,82 @@
+# 0002. Live text uses 3-second chunks from Parakeet v3
+
+- **Date:** 2026-12-20
+- **Status:** accepted
+
+## Context
+
+`0001-stack.md` chose one model, Parakeet TDT v3 through FluidAudio, for both the live chunks and
+the final pass, and left the delay and accuracy of the chunks unverified. `make bench` measures
+them. FluidAudio's `SlidingWindowAsrManager` decodes a window of at most 15 s: the new chunk, some
+audio before it, and some after it.
+
+Measured with FluidAudio 0.18.7 and its default v3 encoder on an Apple M3 with 16 GB, macOS 27.2.1.
+
+`make bench`, 89 s of speech made with `say`, played at real speed:
+
+| Chunk (before + after) | Delay, median | Delay, 95th percentile | Word error rate | Peak memory |
+|---|---|---|---|---|
+| 2 s (11 + 2) | 1.18 s | 2.18 s | 0.65% | 527 MB |
+| 3 s (10 + 2) | 1.59 s | 3.09 s | 0.00% | 527 MB |
+| 5 s (8 + 2) | 2.58 s | 5.07 s | 0.00% | 527 MB |
+| 11 s (2 + 2), FluidAudio's default | 5.61 s | 10.89 s | 0.32% | 527 MB |
+| Whole recording | none: 0.37 s in all | | 0.00% | 569 MB |
+
+Made speech is too easy to tell the lengths apart. So the same windows also ran over eight people
+reading, one chapter each from Mini LibriSpeech (`dev-clean-2`, CC BY 4.0), 6,140 words in all. A
+lost passage is a gap of four words or more.
+
+| Chunk (before + after) | Word error rate | Lost passages | Longest |
+|---|---|---|---|
+| 1 s (12 + 2) | 5.54% | 1 | 8 words |
+| 2 s (11 + 2) | 4.64% | 1 | 16 words |
+| 3 s (10 + 2) | 4.30% | 3 | 8 words |
+| 5 s (8 + 2) | 4.82% | 9 | 40 words |
+| 8 s (5 + 2) | 4.07% | 5 | 25 words |
+| 11 s (2 + 2) | 7.75% | 16 | 58 words |
+| Whole recording | 2.88% | 0 | none |
+
+The second table was fed faster than real time, which changes the delay but not the windows. One
+chapter repeated at real speed with 3 s chunks gave the same error rate, 4.85%, with a delay of
+1.61 s median and 4.70 s at the 95th percentile.
+
+The model:
+
+- The download is 483 MB.
+- It loads from disk in 0.1 to 0.3 s. The first load after a download takes about 18 s, while
+  macOS prepares it for the Neural Engine.
+- Unloading gives the memory back: 561 MB loaded, 58 MB within 0.1 s of `cleanup()`, and no growth
+  over three rounds. macOS keeps the model's 439 MB as a cache that it can reclaim and doesn't
+  charge to the app.
+
+## Decision
+
+One model serves both. Live text uses 3 s chunks with 10 s of audio before and 2 s after:
+`SlidingWindowAsrConfig(chunkSeconds: 3, leftContextSeconds: 10, rightContextSeconds: 2)`. The
+final pass transcribes the whole recording with `AsrManager` and replaces the chunks.
+
+Rejected:
+
+- **2 s chunks:** 0.4 s sooner at the median, with slightly more errors and half again as many
+  decodes. The choice to take if 3 s feels slow in the HUD.
+- **5 s and longer:** later text and more or longer lost passages. 8 s has the lowest error rate of
+  the chunks, but its text would come far later.
+- **FluidAudio's default of 11 s:** the slowest and the least accurate.
+
+## Consequences
+
+- The first text appears 5 s into a recording, because a window needs its chunk and the 2 s after
+  it. A shorter recording gets its text only when it stops.
+- Live text makes about half again as many errors as the final pass, and can lose a few words. The
+  final pass isn't optional.
+- A window can correct words that the one before it showed. The HUD must show the manager's
+  `confirmedTranscript` and `volatileTranscript`, not join the text of each update.
+- Load the model once right after the download, so the 18 s don't fall in a recording. Until then,
+  a recording is a pending transcript.
+- FluidAudio contacts two hosts, both only to download a model: `huggingface.co`, for the file list
+  and small files, and `us.aws.cdn.hf.co`, where Hugging Face redirects the large ones. Hugging Face
+  picks the second and can change it. The environment variables `REGISTRY_URL` and
+  `MODEL_REGISTRY_URL` replace the first. Every measurement ran with the network denied.
+- Not measured: spontaneous or noisy speech, a real microphone, other Macs, battery use, and
+  FluidAudio's larger `int8V2` encoder, which it offers for text errors at some window sizes.
+- Run `make bench` again before taking a new FluidAudio version.
