@@ -36,15 +36,27 @@ lost passage is a gap of four words or more.
 | 11 s (2 + 2) | 7.75% | 16 | 58 words |
 | Whole recording | 2.88% | 0 | none |
 
-The second table was fed faster than real time, which changes the delay but not the windows. One
-chapter repeated at real speed with 3 s chunks gave the same error rate, 4.85%, with a delay of
-1.61 s median and 4.70 s at the 95th percentile.
+The chapters, as reader/chapter: 84/121550, 777/126732, 2428/83699, 3000/15664, 3536/23268,
+3576/138058, 3752/4944 and 5338/284437. Long ones stop after the sentence that passes 800 words.
+
+A temporary version of the benchmark made the second table. It fed the audio faster than real time,
+which changes the delay but not the windows. `make bench` on chapter 5338/284437, at real speed,
+gave the same error rates as that version:
+
+| Chapter 5338/284437 | Delay, median | Delay, 95th percentile | Word error rate |
+|---|---|---|---|
+| 2 s | 1.20 s | 2.88 s | 4.68% |
+| 3 s | 1.60 s | 4.71 s | 4.85% |
+| 5 s | 2.63 s | 7.43 s | 5.69% |
+| 11 s | 5.13 s | 10.84 s | 11.04% |
+| Whole recording | | | 3.51% |
 
 The model:
 
 - The download is 483 MB.
-- It loads from disk in 0.1 to 0.3 s. The first load after a download takes about 18 s, while
-  macOS prepares it for the Neural Engine.
+- It loads from disk in 0.1 to 0.3 s, also the first time after a download. macOS needs 17 to 19 s
+  to prepare the model for the Neural Engine, but FluidAudio's `AsrModels.download` does that as its
+  last step. A copy of the files at a new path needs it again.
 - Unloading gives the memory back: 561 MB loaded, 58 MB within 0.1 s of `cleanup()`, and no growth
   over three rounds. macOS keeps the model's 439 MB as a cache that it can reclaim and doesn't
   charge to the app.
@@ -71,12 +83,23 @@ Rejected:
   final pass isn't optional.
 - A window can correct words that the one before it showed. The HUD must show the manager's
   `confirmedTranscript` and `volatileTranscript`, not join the text of each update.
-- Load the model once right after the download, so the 18 s don't fall in a recording. Until then,
-  a recording is a pending transcript.
+- The download step ends 17 to 19 s after the last byte arrives, because it includes the
+  preparation. The app needs no warm-up of its own. Moving the model's files brings the wait back, at
+  the next load.
 - FluidAudio contacts two hosts, both only to download a model: `huggingface.co`, for the file list
   and small files, and `us.aws.cdn.hf.co`, where Hugging Face redirects the large ones. Hugging Face
   picks the second and can change it. The environment variables `REGISTRY_URL` and
-  `MODEL_REGISTRY_URL` replace the first. Every measurement ran with the network denied.
+  `MODEL_REGISTRY_URL` replace the first. `make bench` measures with the network denied.
 - Not measured: spontaneous or noisy speech, a real microphone, other Macs, battery use, and
   FluidAudio's larger `int8V2` encoder, which it offers for text errors at some window sizes.
-- Run `make bench` again before taking a new FluidAudio version.
+- Before taking a new FluidAudio version, run `make bench` on chapter 5338/284437 and compare it with
+  the table above. The made speech is too easy to show lost passages. Get `dev-clean-2.tar.gz` from
+  <https://www.openslr.org/31/>, then, in the chapter's folder:
+
+  ```sh
+  printf "file '%s'\n" *.flac > list.txt
+  ffmpeg -f concat -i list.txt -ar 16000 -ac 1 5338.wav
+  cut -d ' ' -f 2- *.trans.txt > 5338.txt
+  ```
+
+  and, in this repository, `make bench AUDIO=<path>/5338.wav SCRIPT=<path>/5338.txt`.
