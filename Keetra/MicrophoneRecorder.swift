@@ -5,6 +5,8 @@ import AVFoundation
 /// freeze the window on the main actor.
 actor MicrophoneRecorder {
   struct NoMicrophone: Error {}
+  /// The microphone started but sent no audio.
+  struct NoAudio: Error {}
 
   /// One level per buffer, from 0 to 1. Throws when recording can't go on; what was recorded until
   /// then is in the file.
@@ -15,7 +17,7 @@ actor MicrophoneRecorder {
   private let continuation: AsyncThrowingStream<Float, any Error>.Continuation
   private var deviceChanges: Task<Void, Never>?
 
-  /// Returns once the first audio is in the file.
+  /// Returns once the first audio is in the file, or throws `NoAudio` after 10 seconds without it.
   init(file: URL) async throws {
     writer = try AudioWriter(file: file)
     (levels, continuation) = AsyncThrowingStream.makeStream(bufferingPolicy: .bufferingNewest(1))
@@ -34,6 +36,12 @@ actor MicrophoneRecorder {
           }
         }
       }
+      // A cold start takes about 3 seconds, so the limit leaves room for a slow one.
+      let silence = Task { [continuation] in
+        try await Task.sleep(for: .seconds(10))
+        continuation.finish(throwing: NoAudio())
+      }
+      defer { silence.cancel() }
       var firstLevel = levels.makeAsyncIterator()
       _ = try await firstLevel.next()
     } catch {

@@ -150,7 +150,12 @@ final class CaptureModel {
       Task { await transcribePending() }
     } catch {
       logger.error("Couldn't start recording: \(error)")
-      problem = error is MicrophoneRecorder.NoMicrophone ? .noMicrophone : .cannotStart
+      problem =
+        switch error {
+        case is MicrophoneRecorder.NoMicrophone: .noMicrophone
+        case is MicrophoneRecorder.NoAudio: .nothingRecorded
+        default: .cannotStart
+        }
       phase = .idle
       return
     }
