@@ -10,6 +10,7 @@ struct ProblemNotice: View {
       VStack(alignment: .leading, spacing: 4) {
         Text(problem.title).font(.titleText)
         Text(problem.advice).font(.bodySmall).foregroundStyle(Color.onSurfaceMuted)
+          .fixedSize(horizontal: false, vertical: true)
         if problem == .microphoneRefused {
           Button("Open Microphone Settings") { openURL(Self.microphoneSettings) }
             .buttonStyle(CapsuleButtonStyle(kind: .primary))
@@ -39,6 +40,10 @@ extension CaptureModel.Problem {
     case .cannotRecover: "An interrupted capture isn't finished"
     case .unreadableRecording: "A recording can't be read"
     case .cannotReadCaptures: "Keetra can't read your captures"
+    case .cannotAddNote: "Your note wasn't added"
+    case .cannotAddFiles(let reasons):
+      reasons.count == 1 ? "A file wasn't added" : "\(reasons.count) files weren't added"
+    case .cannotExport: "The folder wasn't exported"
     }
   }
 
@@ -60,6 +65,11 @@ extension CaptureModel.Problem {
       """
     case .cannotReadCaptures:
       "Check that you can open Library/Application Support/Keetra in Finder, then reopen Keetra."
+    case .cannotAddNote:
+      "Check that your disk has free space, then add it again. The rest of the capture is kept."
+    case .cannotAddFiles(let reasons):
+      (reasons + ["The rest of the capture is kept."]).joined(separator: "\n")
+    case .cannotExport(let reason): "\(reason) The capture itself is unchanged."
     }
   }
 }

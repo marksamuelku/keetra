@@ -2,6 +2,7 @@ import SwiftUI
 
 struct MainView: View {
   let model: CaptureModel
+  @State private var isDropTargeted = false
 
   var body: some View {
     HStack(spacing: 0) {
@@ -19,5 +20,20 @@ struct MainView: View {
     .frame(minHeight: 400)
     .foregroundStyle(Color.onSurface)
     .tint(Color.accent)
+    .overlay {
+      if isDropTargeted {
+        Text("Drop to add to this capture")
+          .font(.titleText)
+          .padding(16)
+          .background(Color.surfaceCard, in: .rect(cornerRadius: 12))
+          .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Color.accent, lineWidth: 2) }
+      }
+    }
+    .overlay {
+      FileDropTarget(isEnabled: model.additionTarget != nil, isTargeted: $isDropTargeted) { files in
+        Task { await model.addFiles(files) }
+      }
+      .ignoresSafeArea()
+    }
   }
 }
