@@ -128,6 +128,138 @@ struct CaptureStoreTests {
     await #expect(throws: (any Error).self) { try await store.captures() }
   }
 
+  @Test func entriesAreKeptInTimeOrderAndSurviveARestart() async throws {
+    let capture = try store.create(startedAt: startedAt)
+    for (time, text) in [(5.0, "b"), (9, "d"), (5, "c"), (1, "a")] {
+      _ = try store.add(Entry(time: time, content: .note(text: text)), to: capture)
+    }
+
+    let listed = try #require(try await CaptureStore(root: store.root).captures().first)
+    #expect(listed.entries.map(\.content) == ["a", "b", "c", "d"].map { .note(text: $0) })
+    let saved = try String(
+      contentsOf: capture.folder.appending(path: "capture.md"), encoding: .utf8)
+    #expect(saved == listed.markdown())
+  }
+
+  @Test func finishingKeepsEntries() async throws {
+    let capture = try store.create(startedAt: startedAt)
+    try recordTwoSeconds(into: capture).close()
+    _ = try store.add(Entry(time: 1, content: .note(text: "a")), to: capture)
+
+    #expect(try await store.finish(capture))
+    #expect(try await store.captures().first?.entries.count == 1)
+  }
+
+  @Test func keepsNotesOfACaptureWithoutAudio() async throws {
+    let capture = try store.create(startedAt: startedAt)
+    try AudioWriter(file: capture.workingAudio).close()
+    _ = try store.add(Entry(time: 1, content: .note(text: "a")), to: capture)
+
+    #expect(try await !store.finish(capture))
+    #expect(try files(in: capture) == ["capture.json", "capture.md", "entries.json"])
+    #expect(try await store.captures().map(\.audio) == [.missing])
+  }
+
+  @Test func keepsTwoFilesWithTheSameName() async throws {
+    let capture = try store.create(startedAt: startedAt)
+    for contents in ["one", "three"] {
+      let content = try await store.copyFile(try source("plan.txt", contents), into: capture)
+      _ = try store.add(Entry(time: 1, content: content), to: capture)
+    }
+
+    #expect(
+      try await store.captures().first?.entries.map(\.content) == [
+        .file(path: "files/plan.txt", size: 3), .file(path: "files/plan 2.txt", size: 5),
+      ])
+    let second = capture.folder.appending(path: "files/plan 2.txt")
+    #expect(try String(contentsOf: second, encoding: .utf8) == "three")
+  }
+
+  @Test func copiesALockedFileAndALinkedFile() async throws {
+    let capture = try store.create(startedAt: startedAt)
+    let file = try source("plan.txt", "one")
+    let link = file.deletingLastPathComponent().appending(path: "link.txt")
+    try FileManager.default.createSymbolicLink(
+      atPath: link.path, withDestinationPath: file.lastPathComponent)
+    try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: file.path)
+
+    for source in [file, link] {
+      _ = try await store.copyFile(source, into: capture)
+      let copy = capture.folder.appending(path: "files/\(source.lastPathComponent)")
+      #expect(try String(contentsOf: copy, encoding: .utf8) == "one")
+    }
+    #expect(try filesAdded(to: capture) == ["link.txt", "plan.txt"])
+  }
+
+  @Test func aFileThatCannotBeCopiedLeavesNothingBehind() async throws {
+    let capture = try store.create(startedAt: startedAt)
+    let locked = try source("plan.txt", "one")
+    try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: locked.path)
+    let missing = URL.temporaryDirectory.appending(path: UUID().uuidString)
+
+    let error = await #expect(throws: CocoaError.self) {
+      try await store.copyFile(locked, into: capture)
+    }
+    #expect(error?.code == .fileReadNoPermission)
+    await #expect(throws: CocoaError.self) { try await store.copyFile(missing, into: capture) }
+    #expect(try filesAdded(to: capture).isEmpty)
+  }
+
+  @Test func doesNotBringBackACaptureThatWasDeleted() async throws {
+    let capture = try store.create(startedAt: startedAt)
+    try FileManager.default.removeItem(at: capture.folder)
+
+    let file = try source("plan.txt", "one")
+    await #expect(throws: CocoaError.self) { try await store.copyFile(file, into: capture) }
+    #expect(!FileManager.default.fileExists(atPath: capture.folder.path))
+  }
+
+  @Test func exportCopiesTheWholeFolderAndNeverOverwrites() async throws {
+    let capture = try store.create(startedAt: startedAt)
+    let content = try await store.copyFile(try source("plan.txt", "one"), into: capture)
+    _ = try store.add(Entry(time: 1, content: content), to: capture)
+    let directory = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+
+    try await store.export(capture, to: directory)
+    try await store.export(capture, to: directory)
+
+    let exported = try FileManager.default.contentsOfDirectory(atPath: directory.path).sorted()
+    #expect(exported == [capture.id, "\(capture.id) 2"])
+    let original = try FileManager.default.subpathsOfDirectory(atPath: capture.folder.path)
+    for name in exported {
+      let copy = directory.appending(path: name).path
+      #expect(
+        try FileManager.default.subpathsOfDirectory(atPath: copy).sorted() == original.sorted())
+    }
+  }
+
+  @Test(arguments: ["cut short", #"[{"time": 1e300, "content": {"note": {"text": "a"}}}]"#])
+  func neverOverwritesEntriesItCannotRead(contents: String) async throws {
+    let capture = try store.create(startedAt: startedAt)
+    let file = capture.folder.appending(path: "entries.json")
+    try Data(contents.utf8).write(to: file)
+
+    #expect(try await store.captures().isEmpty)
+    #expect(throws: (any Error).self) {
+      try store.add(Entry(time: 1, content: .note(text: "a")), to: capture)
+    }
+    #expect(try String(contentsOf: file, encoding: .utf8) == contents)
+  }
+
+  private func source(_ name: String, _ contents: String) throws -> URL {
+    let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    let file = folder.appending(path: name)
+    try Data(contents.utf8).write(to: file)
+    return file
+  }
+
+  private func filesAdded(to capture: Capture) throws -> [String] {
+    try FileManager.default
+      .contentsOfDirectory(atPath: capture.folder.appending(path: "files").path).sorted()
+  }
+
   private func recordTwoSeconds(into capture: Capture) throws -> AudioWriter {
     let writer = try AudioWriter(file: capture.workingAudio)
     for _ in 0..<20 { _ = try writer.append(tone(seconds: 0.1)) }
