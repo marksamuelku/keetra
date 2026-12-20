@@ -7,6 +7,23 @@ struct RecordingBar: View {
 
   var body: some View {
     HStack(spacing: 16) {
+      RecordingControls(start: start, levels: levels, stop: stop)
+      Spacer(minLength: 0)
+    }
+    .padding(8)
+    .background(Color.surface, in: .rect(cornerRadius: 12))
+    .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Color.outline) }
+  }
+}
+
+/// Stop, the level bars and the timer.
+struct RecordingControls: View {
+  let start: Date
+  let levels: [Float]
+  let stop: () -> Void
+
+  var body: some View {
+    HStack(spacing: 16) {
       Button(action: stop) {
         Label {
           Text("Stop")
@@ -28,10 +45,6 @@ struct RecordingBar: View {
         .font(.mono.monospacedDigit())
         .accessibilityLabel("Recording time")
         .accessibilityValue(Text(start, style: .timer))
-      Spacer(minLength: 0)
     }
-    .padding(8)
-    .background(Color.surface, in: .rect(cornerRadius: 12))
-    .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Color.outline) }
   }
 }

@@ -1,4 +1,5 @@
 import AVFoundation
+import AppKit
 import Observation
 import os
 
@@ -29,6 +30,10 @@ final class CaptureModel {
     /// One message per file. Each names its file.
     case cannotAddFiles([String])
     case cannotExport(String)
+    case screenRecordingRefused
+    case cannotAddScreenshot
+    case cannotStar
+    case hotkeysTaken([Hotkey])
   }
 
   /// What has to happen before a capture has its final transcript.
@@ -58,6 +63,7 @@ final class CaptureModel {
   @ObservationIgnored private var isWorkingThroughPending = false
   @ObservationIgnored private var following: Task<Void, Never>?
   private var filesBeingAdded = 0
+  private(set) var isTakingScreenshot = false
   @ObservationIgnored private var runningExports = 0
   private var current: (capture: Capture, recorder: MicrophoneRecorder)?
   private let store: CaptureStore
@@ -230,6 +236,56 @@ final class CaptureModel {
     if !failures.isEmpty { problem = .cannotAddFiles(failures) }
   }
 
+  /// Lets the person select a region of the screen, and adds it at the time this was called.
+  /// Cancelling the selection adds nothing.
+  func takeScreenshot() async {
+    guard let capture = additionTarget, !isTakingScreenshot else { return }
+    problem = nil
+    // Asking shows the system's dialog only the first time.
+    guard CGPreflightScreenCaptureAccess() || CGRequestScreenCaptureAccess() else {
+      problem = .screenRecordingRefused
+      NSWorkspace.shared.open(.screenRecordingSettings)
+      return
+    }
+    showRecording()
+    let time = timeOfNewEntry(in: capture)
+    isTakingScreenshot = true
+    defer { isTakingScreenshot = false }
+    // Its own folder, so the copy in the capture is named "Screenshot.png".
+    let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let image = folder.appending(path: "Screenshot.png")
+    do {
+      try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+      try await selectRegion(into: image)
+      // Escape cancels the selection, and then no image is written.
+      guard FileManager.default.fileExists(atPath: image.path) else { return }
+      let content = try store.copyScreenshot(image, into: capture)
+      do {
+        try add(Entry(time: time, content: content), to: capture)
+      } catch {
+        store.removeCopy(content, from: capture)
+        throw error
+      }
+    } catch {
+      logger.error("Couldn't add a screenshot: \(error)")
+      problem = .cannotAddScreenshot
+    }
+  }
+
+  /// Marks the current moment of the recording.
+  func star() {
+    guard case .recording = phase, let capture = current?.capture else { return }
+    do {
+      try add(Entry(time: timeOfNewEntry(in: capture), content: .star), to: capture)
+    } catch {
+      logger.error("Couldn't add a star: \(error)")
+      problem = .cannotStar
+    }
+  }
+
+  func showTakenHotkeys(_ hotkeys: [Hotkey]) { problem = .hotkeysTaken(hotkeys) }
+
   func export(_ capture: Capture, to directory: URL) async -> Bool {
     problem = nil
     runningExports += 1
@@ -248,6 +304,22 @@ final class CaptureModel {
   /// not take them away from what they opened since.
   private func showRecording() {
     if recordingCapture != nil { selection = nil }
+  }
+
+  /// The system's own region selection, the same as ⇧⌘4.
+  private func selectRegion(into image: URL) async throws {
+    let process = Process()
+    process.executableURL = URL(filePath: "/usr/sbin/screencapture")
+    process.arguments = ["-i", "-x", image.path]
+    try await withCheckedThrowingContinuation {
+      (continuation: CheckedContinuation<Void, any Error>) in
+      process.terminationHandler = { _ in continuation.resume() }
+      do {
+        try process.run()
+      } catch {
+        continuation.resume(throwing: error)
+      }
+    }
   }
 
   private func timeOfNewEntry(in capture: Capture) -> TimeInterval {

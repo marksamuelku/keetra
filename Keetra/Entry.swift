@@ -6,6 +6,9 @@ struct Entry: Codable, Equatable, Sendable {
     case note(text: String)
     /// The path is relative to the capture's folder. A folder has no size.
     case file(path: String, size: Int64?)
+    /// The path is relative to the capture's folder.
+    case screenshot(path: String)
+    case star
   }
 
   /// Seconds from the start of the capture.
@@ -27,19 +30,23 @@ extension Capture {
     let start = startedAt.formatted(
       Date.ISO8601FormatStyle(dateTimeSeparator: .space, timeZone: .current)
         .year().month().day().time(includingFractionalSeconds: false))
+    func code(_ path: String) -> String {
+      let path = root?.appending(path: path).path ?? path
+      // Only a fence longer than every run of backticks in the path keeps the path whole.
+      let longestRun = path.split { $0 != "`" }.map(\.count).max() ?? 0
+      let fence = String(repeating: "`", count: longestRun + 1)
+      let padding = longestRun > 0 ? " " : ""
+      return "\(fence)\(padding)\(path)\(padding)\(fence)"
+    }
     let blocks = entries.map { entry in
       let time = "[\(entry.time.timestamp)]"
       switch entry.content {
       case .transcript(let text): return "\(time) \(text)"
       // On its own lines, so a pasted code block or list keeps its Markdown.
       case .note(let text): return "\(time) Typed note:\n\n\(text)"
-      case .file(let path, _):
-        let path = root?.appending(path: path).path ?? path
-        // Only a fence longer than every run of backticks in the path keeps the path whole.
-        let longestRun = path.split { $0 != "`" }.map(\.count).max() ?? 0
-        let fence = String(repeating: "`", count: longestRun + 1)
-        let padding = longestRun > 0 ? " " : ""
-        return "\(time) File: \(fence)\(padding)\(path)\(padding)\(fence)"
+      case .file(let path, _): return "\(time) File: \(code(path))"
+      case .screenshot(let path): return "\(time) Screenshot: \(code(path))"
+      case .star: return "\(time) Starred"
       }
     }
     return (["# Capture \(start)"] + blocks).joined(separator: "\n\n") + "\n"

@@ -154,19 +154,24 @@ struct CaptureStore: Sendable {
 
   /// Copies a file into the capture's folder. `add` then puts it in the timeline.
   func copyFile(_ file: URL, into capture: Capture) async throws -> Entry.Content {
-    let folder = filesFolder(in: capture.folder)
-    do {
-      // Without intermediate directories, so a capture deleted in Finder doesn't come back empty.
-      try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
-    } catch CocoaError.fileWriteFileExists {}
-    let copy = try copy(file, into: folder)
+    let copy = try copy(file, into: subfolder(filesFolder(in: capture.folder)))
     let size = try copy.resourceValues(forKeys: [.fileSizeKey]).fileSize
     return .file(path: "files/\(copy.lastPathComponent)", size: size.map(Int64.init))
   }
 
-  /// Undoes `copyFile` for a file that couldn't be put in the timeline.
+  /// Copies an image into the capture's `screenshots/`. `add` then puts it in the timeline.
+  func copyScreenshot(_ image: URL, into capture: Capture) throws -> Entry.Content {
+    let copy = try copy(image, into: subfolder(capture.folder.appending(path: "screenshots")))
+    return .screenshot(path: "screenshots/\(copy.lastPathComponent)")
+  }
+
+  /// Undoes `copyFile` or `copyScreenshot` for a file that couldn't be put in the timeline.
   func removeCopy(_ content: Entry.Content, from capture: Capture) {
-    guard case .file(let path, _) = content else { return }
+    let path: String
+    switch content {
+    case .file(let filePath, _), .screenshot(let filePath): path = filePath
+    case .transcript, .note, .star: return
+    }
     do {
       try FileManager.default.removeItem(at: capture.folder.appending(path: path))
     } catch {
@@ -213,6 +218,14 @@ struct CaptureStore: Sendable {
         copy = directory.appending(path: "\(name.deletingPathExtension) \(number)\(suffix)")
       }
     }
+  }
+
+  private func subfolder(_ folder: URL) throws -> URL {
+    do {
+      // Without intermediate directories, so a capture deleted in Finder doesn't come back empty.
+      try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+    } catch CocoaError.fileWriteFileExists {}
+    return folder
   }
 
   private func entries(in folder: URL) throws -> [Entry] {

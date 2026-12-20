@@ -10,8 +10,8 @@ docs/decisions/, not here.
 ## Overview
 
 One native macOS app with no server. Today it records the microphone into capture
-folders, transcribes them on the Mac, adds typed notes and files to them, lists them, and copies
-them as Markdown.
+folders, transcribes them on the Mac, adds typed notes, files, screenshots and stars to them, lists
+them, and copies them as Markdown. Global hotkeys and the HUD do the same from any app.
 The sections below say what is planned; the ticket that builds a part moves it into Parts.
 
 ## Parts
@@ -24,6 +24,8 @@ The sections below say what is planned; the ticket that builds a part moves it i
 | Capture store | `Keetra/CaptureStore.swift` | Reading, writing, recovering and exporting capture folders |
 | Entries | `Keetra/Entry.swift` | What a timeline entry is, and turning a capture into Markdown |
 | File drops | `Keetra/FileDropTarget.swift` | Files dropped anywhere on the window |
+| HUD | `Keetra/HUD.swift` | The floating bar, in a panel that never takes the focus and shows on every Space |
+| Hotkeys | `Keetra/Hotkey.swift` | Registering the global hotkeys through Carbon |
 | Recorder | `Keetra/MicrophoneRecorder.swift`, `Keetra/AudioWriter.swift` | The microphone, and writing its buffers to disk off the main thread |
 | Speech model | `Keetra/SpeechModel.swift`, `Keetra/Parakeet.swift` | When Parakeet is downloaded, loaded and unloaded, and running it through FluidAudio |
 | Transcript | `Keetra/Transcript.swift` | Grouping words into timeline entries |
@@ -46,10 +48,11 @@ time. The list is read from these folders; nothing else stores it.
 | `transcript.json` | The raw transcript: the final pass's entries, in the same format. Never changed after it is written |
 | `.transcript-pending` | Empty. The audio is saved, and the final pass hasn't transcribed it yet |
 | `files/` | Copies of the files the person added |
+| `screenshots/` | Region screenshots, as PNG |
 
 The speech model is in `~/Library/Application Support/Keetra/Models`.
 
-Planned: `screenshots/`. A local SQLite index serves search and can be rebuilt from the folders.
+Planned: a local SQLite index serves search and can be rebuilt from the folders.
 
 ## External services
 
@@ -79,6 +82,11 @@ complete. Then `capture.md` and, last, `entries.json` are written.
 **Live text.** While recording, `Parakeet` reads `recording.caf` as it grows and gives it to
 FluidAudio in 3-second chunks. It starts from the beginning of the file, so speech from before the
 model was loaded isn't lost. The chunks are in memory, and are saved in `entries.json` at Stop.
+
+**Screenshot.** The time is read when the person asks, before the selection. macOS's
+`screencapture -i` writes the region to a temporary folder; Escape writes nothing, and nothing is
+added. The image is then copied into `screenshots/` like a file. Without Screen Recording
+permission, Keetra opens its System Settings page instead.
 
 **Final pass.** Every capture with a `.transcript-pending` mark is transcribed from `audio.m4a`,
 newest first: at launch, when a recording starts (it loads the model), after Stop, and when a person
