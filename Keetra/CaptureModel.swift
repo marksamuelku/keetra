@@ -96,6 +96,7 @@ final class CaptureModel {
   func load() async {
     // Not after the recovery below, which can take a while.
     if case .downloading = speech.status { Task { try? await speech.use { _ in } } }
+    Task { await MicrophoneRecorder.warmUp() }
     do {
       let failures = try await store.recoverInterrupted()
       if !failures.isEmpty {

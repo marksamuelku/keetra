@@ -42,6 +42,13 @@ actor MicrophoneRecorder {
     }
   }
 
+  /// Loads the audio components ahead of the first recording. Skipped until the person allows the
+  /// microphone, so it never asks for it.
+  static func warmUp() async {
+    guard AVCaptureDevice.authorizationStatus(for: .audio) == .authorized else { return }
+    _ = AVAudioEngine().inputNode
+  }
+
   func stop() {
     deviceChanges?.cancel()
     engine.inputNode.removeTap(onBus: 0)
