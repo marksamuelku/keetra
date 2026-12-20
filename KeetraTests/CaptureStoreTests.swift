@@ -226,6 +226,17 @@ struct CaptureStoreTests {
     #expect(try filesAdded(to: capture).isEmpty)
   }
 
+  @Test func aLinkToAMissingFileIsReportedByItsOwnName() async throws {
+    let capture = try store.create(startedAt: startedAt)
+    let link = URL.temporaryDirectory.appending(path: "\(UUID().uuidString).txt")
+    try FileManager.default.createSymbolicLink(atPath: link.path, withDestinationPath: "gone")
+
+    let error = await #expect(throws: CocoaError.self) {
+      try await store.copyFile(link, into: capture)
+    }
+    #expect(try #require(error).localizedDescription.contains(link.lastPathComponent))
+  }
+
   @Test func doesNotBringBackACaptureThatWasDeleted() async throws {
     let capture = try store.create(startedAt: startedAt)
     try FileManager.default.removeItem(at: capture.folder)

@@ -2,6 +2,7 @@ import SwiftUI
 
 struct ProblemNotice: View {
   let problem: CaptureModel.Problem
+  let dismiss: () -> Void
   @Environment(\.openURL) private var openURL
 
   var body: some View {
@@ -9,8 +10,10 @@ struct ProblemNotice: View {
       Image(systemName: "exclamationmark.triangle").accessibilityHidden(true)
       VStack(alignment: .leading, spacing: 4) {
         Text(problem.title).font(.titleText)
-        Text(problem.advice).font(.bodySmall).foregroundStyle(Color.onSurfaceMuted)
-          .fixedSize(horizontal: false, vertical: true)
+        ViewThatFits(in: .vertical) {
+          advice
+          ScrollView { advice }.frame(minHeight: 38)
+        }
         if problem == .microphoneRefused {
           Button("Open Microphone Settings") { openURL(Self.microphoneSettings) }
             .buttonStyle(CapsuleButtonStyle(kind: .primary))
@@ -18,10 +21,19 @@ struct ProblemNotice: View {
         }
       }
       Spacer(minLength: 0)
+      Button("Dismiss", systemImage: "xmark", action: dismiss)
+        .labelStyle(.iconOnly)
+        .buttonStyle(.borderless)
+        .help("Dismiss")
     }
     .padding(16)
     .background(Color.surface, in: .rect(cornerRadius: 12))
     .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Color.outlineStrong) }
+  }
+
+  private var advice: some View {
+    Text(problem.advice).font(.bodySmall).foregroundStyle(Color.onSurfaceMuted)
+      .frame(maxWidth: .infinity, alignment: .leading)
   }
 
   private static let microphoneSettings = URL(

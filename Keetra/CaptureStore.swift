@@ -160,6 +160,16 @@ struct CaptureStore: Sendable {
     return .file(path: "files/\(copy.lastPathComponent)", size: size.map(Int64.init))
   }
 
+  /// Undoes `copyFile` for a file that couldn't be put in the timeline.
+  func removeCopy(_ content: Entry.Content, from capture: Capture) {
+    guard case .file(let path, _) = content else { return }
+    do {
+      try FileManager.default.removeItem(at: capture.folder.appending(path: path))
+    } catch {
+      Self.logger.error("Couldn't remove a copy: \(error)")
+    }
+  }
+
   func export(_ capture: Capture, to directory: URL) async throws {
     _ = try copy(capture.folder, into: directory)
   }
@@ -167,9 +177,11 @@ struct CaptureStore: Sendable {
   /// Never overwrites: a second `plan.txt` becomes `plan 2.txt`.
   private func copy(_ source: URL, into directory: URL) throws -> URL {
     let fileManager = FileManager.default
-    if fileManager.fileExists(atPath: source.path), !fileManager.isReadableFile(atPath: source.path)
-    {
-      // The system's own error for this blames the destination.
+    // The system's own errors for these two name the hidden copy and blame the destination.
+    guard fileManager.fileExists(atPath: source.path) else {
+      throw CocoaError(.fileReadNoSuchFile, userInfo: [NSFilePathErrorKey: source.path])
+    }
+    guard fileManager.isReadableFile(atPath: source.path) else {
       throw CocoaError(.fileReadNoPermission, userInfo: [NSFilePathErrorKey: source.path])
     }
     // Under a hidden name first, so a copy that is cut off never looks complete.

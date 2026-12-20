@@ -26,6 +26,28 @@ struct CaptureModelTests {
     #expect(reasons.count == 1 && reasons[0].contains("missing.txt"))
   }
 
+  @Test func aFileWhoseEntryCannotBeSavedIsNotKept() async throws {
+    let model = try await modelWithOpenCapture()
+    let folder = try #require(model.selectedCapture).folder
+    let file = URL.temporaryDirectory.appending(path: "\(UUID().uuidString).txt")
+    try Data("one".utf8).write(to: file)
+    let files = folder.appending(path: "files")
+    try FileManager.default.createDirectory(at: files, withIntermediateDirectories: false)
+    try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder.path)
+    defer {
+      try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path)
+    }
+
+    await model.addFiles([file])
+
+    #expect(try FileManager.default.contentsOfDirectory(atPath: files.path).isEmpty)
+    guard case .cannotAddFiles(let reasons) = model.problem else {
+      Issue.record("No problem is shown")
+      return
+    }
+    #expect(reasons.count == 1 && reasons[0].contains(file.lastPathComponent))
+  }
+
   @Test func aNoteThatCannotBeSavedIsReported() async throws {
     let model = try await modelWithOpenCapture()
     #expect(model.addNote("a"))
