@@ -52,6 +52,19 @@ struct CaptureStoreTests {
     #expect(try await store.captures().first?.audio == .unfinished)
   }
 
+  @Test func keepsARecordingThatWasCutShort() async throws {
+    let capture = try store.create(startedAt: startedAt)
+    try recordTwoSeconds(into: capture).close()
+    let file = try FileHandle(forUpdating: capture.workingAudio)
+    let half = try file.seekToEnd() / 2
+    try file.truncate(atOffset: half)
+    try file.close()
+
+    let failures = try await store.recoverInterrupted()
+    #expect(failures.count == 1 && failures.first is CaptureStore.UnreadableRecording)
+    #expect(try files(in: capture) == ["capture.json", "recording.caf"])
+  }
+
   @Test(arguments: ["1e19", "1e300", "-5"])
   func ignoresADurationThatCannotBeReal(duration: String) async throws {
     let capture = try store.create(startedAt: startedAt)

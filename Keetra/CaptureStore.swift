@@ -72,6 +72,11 @@ struct CaptureStore: Sendable {
       try FileManager.default.removeItem(at: capture.folder)
       return false
     }
+    // A file cut short still opens, and its export then fails with an error that names no cause.
+    let declaredSize =
+      recording.length * Int64(recording.fileFormat.streamDescription.pointee.mBytesPerFrame)
+    let size = try capture.workingAudio.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+    if declaredSize > size { throw UnreadableRecording() }
     if FileManager.default.fileExists(atPath: capture.savedAudio.path) {
       try FileManager.default.removeItem(at: capture.savedAudio)
     }
