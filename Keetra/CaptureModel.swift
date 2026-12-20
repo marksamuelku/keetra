@@ -241,10 +241,16 @@ final class CaptureModel {
   func takeScreenshot() async {
     guard let capture = additionTarget, !isTakingScreenshot else { return }
     problem = nil
-    // Asking shows the system's dialog only the first time.
-    guard CGPreflightScreenCaptureAccess() || CGRequestScreenCaptureAccess() else {
-      problem = .screenRecordingRefused
-      NSWorkspace.shared.open(.screenRecordingSettings)
+    guard CGPreflightScreenCaptureAccess() else {
+      // macOS asks the person only the first time, and the check can't tell that first time from a
+      // refusal: asking returns false before they answer.
+      let hasAsked = UserDefaults.standard.bool(forKey: "hasAskedForScreenRecording")
+      UserDefaults.standard.set(true, forKey: "hasAskedForScreenRecording")
+      CGRequestScreenCaptureAccess()
+      if hasAsked {
+        problem = .screenRecordingRefused
+        NSWorkspace.shared.open(.screenRecordingSettings)
+      }
       return
     }
     showRecording()

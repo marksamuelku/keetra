@@ -51,6 +51,19 @@ private struct HUD: View {
   let resize: (CGSize) -> Void
 
   var body: some View {
+    VStack(spacing: 8) {
+      if let problem = model.problem { ProblemLine(problem: problem, model: model) }
+      bar
+    }
+    // Room for the shadow, inside the window.
+    .padding(24)
+    .fixedSize()
+    .onGeometryChange(for: CGSize.self, of: \.size, action: resize)
+    .foregroundStyle(Color.onSurface)
+    .tint(Color.accent)
+  }
+
+  private var bar: some View {
     Group {
       if case .recording(let start) = model.phase {
         RecordingHUD(model: model, start: start)
@@ -83,12 +96,33 @@ private struct HUD: View {
     .background(Color.surfaceCard, in: .capsule)
     .overlay { Capsule().strokeBorder(Color.outline) }
     .shadow(color: .black.opacity(0.18), radius: 12, y: 4)
-    // Room for the shadow, inside the window.
-    .padding(24)
-    .fixedSize()
-    .onGeometryChange(for: CGSize.self, of: \.size, action: resize)
-    .foregroundStyle(Color.onSurface)
-    .tint(Color.accent)
+  }
+}
+
+/// The main window's notice can be behind the app the person works in, so the HUD names it too.
+private struct ProblemLine: View {
+  let problem: CaptureModel.Problem
+  let model: CaptureModel
+
+  var body: some View {
+    HStack(spacing: 8) {
+      Image(systemName: "exclamationmark.triangle").accessibilityHidden(true)
+      Text(problem.title).font(.titleText).lineLimit(1)
+      Button("Show") { NSApp.activate() }
+        .buttonStyle(CapsuleButtonStyle(kind: .primary))
+        .help("Show what to do in the Keetra window")
+      Button(action: model.dismissProblem) {
+        Image(systemName: "xmark").accessibilityLabel("Dismiss")
+      }
+      .buttonStyle(.borderless)
+      .help("Dismiss")
+    }
+    .padding(.leading, 16)
+    .padding(.trailing, 12)
+    .padding(.vertical, 8)
+    .background(Color.surfaceCard, in: .capsule)
+    .overlay { Capsule().strokeBorder(Color.outlineStrong) }
+    .shadow(color: .black.opacity(0.18), radius: 12, y: 4)
   }
 }
 

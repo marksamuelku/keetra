@@ -56,7 +56,7 @@ extension URL {
 }
 
 extension CaptureModel.Problem {
-  fileprivate var title: String {
+  var title: String {
     switch self {
     case .microphoneRefused: "Keetra can't use the microphone"
     case .noMicrophone: "No microphone found"
