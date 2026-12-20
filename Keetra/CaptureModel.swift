@@ -85,7 +85,8 @@ final class CaptureModel {
       }
       levels = []
       selection = nil
-      phase = .recording(since: startedAt)
+      // The microphone can take seconds to start, and the clock has to match the saved audio.
+      phase = .recording(since: .now)
     } catch {
       logger.error("Couldn't start recording: \(error)")
       problem = error is MicrophoneRecorder.NoMicrophone ? .noMicrophone : .cannotStart
