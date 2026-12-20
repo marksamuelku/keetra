@@ -332,10 +332,10 @@ final class CaptureModel {
     }
   }
 
+  /// While recording, the length of the saved audio, which the transcript's times come from too. A
+  /// clock would run on while no audio is saved, after sleep or a microphone change.
   private func timeOfNewEntry(in capture: Capture) -> TimeInterval {
-    guard case .recording(let start) = phase else { return capture.endTime }
-    // The clock can be set back while recording.
-    return max(0, Date.now.timeIntervalSince(start))
+    current?.recorder.duration ?? capture.endTime
   }
 
   private func add(_ entry: Entry, to capture: Capture) throws {

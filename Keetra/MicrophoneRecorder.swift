@@ -42,6 +42,9 @@ actor MicrophoneRecorder {
     }
   }
 
+  /// The length of the audio saved so far.
+  nonisolated var duration: TimeInterval { writer.duration }
+
   /// Loads the audio components ahead of the first recording. Skipped until the person allows the
   /// microphone, so it never asks for it.
   static func warmUp() async {

@@ -94,8 +94,9 @@ retries. `transcript.json` is written first, then `capture.md` and `entries.json
 entries replace the chunks. The mark is removed last. Without a model, or when the pass fails, the
 mark and the chunks stay.
 
-**Times.** Every entry counts from the moment the microphone runs. Notes and files use the
-recording's clock, which starts then; transcript text uses its place in the audio file.
+**Times.** Every entry counts from the moment the microphone runs. Notes and files take the length
+of the audio saved so far, and transcript text its place in that audio, so both skip the time no
+audio is saved, such as while the Mac sleeps.
 `capture.json`'s `startedAt` is when the person pressed Record, which can be seconds earlier.
 
 **Model memory.** `SpeechModel` loads Parakeet for the first user, a recording or a final pass, and

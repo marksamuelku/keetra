@@ -29,6 +29,18 @@ struct AudioWriterTests {
     writer.close()
   }
 
+  @Test func durationIsTheAudioWrittenSoFar() throws {
+    let writer = try AudioWriter(file: file)
+    #expect(writer.duration == 0)
+    for _ in 0..<10 { _ = try writer.append(tone(seconds: 0.1, sampleRate: 44_100, channels: 2)) }
+
+    #expect(abs(writer.duration - 1) < 0.01)
+    writer.close()
+
+    let saved = try AVAudioFile(forReading: file)
+    #expect(writer.duration == Double(saved.length) / 48_000)
+  }
+
   @Test func silenceHasNoLevel() throws {
     let writer = try AudioWriter(file: file)
     #expect(try writer.append(tone(seconds: 0.1, amplitude: 0)) == 0)
