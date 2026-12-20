@@ -30,6 +30,7 @@ final class CaptureModel {
     /// One message per file. Each names its file.
     case cannotAddFiles([String])
     case cannotExport(String)
+    case screenRecordingAsked
     case screenRecordingRefused
     case cannotAddScreenshot
     case cannotStar
@@ -242,14 +243,17 @@ final class CaptureModel {
     guard let capture = additionTarget, !isTakingScreenshot else { return }
     problem = nil
     guard CGPreflightScreenCaptureAccess() else {
-      // macOS asks the person only the first time, and the check can't tell that first time from a
-      // refusal: asking returns false before they answer.
+      // macOS asks the person only the first time, and no public API tells that first time from an
+      // earlier refusal: asking returns false at once in both. So the first notice fits both, and
+      // System Settings opens only from the second press, when macOS no longer asks.
       let hasAsked = UserDefaults.standard.bool(forKey: "hasAskedForScreenRecording")
       UserDefaults.standard.set(true, forKey: "hasAskedForScreenRecording")
       CGRequestScreenCaptureAccess()
       if hasAsked {
         problem = .screenRecordingRefused
         NSWorkspace.shared.open(.screenRecordingSettings)
+      } else {
+        problem = .screenRecordingAsked
       }
       return
     }

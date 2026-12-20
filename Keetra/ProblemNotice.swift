@@ -18,7 +18,7 @@ struct ProblemNotice: View {
           Button("Open Microphone Settings") { openURL(Self.microphoneSettings) }
             .buttonStyle(CapsuleButtonStyle(kind: .primary))
             .padding(.top, 8)
-        } else if problem == .screenRecordingRefused {
+        } else if problem == .screenRecordingAsked || problem == .screenRecordingRefused {
           Button("Open Screen Recording Settings") { openURL(.screenRecordingSettings) }
             .buttonStyle(CapsuleButtonStyle(kind: .primary))
             .padding(.top, 8)
@@ -71,6 +71,7 @@ extension CaptureModel.Problem {
     case .cannotAddFiles(let reasons):
       reasons.count == 1 ? "A file wasn't added" : "\(reasons.count) files weren't added"
     case .cannotExport: "The folder wasn't exported"
+    case .screenRecordingAsked: "Keetra needs Screen Recording to take screenshots"
     case .screenRecordingRefused: "Keetra can't take screenshots"
     case .cannotAddScreenshot: "Your screenshot wasn't added"
     case .cannotStar: "The star wasn't added"
@@ -102,6 +103,11 @@ extension CaptureModel.Problem {
     case .cannotAddFiles(let reasons):
       (reasons + ["The rest of the capture is kept."]).joined(separator: "\n")
     case .cannotExport(let reason): "\(reason) The capture itself is unchanged."
+    case .screenRecordingAsked:
+      """
+      If macOS asks, click Allow, then quit and reopen Keetra. If it doesn't ask, turn on Keetra in \
+      Screen & System Audio Recording settings. Recording your voice still works.
+      """
     case .screenRecordingRefused:
       """
       Turn on Keetra in Screen & System Audio Recording settings, then quit and reopen Keetra. \

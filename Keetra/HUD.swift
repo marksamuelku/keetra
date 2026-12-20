@@ -108,17 +108,24 @@ private struct ProblemLine: View {
     HStack(spacing: 8) {
       Image(systemName: "exclamationmark.triangle").accessibilityHidden(true)
       Text(problem.title).font(.titleText).lineLimit(1)
-      Button("Show") { NSApp.activate() }
-        .buttonStyle(CapsuleButtonStyle(kind: .primary))
-        .help("Show what to do in the Keetra window")
+      Button("Show") {
+        NSApp.activate()
+        // macOS can turn activation down. Ordering the window front still puts the notice in view.
+        NSApp.windows.first { $0.canBecomeMain }?.orderFrontRegardless()
+      }
+      .buttonStyle(CapsuleButtonStyle(kind: .primary))
+      .help("Show what to do in the Keetra window")
       Button(action: model.dismissProblem) {
-        Image(systemName: "xmark").accessibilityLabel("Dismiss")
+        Image(systemName: "xmark")
+          .accessibilityLabel("Dismiss")
+          .frame(width: 28, height: 28)
+          .contentShape(.rect)
       }
       .buttonStyle(.borderless)
       .help("Dismiss")
     }
     .padding(.leading, 16)
-    .padding(.trailing, 12)
+    .padding(.trailing, 4)
     .padding(.vertical, 8)
     .background(Color.surfaceCard, in: .capsule)
     .overlay { Capsule().strokeBorder(Color.outlineStrong) }
