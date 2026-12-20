@@ -169,8 +169,9 @@ Both show "Paper stack": a voice note with three level bars, on top of another p
   drawings with upright sheets. Every other slot uses the full drawing.
 - macOS resamples a tile that doesn't fit its slot, which blurs the bars. The tile is 14 pt wide in
   the 16 pt slot, 26 pt in the 32 pt slot (1x and 2x), 104 pt in the 128 pt slot, and 824/1024 of
-  the 256 and 512 pt slots. Each width has its own SVG in `design/icon/`; `make icon` exports every
-  size again.
+  the 256 and 512 pt slots. `app-icon-128.svg` draws the 128 pt slot and the 32 pt slot at 2x;
+  `app-icon-32.svg` draws the 32 pt slot only at 1x, so change the two together. The sources are in
+  `design/icon/`; `make icon` exports every size again.
 
 ## Components
 
