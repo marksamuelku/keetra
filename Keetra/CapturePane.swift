@@ -2,25 +2,26 @@ import SwiftUI
 
 struct CapturePane: View {
   let model: CaptureModel
+  @State private var draft = ""
 
   var body: some View {
     VStack(spacing: 0) {
       if let problem = model.problem {
-        ProblemNotice(problem: problem).padding(24)
+        ProblemNotice(problem: problem, dismiss: model.dismissProblem).padding(24)
       }
       content.frame(maxWidth: .infinity, maxHeight: .infinity)
-      if case .recording(let start) = model.phase {
-        RecordingBar(start: start, levels: model.levels) {
-          Task { await model.stop() }
-        }
-        .padding(24)
+      if model.additionTarget != nil {
+        // Gets its height first, so a long notice or timeline can't push it out of a short window.
+        Composer(model: model, draft: $draft).padding(24).layoutPriority(1)
       }
     }
   }
 
   @ViewBuilder private var content: some View {
     if let capture = model.selectedCapture {
-      CaptureDetail(capture: capture)
+      CaptureDetail(model: model, capture: capture).id(capture.id)
+    } else if let capture = model.recordingCapture, !capture.entries.isEmpty {
+      CaptureDetail(model: model, capture: capture).id(capture.id)
     } else {
       switch model.phase {
       case .recording:
@@ -32,7 +33,9 @@ struct CapturePane: View {
       case .idle, .starting:
         if !model.captures.isEmpty {
           EmptyPane(title: "No capture selected", message: "Choose one from the list.")
-        } else if model.problem != .cannotReadCaptures {
+        } else if model.isListUnreadable {
+          EmptyPane(title: "Your captures can't be shown", message: "Reopen Keetra to try again.")
+        } else {
           EmptyPane(
             title: "No captures yet",
             message: "Click Record and start talking. Your capture appears in the list.")
@@ -53,63 +56,5 @@ private struct EmptyPane: View {
     }
     .multilineTextAlignment(.center)
     .padding(24)
-  }
-}
-
-private struct CaptureDetail: View {
-  let capture: Capture
-
-  var body: some View {
-    ScrollView {
-      VStack(alignment: .leading, spacing: 24) {
-        VStack(alignment: .leading, spacing: 4) {
-          Text("Untitled capture").font(.headlineLarge).accessibilityAddTraits(.isHeader)
-          Text(capture.startedAt, format: .dateTime.weekday(.wide).month().day().hour().minute())
-            .font(.bodySmall)
-            .foregroundStyle(Color.onSurfaceMuted)
-        }
-        if capture.audio == .missing {
-          Text("This capture has no audio.")
-            .font(.bodyText)
-            .foregroundStyle(Color.onSurfaceMuted)
-        } else {
-          AudioEntry(capture: capture)
-        }
-      }
-      .padding(24)
-      .frame(maxWidth: .infinity, alignment: .leading)
-    }
-  }
-}
-
-private struct AudioEntry: View {
-  let capture: Capture
-
-  var body: some View {
-    HStack(alignment: .firstTextBaseline, spacing: 0) {
-      Text("0:00")
-        .font(.mono)
-        .foregroundStyle(Color.onSurfaceMuted)
-        .frame(width: 64, alignment: .leading)
-      VStack(alignment: .leading, spacing: 8) {
-        Label {
-          HStack(spacing: 8) {
-            Text(
-              (capture.audio == .unfinished ? capture.workingAudio : capture.savedAudio)
-                .lastPathComponent)
-            Text(capture.audio.summary).foregroundStyle(Color.onSurfaceMuted)
-          }
-          .font(.mono)
-        } icon: {
-          Image(systemName: "waveform")
-        }
-        .padding(8)
-        .background(Color.surface, in: .rect(cornerRadius: 8))
-        .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Color.outline) }
-        Text("This capture has no transcript yet.")
-          .font(.bodyText)
-          .foregroundStyle(Color.onSurfaceMuted)
-      }
-    }
   }
 }

@@ -42,6 +42,7 @@ struct CaptureStore: Sendable {
           let metadata = try decoder.decode(
             Metadata.self, from: Data(contentsOf: metadataFile(in: folder)))
           var capture = Capture(folder: folder, startedAt: metadata.startedAt)
+          capture.entries = try entries(in: folder)
           if FileManager.default.fileExists(atPath: capture.workingAudio.path) {
             capture.audio = .unfinished
           } else if FileManager.default.fileExists(atPath: capture.savedAudio.path) {
@@ -51,16 +52,16 @@ struct CaptureStore: Sendable {
           }
           return capture
         } catch {
-          Self.logger.error("Skipped a folder without readable metadata: \(error)")
+          Self.logger.error("Skipped a folder with unreadable metadata or entries: \(error)")
           return nil
         }
       }
   }
 
   /// Turns the working audio into `audio.m4a`. The working audio is deleted last, so a crash at any
-  /// point leaves a capture that can be finished again. Returns false, and removes the folder, when no
-  /// audio was recorded. Throws `EAGAIN` while another copy of Keetra, such as a debug build, records
-  /// into it or finishes it.
+  /// point leaves a capture that can be finished again. Returns false when no audio was recorded, and
+  /// then removes the folder unless notes or files were added to it. Throws `EAGAIN` while another
+  /// copy of Keetra, such as a debug build, records into it or finishes it.
   func finish(_ capture: Capture) async throws -> Bool {
     let lock = try FileHandle.recordingLock(on: capture.workingAudio)
     defer { try? lock.close() }
@@ -72,7 +73,9 @@ struct CaptureStore: Sendable {
       throw UnreadableRecording()
     }
     if recording.length == 0 {
-      try FileManager.default.removeItem(at: capture.folder)
+      let hasAdditions = [entriesFile(in: capture.folder), filesFolder(in: capture.folder)]
+        .contains { FileManager.default.fileExists(atPath: $0.path) }
+      try FileManager.default.removeItem(at: hasAdditions ? capture.workingAudio : capture.folder)
       return false
     }
     // A file cut short still opens, and its export then fails with an error that names no cause.
@@ -113,6 +116,97 @@ struct CaptureStore: Sendable {
     return failures
   }
 
+  /// Saves the entry and returns all of the capture's entries. It must not run twice at once for one
+  /// capture, or one of the two entries is lost.
+  func add(_ entry: Entry, to capture: Capture) throws -> [Entry] {
+    var capture = capture
+    capture.entries = try entries(in: capture.folder)
+    let index = capture.entries.firstIndex { $0.time > entry.time } ?? capture.entries.endIndex
+    capture.entries.insert(entry, at: index)
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+    let data = try encoder.encode(capture.entries)
+    try Data(capture.markdown().utf8)
+      .write(to: capture.folder.appending(path: "capture.md"), options: .atomic)
+    // Last, because this file decides which entries exist.
+    try data.write(to: entriesFile(in: capture.folder), options: .atomic)
+    return capture.entries
+  }
+
+  /// Copies a file into the capture's folder. `add` then puts it in the timeline.
+  func copyFile(_ file: URL, into capture: Capture) async throws -> Entry.Content {
+    let folder = filesFolder(in: capture.folder)
+    do {
+      // Without intermediate directories, so a capture deleted in Finder doesn't come back empty.
+      try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+    } catch CocoaError.fileWriteFileExists {}
+    let copy = try copy(file, into: folder)
+    let size = try copy.resourceValues(forKeys: [.fileSizeKey]).fileSize
+    return .file(path: "files/\(copy.lastPathComponent)", size: size.map(Int64.init))
+  }
+
+  /// Undoes `copyFile` for a file that couldn't be put in the timeline.
+  func removeCopy(_ content: Entry.Content, from capture: Capture) {
+    guard case .file(let path, _) = content else { return }
+    do {
+      try FileManager.default.removeItem(at: capture.folder.appending(path: path))
+    } catch {
+      Self.logger.error("Couldn't remove a copy: \(error)")
+    }
+  }
+
+  func export(_ capture: Capture, to directory: URL) async throws {
+    _ = try copy(capture.folder, into: directory)
+  }
+
+  /// Never overwrites: a second `plan.txt` becomes `plan 2.txt`.
+  private func copy(_ source: URL, into directory: URL) throws -> URL {
+    let fileManager = FileManager.default
+    // The system's own errors for these two name the hidden copy and blame the destination.
+    guard fileManager.fileExists(atPath: source.path) else {
+      throw CocoaError(.fileReadNoSuchFile, userInfo: [NSFilePathErrorKey: source.path])
+    }
+    let linked = source.resolvingSymlinksInPath()
+    let original = try URL(
+      resolvingAliasFileAt: linked, options: [.withoutUI, .withoutMounting])
+    guard fileManager.isReadableFile(atPath: original.path) else {
+      throw CocoaError(.fileReadNoPermission, userInfo: [NSFilePathErrorKey: source.path])
+    }
+    // Under a hidden name first, so a copy that is cut off never looks complete.
+    let partial = directory.appending(path: ".\(UUID().uuidString)")
+    defer { try? fileManager.removeItem(at: partial) }
+    try fileManager.copyItem(at: original, to: partial)
+    // A file locked in Finder stays locked when copied, and then can't be moved.
+    try fileManager.setAttributes([.immutable: false], ofItemAtPath: partial.path)
+    // Finder names an alias "plan.md alias", which hides the file's type.
+    let name = (original.path == linked.path ? source : original).lastPathComponent as NSString
+    var copy = directory.appending(path: name as String)
+    var number = 1
+    while true {
+      do {
+        try fileManager.moveItem(at: partial, to: copy)
+        return copy
+      } catch CocoaError.fileWriteFileExists {
+        number += 1
+        // NSString, because URL takes the ".07 ABCD" that ends a capture's folder name for an
+        // extension.
+        let suffix = name.pathExtension.isEmpty ? "" : ".\(name.pathExtension)"
+        copy = directory.appending(path: "\(name.deletingPathExtension) \(number)\(suffix)")
+      }
+    }
+  }
+
+  private func entries(in folder: URL) throws -> [Entry] {
+    let file = entriesFile(in: folder)
+    guard FileManager.default.fileExists(atPath: file.path) else { return [] }
+    let entries = try JSONDecoder().decode([Entry].self, from: Data(contentsOf: file))
+    // Any tool can edit the file, and formatting an absurd time traps. 1e9 s is 31 years.
+    guard entries.allSatisfy({ (0..<1e9).contains($0.time) }) else {
+      throw CocoaError(.fileReadCorruptFile)
+    }
+    return entries
+  }
+
   private func write(_ metadata: Metadata, to folder: URL) throws {
     let encoder = JSONEncoder()
     encoder.dateEncodingStrategy = .iso8601
@@ -121,6 +215,8 @@ struct CaptureStore: Sendable {
   }
 
   private func metadataFile(in folder: URL) -> URL { folder.appending(path: "capture.json") }
+  private func entriesFile(in folder: URL) -> URL { folder.appending(path: "entries.json") }
+  private func filesFolder(in folder: URL) -> URL { folder.appending(path: "files") }
 }
 
 extension FileHandle {

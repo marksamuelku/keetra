@@ -25,6 +25,10 @@ final class CaptureModel {
     case cannotRecover
     case unreadableRecording
     case cannotReadCaptures
+    case cannotAddNote
+    /// One message per file. Each names its file.
+    case cannotAddFiles([String])
+    case cannotExport(String)
   }
 
   static let levelCount = 32
@@ -32,11 +36,14 @@ final class CaptureModel {
   private(set) var phase = Phase.loading
   private(set) var problem: Problem?
   private(set) var captures: [Capture] = []
+  /// Outlives the notice, so a dismissed one doesn't make the captures look gone.
+  private(set) var isListUnreadable = false
   /// The newest level is last.
   private(set) var levels: [Float] = []
   var selection: Capture.ID?
 
-  @ObservationIgnored private var current: (capture: Capture, recorder: MicrophoneRecorder)?
+  private var filesBeingAdded = 0
+  private var current: (capture: Capture, recorder: MicrophoneRecorder)?
   private let store: CaptureStore
   private let logger = Logger(subsystem: "dev.marksamuelku.Keetra", category: "recording")
 
@@ -45,6 +52,10 @@ final class CaptureModel {
   }
 
   var selectedCapture: Capture? { captures.first { $0.id == selection } }
+  var recordingCapture: Capture? { current?.capture }
+  /// The capture that notes and files go to: the recording, even while another one is open.
+  var additionTarget: Capture? { recordingCapture ?? selectedCapture }
+  var isCopyingFiles: Bool { filesBeingAdded > 0 }
 
   var isRecording: Bool {
     if case .recording = phase { true } else { false }
@@ -99,6 +110,8 @@ final class CaptureModel {
     guard let (capture, recorder) = current else { return }
     current = nil
     phase = .saving
+    // Or notes meant for this capture would go to another one that is open until the save ends.
+    selection = nil
     recorder.stop()
     do {
       if try await !store.finish(capture) { problem = .nothingRecorded }
@@ -107,8 +120,87 @@ final class CaptureModel {
       problem = error is CaptureStore.UnreadableRecording ? .unreadableRecording : .cannotSave
     }
     await reload()
-    selection = capture.id
+    // The person may have opened another capture during the save, and be writing a note in it.
+    if selection == nil { selection = capture.id }
     phase = .idle
+  }
+
+  func dismissProblem() { problem = nil }
+
+  /// Returns false when the note couldn't be saved, so the person's text isn't cleared.
+  func addNote(_ text: String) -> Bool {
+    guard let capture = additionTarget else { return false }
+    problem = nil
+    showRecording()
+    do {
+      try add(Entry(time: timeOfNewEntry(in: capture), content: .note(text: text)), to: capture)
+      return true
+    } catch {
+      logger.error("Couldn't add a note: \(error)")
+      problem = .cannotAddNote
+      return false
+    }
+  }
+
+  func addFiles(_ files: [URL]) async {
+    guard let capture = additionTarget else { return }
+    problem = nil
+    showRecording()
+    // Read before copying, which can take a while.
+    let time = timeOfNewEntry(in: capture)
+    filesBeingAdded += files.count
+    defer { filesBeingAdded -= files.count }
+    var failures: [String] = []
+    for file in files {
+      do {
+        let content = try await store.copyFile(file, into: capture)
+        do {
+          try add(Entry(time: time, content: content), to: capture)
+        } catch {
+          store.removeCopy(content, from: capture)
+          throw error
+        }
+      } catch {
+        logger.error("Couldn't add a file: \(error)")
+        // The system's message can name another file, such as one inside an added folder.
+        failures.append(
+          "“\(file.lastPathComponent)” couldn't be added. \(error.localizedDescription)")
+      }
+    }
+    if !failures.isEmpty { problem = .cannotAddFiles(failures) }
+  }
+
+  func export(_ capture: Capture, to directory: URL) async -> Bool {
+    problem = nil
+    do {
+      try await store.export(capture, to: directory)
+      return true
+    } catch {
+      logger.error("Couldn't export a capture: \(error)")
+      problem = .cannotExport(error.localizedDescription)
+      return false
+    }
+  }
+
+  /// Called when the person adds something, so they see where it goes. A copy that ends later must
+  /// not take them away from what they opened since.
+  private func showRecording() {
+    if recordingCapture != nil { selection = nil }
+  }
+
+  private func timeOfNewEntry(in capture: Capture) -> TimeInterval {
+    guard case .recording(let start) = phase else { return capture.endTime }
+    // The clock can be set back while recording.
+    return max(0, Date.now.timeIntervalSince(start))
+  }
+
+  private func add(_ entry: Entry, to capture: Capture) throws {
+    let entries = try store.add(entry, to: capture)
+    if capture.id == current?.capture.id {
+      current?.capture.entries = entries
+    } else if let index = captures.firstIndex(where: { $0.id == capture.id }) {
+      captures[index].entries = entries
+    }
   }
 
   private func followLevels() async {
@@ -127,9 +219,11 @@ final class CaptureModel {
   private func reload() async {
     do {
       captures = try await store.captures()
+      isListUnreadable = false
     } catch {
       logger.error("Couldn't read the captures folder: \(error)")
       problem = .cannotReadCaptures
+      isListUnreadable = true
     }
   }
 }

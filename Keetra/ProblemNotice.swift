@@ -2,6 +2,7 @@ import SwiftUI
 
 struct ProblemNotice: View {
   let problem: CaptureModel.Problem
+  let dismiss: () -> Void
   @Environment(\.openURL) private var openURL
 
   var body: some View {
@@ -9,7 +10,10 @@ struct ProblemNotice: View {
       Image(systemName: "exclamationmark.triangle").accessibilityHidden(true)
       VStack(alignment: .leading, spacing: 4) {
         Text(problem.title).font(.titleText)
-        Text(problem.advice).font(.bodySmall).foregroundStyle(Color.onSurfaceMuted)
+        ViewThatFits(in: .vertical) {
+          advice
+          ScrollView { advice }.frame(minHeight: 38)
+        }
         if problem == .microphoneRefused {
           Button("Open Microphone Settings") { openURL(Self.microphoneSettings) }
             .buttonStyle(CapsuleButtonStyle(kind: .primary))
@@ -17,10 +21,25 @@ struct ProblemNotice: View {
         }
       }
       Spacer(minLength: 0)
+      Button(action: dismiss) {
+        Image(systemName: "xmark")
+          .accessibilityLabel("Dismiss")
+          .frame(width: 28, height: 28)
+          .contentShape(.rect)
+      }
+      .buttonStyle(.borderless)
+      .help("Dismiss")
+      // Keeps the icon in line with the title, and the notice as high as without the larger target.
+      .padding(-6)
     }
     .padding(16)
     .background(Color.surface, in: .rect(cornerRadius: 12))
     .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Color.outlineStrong) }
+  }
+
+  private var advice: some View {
+    Text(problem.advice).font(.bodySmall).foregroundStyle(Color.onSurfaceMuted)
+      .frame(maxWidth: .infinity, alignment: .leading)
   }
 
   private static let microphoneSettings = URL(
@@ -39,6 +58,10 @@ extension CaptureModel.Problem {
     case .cannotRecover: "An interrupted capture isn't finished"
     case .unreadableRecording: "A recording can't be read"
     case .cannotReadCaptures: "Keetra can't read your captures"
+    case .cannotAddNote: "Your note wasn't added"
+    case .cannotAddFiles(let reasons):
+      reasons.count == 1 ? "A file wasn't added" : "\(reasons.count) files weren't added"
+    case .cannotExport: "The folder wasn't exported"
     }
   }
 
@@ -60,6 +83,11 @@ extension CaptureModel.Problem {
       """
     case .cannotReadCaptures:
       "Check that you can open Library/Application Support/Keetra in Finder, then reopen Keetra."
+    case .cannotAddNote:
+      "Check that your disk has free space, then add it again. The rest of the capture is kept."
+    case .cannotAddFiles(let reasons):
+      (reasons + ["The rest of the capture is kept."]).joined(separator: "\n")
+    case .cannotExport(let reason): "\(reason) The capture itself is unchanged."
     }
   }
 }
