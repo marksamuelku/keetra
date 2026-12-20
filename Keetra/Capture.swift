@@ -1,13 +1,19 @@
 import Foundation
 
 struct Capture: Identifiable, Sendable {
+  enum Audio: Equatable {
+    /// The duration is nil when `capture.json` doesn't hold a usable one.
+    case saved(duration: TimeInterval?)
+    case unfinished
+    case missing
+  }
+
   let folder: URL
   let startedAt: Date
-  /// Nil until the recording is saved as `audio.m4a`.
-  var duration: TimeInterval?
+  var audio = Audio.missing
 
   var id: String { folder.lastPathComponent }
-  var audio: URL { folder.appending(path: "audio.m4a") }
+  var savedAudio: URL { folder.appending(path: "audio.m4a") }
   /// The file being recorded into. While it exists, it is the only complete copy of the audio: an
   /// `audio.m4a` beside it may be cut short.
   var workingAudio: URL { folder.appending(path: "recording.caf") }

@@ -60,7 +60,7 @@ private struct CaptureRow: View {
         .foregroundStyle(Color.onSurface)
       HStack(spacing: 8) {
         Text(capture.startedAt, format: .dateTime.hour().minute())
-        Text(capture.durationText)
+        Text(capture.audio.summary)
       }
       .font(.mono)
       .foregroundStyle(Color.onSurfaceMuted)
@@ -75,10 +75,17 @@ private struct CaptureRow: View {
   }
 }
 
-extension Capture {
-  var durationText: String {
-    guard let duration else { return "Not finished" }
-    return Duration.seconds(duration).formatted(
-      .time(pattern: duration < 3600 ? .minuteSecond : .hourMinuteSecond))
+extension Capture.Audio {
+  var summary: String {
+    switch self {
+    case .saved(let duration?):
+      // Rounded before choosing the pattern, so 3599.7 s doesn't become "60:00".
+      let seconds = duration.rounded()
+      return Duration.seconds(seconds).formatted(
+        .time(pattern: seconds < 3600 ? .minuteSecond : .hourMinuteSecond))
+    case .saved(nil): return "Unknown length"
+    case .unfinished: return "Not finished"
+    case .missing: return "No audio"
+    }
   }
 }

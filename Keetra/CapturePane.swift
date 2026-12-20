@@ -68,34 +68,48 @@ private struct CaptureDetail: View {
             .font(.bodySmall)
             .foregroundStyle(Color.onSurfaceMuted)
         }
-        HStack(alignment: .firstTextBaseline, spacing: 0) {
-          Text("0:00")
-            .font(.mono)
+        if capture.audio == .missing {
+          Text("This capture has no audio.")
+            .font(.bodyText)
             .foregroundStyle(Color.onSurfaceMuted)
-            .frame(width: 64, alignment: .leading)
-          VStack(alignment: .leading, spacing: 8) {
-            Label {
-              HStack(spacing: 8) {
-                Text(
-                  (capture.duration == nil ? capture.workingAudio : capture.audio)
-                    .lastPathComponent)
-                Text(capture.durationText).foregroundStyle(Color.onSurfaceMuted)
-              }
-              .font(.mono)
-            } icon: {
-              Image(systemName: "waveform")
-            }
-            .padding(8)
-            .background(Color.surface, in: .rect(cornerRadius: 8))
-            .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Color.outline) }
-            Text("This capture has no transcript yet.")
-              .font(.bodyText)
-              .foregroundStyle(Color.onSurfaceMuted)
-          }
+        } else {
+          AudioEntry(capture: capture)
         }
       }
       .padding(24)
       .frame(maxWidth: .infinity, alignment: .leading)
+    }
+  }
+}
+
+private struct AudioEntry: View {
+  let capture: Capture
+
+  var body: some View {
+    HStack(alignment: .firstTextBaseline, spacing: 0) {
+      Text("0:00")
+        .font(.mono)
+        .foregroundStyle(Color.onSurfaceMuted)
+        .frame(width: 64, alignment: .leading)
+      VStack(alignment: .leading, spacing: 8) {
+        Label {
+          HStack(spacing: 8) {
+            Text(
+              (capture.audio == .unfinished ? capture.workingAudio : capture.savedAudio)
+                .lastPathComponent)
+            Text(capture.audio.summary).foregroundStyle(Color.onSurfaceMuted)
+          }
+          .font(.mono)
+        } icon: {
+          Image(systemName: "waveform")
+        }
+        .padding(8)
+        .background(Color.surface, in: .rect(cornerRadius: 8))
+        .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Color.outline) }
+        Text("This capture has no transcript yet.")
+          .font(.bodyText)
+          .foregroundStyle(Color.onSurfaceMuted)
+      }
     }
   }
 }

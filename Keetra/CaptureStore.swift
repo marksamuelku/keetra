@@ -3,6 +3,8 @@ import os
 
 /// Reads and writes the capture folders, which are the only record of what was captured.
 struct CaptureStore: Sendable {
+  struct UnreadableRecording: Error {}
+
   private struct Metadata: Codable {
     let startedAt: Date
     var duration: TimeInterval?
@@ -25,7 +27,7 @@ struct CaptureStore: Sendable {
     let folder = root.appending(path: "\(time) \(UUID().uuidString.prefix(4))")
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     let capture = Capture(folder: folder, startedAt: startedAt)
-    try writeMetadata(of: capture)
+    try write(Metadata(startedAt: startedAt), to: folder)
     return capture
   }
 
@@ -39,8 +41,15 @@ struct CaptureStore: Sendable {
         do {
           let metadata = try decoder.decode(
             Metadata.self, from: Data(contentsOf: metadataFile(in: folder)))
-          return Capture(
-            folder: folder, startedAt: metadata.startedAt, duration: metadata.duration)
+          var capture = Capture(folder: folder, startedAt: metadata.startedAt)
+          if FileManager.default.fileExists(atPath: capture.workingAudio.path) {
+            capture.audio = .unfinished
+          } else if FileManager.default.fileExists(atPath: capture.savedAudio.path) {
+            // Any tool can edit the file, and formatting an absurd duration traps. 1e9 s is 31 years.
+            let duration = metadata.duration.flatMap { (0..<1e9).contains($0) ? $0 : nil }
+            capture.audio = .saved(duration: duration)
+          }
+          return capture
         } catch {
           Self.logger.error("Skipped a folder without readable metadata: \(error)")
           return nil
@@ -52,32 +61,37 @@ struct CaptureStore: Sendable {
   /// point leaves a capture that can be finished again. Returns false, and removes the folder, when no
   /// audio was recorded.
   func finish(_ capture: Capture) async throws -> Bool {
-    if try AVAudioFile(forReading: capture.workingAudio).length == 0 {
+    let recording: AVAudioFile
+    do {
+      recording = try AVAudioFile(forReading: capture.workingAudio)
+    } catch {
+      Self.logger.error("Couldn't read a recording: \(error)")
+      throw UnreadableRecording()
+    }
+    if recording.length == 0 {
       try FileManager.default.removeItem(at: capture.folder)
       return false
     }
-    if FileManager.default.fileExists(atPath: capture.audio.path) {
-      try FileManager.default.removeItem(at: capture.audio)
+    if FileManager.default.fileExists(atPath: capture.savedAudio.path) {
+      try FileManager.default.removeItem(at: capture.savedAudio)
     }
     guard
       let export = AVAssetExportSession(
         asset: AVURLAsset(url: capture.workingAudio), presetName: AVAssetExportPresetAppleM4A)
     else { throw CocoaError(.fileReadCorruptFile) }
-    try await export.export(to: capture.audio, as: .m4a)
+    try await export.export(to: capture.savedAudio, as: .m4a)
 
-    var finished = capture
-    finished.duration = try await AVURLAsset(url: capture.audio).load(.duration).seconds
-    try writeMetadata(of: finished)
+    let duration = try await AVURLAsset(url: capture.savedAudio).load(.duration).seconds
+    try write(Metadata(startedAt: capture.startedAt, duration: duration), to: capture.folder)
     try FileManager.default.removeItem(at: capture.workingAudio)
     return true
   }
 
-  /// Finishes the captures that a quit or crash interrupted. Returns false when one couldn't be
-  /// finished; its working audio is kept.
-  func recoverInterrupted() async throws -> Bool {
-    var recoveredAll = true
-    for capture in try await captures()
-    where FileManager.default.fileExists(atPath: capture.workingAudio.path) {
+  /// Finishes the captures that a quit or crash interrupted. Returns an error for each one that
+  /// couldn't be finished; its working audio is kept.
+  func recoverInterrupted() async throws -> [any Error] {
+    var failures: [any Error] = []
+    for capture in try await captures() where capture.audio == .unfinished {
       do {
         // Another running copy of Keetra, such as a debug build, may still be recording into it.
         guard let lock = try FileHandle.recordingLock(on: capture.workingAudio) else { continue }
@@ -85,18 +99,17 @@ struct CaptureStore: Sendable {
         _ = try await finish(capture)
       } catch {
         Self.logger.error("Couldn't finish an interrupted capture: \(error)")
-        recoveredAll = false
+        failures.append(error)
       }
     }
-    return recoveredAll
+    return failures
   }
 
-  private func writeMetadata(of capture: Capture) throws {
+  private func write(_ metadata: Metadata, to folder: URL) throws {
     let encoder = JSONEncoder()
     encoder.dateEncodingStrategy = .iso8601
     encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-    try encoder.encode(Metadata(startedAt: capture.startedAt, duration: capture.duration))
-      .write(to: metadataFile(in: capture.folder), options: .atomic)
+    try encoder.encode(metadata).write(to: metadataFile(in: folder), options: .atomic)
   }
 
   private func metadataFile(in folder: URL) -> URL { folder.appending(path: "capture.json") }

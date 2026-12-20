@@ -23,6 +23,7 @@ final class CaptureModel {
     case recordingInterrupted
     case cannotSave
     case cannotRecover
+    case unreadableRecording
     case cannotReadCaptures
   }
 
@@ -47,7 +48,11 @@ final class CaptureModel {
 
   func load() async {
     do {
-      if try await !store.recoverInterrupted() { problem = .cannotRecover }
+      let failures = try await store.recoverInterrupted()
+      if !failures.isEmpty {
+        let allUnreadable = failures.allSatisfy { $0 is CaptureStore.UnreadableRecording }
+        problem = allUnreadable ? .unreadableRecording : .cannotRecover
+      }
     } catch {
       logger.error("Couldn't look for interrupted captures: \(error)")
     }
@@ -95,7 +100,7 @@ final class CaptureModel {
       if try await !store.finish(capture) { problem = .nothingRecorded }
     } catch {
       logger.error("Couldn't save a capture: \(error)")
-      problem = .cannotSave
+      problem = error is CaptureStore.UnreadableRecording ? .unreadableRecording : .cannotSave
     }
     await reload()
     selection = capture.id

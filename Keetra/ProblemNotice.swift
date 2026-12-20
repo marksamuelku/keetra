@@ -10,12 +10,13 @@ struct ProblemNotice: View {
       VStack(alignment: .leading, spacing: 4) {
         Text(problem.title).font(.titleText)
         Text(problem.advice).font(.bodySmall).foregroundStyle(Color.onSurfaceMuted)
+        if problem == .microphoneRefused {
+          Button("Open Microphone Settings") { openURL(Self.microphoneSettings) }
+            .buttonStyle(CapsuleButtonStyle(kind: .primary))
+            .padding(.top, 8)
+        }
       }
       Spacer(minLength: 0)
-      if problem == .microphoneRefused {
-        Button("Open Microphone Settings") { openURL(Self.microphoneSettings) }
-          .buttonStyle(CapsuleButtonStyle(kind: .primary))
-      }
     }
     .padding(16)
     .background(Color.surface, in: .rect(cornerRadius: 12))
@@ -36,6 +37,7 @@ extension CaptureModel.Problem {
     case .recordingInterrupted: "Recording stopped early"
     case .cannotSave: "This capture isn't finished"
     case .cannotRecover: "An interrupted capture isn't finished"
+    case .unreadableRecording: "A recording can't be read"
     case .cannotReadCaptures: "Keetra can't read your captures"
     }
   }
@@ -51,6 +53,11 @@ extension CaptureModel.Problem {
       "The microphone or the disk stopped responding. Everything up to then is kept."
     case .cannotSave, .cannotRecover:
       "The audio is safe in its folder. Free up disk space, then reopen Keetra to try again."
+    case .unreadableRecording:
+      """
+      Its recording.caf is damaged, so Keetra can't finish that capture. The file is kept. To stop \
+      this message, move the capture's folder out of Library/Application Support/Keetra/Captures.
+      """
     case .cannotReadCaptures:
       "Check that you can open Library/Application Support/Keetra in Finder, then reopen Keetra."
     }

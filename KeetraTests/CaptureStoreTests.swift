@@ -16,18 +16,19 @@ struct CaptureStoreTests {
     let listed = try #require(try await CaptureStore(root: store.root).captures().first)
     #expect(listed.id == capture.id)
     #expect(listed.startedAt == startedAt)
-    #expect(abs(try #require(listed.duration) - 2) < 0.1)
+    #expect(abs(try #require(duration(of: listed)) - 2) < 0.1)
     #expect(try files(in: capture) == ["audio.m4a", "capture.json"])
-    #expect(try AVAudioFile(forReading: capture.audio).length > 90_000)
+    #expect(try AVAudioFile(forReading: capture.savedAudio).length > 90_000)
   }
 
   @Test func recoversACaptureInterruptedWhileSaving() async throws {
     let capture = try store.create(startedAt: startedAt)
     try recordTwoSeconds(into: capture).close()
-    try Data("cut short".utf8).write(to: capture.audio)
+    try Data("cut short".utf8).write(to: capture.savedAudio)
 
-    #expect(try await store.recoverInterrupted())
-    #expect(abs(try #require(try await store.captures().first?.duration) - 2) < 0.1)
+    #expect(try await store.recoverInterrupted().isEmpty)
+    let listed = try #require(try await store.captures().first)
+    #expect(abs(try #require(duration(of: listed)) - 2) < 0.1)
     #expect(try files(in: capture) == ["audio.m4a", "capture.json"])
   }
 
@@ -35,18 +36,38 @@ struct CaptureStoreTests {
     let capture = try store.create(startedAt: startedAt)
     let writer = try recordTwoSeconds(into: capture)
 
-    #expect(try await store.recoverInterrupted())
+    #expect(try await store.recoverInterrupted().isEmpty)
     #expect(try files(in: capture) == ["capture.json", "recording.caf"])
     writer.close()
   }
 
-  @Test func keepsAudioThatCannotBeRecovered() async throws {
+  @Test(arguments: ["", "not audio"])
+  func keepsARecordingThatCannotBeRead(contents: String) async throws {
     let capture = try store.create(startedAt: startedAt)
-    try Data("not audio".utf8).write(to: capture.workingAudio)
+    try Data(contents.utf8).write(to: capture.workingAudio)
 
-    #expect(try await !store.recoverInterrupted())
+    let failures = try await store.recoverInterrupted()
+    #expect(failures.count == 1 && failures.first is CaptureStore.UnreadableRecording)
     #expect(try files(in: capture).contains("recording.caf"))
-    #expect(try await store.captures().first?.duration == nil)
+    #expect(try await store.captures().first?.audio == .unfinished)
+  }
+
+  @Test(arguments: ["1e19", "1e300", "-5"])
+  func ignoresADurationThatCannotBeReal(duration: String) async throws {
+    let capture = try store.create(startedAt: startedAt)
+    try Data().write(to: capture.savedAudio)
+    try Data(#"{"startedAt": "2026-12-20T10:00:00Z", "duration": \#(duration)}"#.utf8)
+      .write(to: capture.folder.appending(path: "capture.json"))
+
+    #expect(try await store.captures().first?.audio == .saved(duration: nil))
+  }
+
+  @Test func listsACaptureWhoseRecordingNeverStarted() async throws {
+    let capture = try store.create(startedAt: startedAt)
+
+    #expect(try await store.recoverInterrupted().isEmpty)
+    #expect(try await store.captures().map(\.audio) == [.missing])
+    #expect(try files(in: capture) == ["capture.json"])
   }
 
   @Test func removesACaptureWithoutAudio() async throws {
@@ -77,6 +98,10 @@ struct CaptureStoreTests {
     let writer = try AudioWriter(file: capture.workingAudio)
     for _ in 0..<20 { _ = try writer.append(tone(seconds: 0.1)) }
     return writer
+  }
+
+  private func duration(of capture: Capture) -> TimeInterval? {
+    if case .saved(let duration) = capture.audio { duration } else { nil }
   }
 
   private func files(in capture: Capture) throws -> [String] {
