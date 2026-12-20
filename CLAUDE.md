@@ -55,9 +55,19 @@ The one place kit skills and agents read project facts from. Change a fact here,
     person's previous app back in front.
   - Screenshots use `screencapture -x -o -l<window number>`. In place of the browser console, read
     `log show --last 5m --predicate 'processIdentifier == <pid>'`. Phone width doesn't apply.
-  - Never record the person's microphone or screen to test a capture: feed a sample audio file or
-    image. A fresh build has no Microphone or Screen Recording permission and QA can't grant it:
-    test the refused path, and list the granted path under "not checked" for the person.
+  - Testers may use the microphone, Screen Recording and any other macOS permission the ticket needs
+    (the person's standing permission, 2026-12-20). For those paths run `make build QA=granted`: its
+    fixed bundle ID, `dev.marksamuelku.Keetra.debug.granted`, and its signature keep a permission
+    across rebuilds and worktrees. Only one QA round uses it at a time: when a process with that ID
+    already runs, wait for it. Test the refused path with the `QA=<n>` build.
+  - The first time a permission is needed, macOS asks the person, and only they can click Allow. Tell
+    them which dialog is open, go on with the other checks, and come back to it. Still no answer at
+    the end of the round: list it under "not checked". Never click that dialog, reset permissions
+    with `tccutil`, or edit the permission database.
+  - Record only what a check needs, a few seconds at a time, and stop right after. Prefer speech from
+    a sample file. Delete the throwaway home when the round ends. This repository is public: never
+    upload or quote the person's voice, its transcript, or a screenshot that shows anything but the
+    QA app or a test image.
   - Quit only the QA app's PID, and check it is above 0 first: `NSRunningApplication` returns -1 for
     an app that has exited, and `kill(-1)` kills every process the person owns.
 - **Copy into worktrees:** none (gitignored files a new worktree needs)
@@ -155,8 +165,8 @@ The full picture is in ARCHITECTURE.md. -->
   settings and dependencies in `project.yml`, never in Xcode. `Keetra/Keetra.entitlements` is
   generated from it too.
 - The app is not sandboxed.
-- Local and CI builds are ad-hoc signed, so Microphone and Screen Recording permission can reset
-  after a rebuild. Grant them again in System Settings when testing those paths.
+- Plain local builds and CI builds are ad-hoc signed, so Microphone and Screen Recording permission
+  can reset after a rebuild. `make build QA=granted` keeps them (**Native QA**).
 - Swift idioms: the `write-swift` skill, when available.
 
 ## Commands
