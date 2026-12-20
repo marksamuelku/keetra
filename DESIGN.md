@@ -166,9 +166,11 @@ Both show "Paper stack": a voice note with three level bars, on top of another p
   by default, `primary` for emphasis, never `recording`. Draw it at 18 pt or a multiple, so its
   edges stay sharp.
 - In the 16 pt slot (16 and 32 px) and the 32 pt slot at 1x (32 px), the app icon uses simplified
-  drawings with upright sheets. They differ only in the tile, which macOS resamples at any other
-  size: 14 pt wide in the 16 pt slot, 26 pt wide in the 32 pt slot. The sources are in
-  `design/icon/`; `make icon` exports every size again.
+  drawings with upright sheets. Every other slot uses the full drawing.
+- macOS resamples a tile that doesn't fit its slot, which blurs the bars. The tile is 14 pt wide in
+  the 16 pt slot, 26 pt in the 32 pt slot (1x and 2x), 104 pt in the 128 pt slot, and 824/1024 of
+  the 256 and 512 pt slots. Each width has its own SVG in `design/icon/`; `make icon` exports every
+  size again.
 
 ## Components
 

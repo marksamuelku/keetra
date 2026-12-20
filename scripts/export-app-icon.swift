@@ -1,12 +1,13 @@
 import AppKit
 
-// The 16 pt and 32 pt slots can't share a 32 px file: macOS fits their tiles to different sizes.
+// Slots with equal pixel sizes can need separate files: macOS fits their tiles to different sizes.
 let exports = [
   ("app-icon-16", 16, "icon_16"),
   ("app-icon-16", 32, "icon_16@2x"),
   ("app-icon-32", 32, "icon_32"),
-  ("app-icon", 64, "icon_64"),
-  ("app-icon", 128, "icon_128"),
+  ("app-icon-128", 64, "icon_64"),
+  ("app-icon-128", 128, "icon_128"),
+  ("app-icon-128", 256, "icon_128@2x"),
   ("app-icon", 256, "icon_256"),
   ("app-icon", 512, "icon_512"),
   ("app-icon", 1024, "icon_1024"),
