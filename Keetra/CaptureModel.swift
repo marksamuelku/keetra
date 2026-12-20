@@ -119,18 +119,22 @@ final class CaptureModel {
       phase = .idle
       return
     }
+    // Or the open capture would hide that the microphone is starting.
+    selection = nil
+    let pressed = ContinuousClock.now
     do {
       let capture = try store.create(startedAt: .now)
       do {
-        current = (capture, try MicrophoneRecorder(file: capture.workingAudio))
+        current = (capture, try await MicrophoneRecorder(file: capture.workingAudio))
       } catch {
         // Nothing was recorded, so the folder holds no audio to keep.
         try FileManager.default.removeItem(at: capture.folder)
         throw error
       }
+      logger.notice(
+        "The first audio was saved \(pressed.duration(to: .now), privacy: .public) after Record")
       levels = []
       chunks = []
-      selection = nil
       // The microphone can take seconds to start, and the clock has to match the saved audio.
       phase = .recording(since: .now)
       following = Task { await followSpeech(in: capture) }
@@ -151,7 +155,7 @@ final class CaptureModel {
     phase = .saving
     // Or notes meant for this capture would go to another one that is open until the save ends.
     selection = nil
-    recorder.stop()
+    await recorder.stop()
     following?.cancel()
     do {
       if !chunks.isEmpty { try store.saveChunks(chunks, to: capture) }
