@@ -19,5 +19,13 @@ struct MainView: View {
     .frame(minHeight: 400)
     .foregroundStyle(Color.onSurface)
     .tint(Color.accent)
+    .dismissalConfirmationDialog(
+      "Stop recording and quit Keetra?", shouldPresent: model.isRecording
+    ) {
+      Button("Stop and Quit") {}
+    } message: {
+      Text(
+        "Your audio so far is kept. The next time you open Keetra, it finishes saving the capture.")
+    }
   }
 }
