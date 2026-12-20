@@ -22,6 +22,7 @@ The sections below say what is planned; the ticket that builds a part moves it i
 | Capture model | `Keetra/CaptureModel.swift` | What the window shows: the recording's state, the list, the selection and the current problem |
 | Capture store | `Keetra/CaptureStore.swift` | Reading, writing and recovering capture folders |
 | Recorder | `Keetra/MicrophoneRecorder.swift`, `Keetra/AudioWriter.swift` | The microphone, and writing its buffers to disk off the main thread |
+| App icon sources | `design/icon/` | The SVGs that `make icon` exports into `Keetra/Assets.xcassets` |
 | Tests | `KeetraTests/` | Swift Testing tests, run inside the app |
 
 ## Data
