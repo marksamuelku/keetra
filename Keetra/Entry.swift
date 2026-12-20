@@ -8,7 +8,7 @@ struct Entry: Codable, Equatable, Sendable {
     case file(path: String, size: Int64?)
   }
 
-  /// Seconds from the start of the capture.
+  /// Seconds from the start of the capture's audio.
   let time: TimeInterval
   let content: Content
 }
