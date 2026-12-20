@@ -46,6 +46,10 @@ final class CaptureModel {
 
   var selectedCapture: Capture? { captures.first { $0.id == selection } }
 
+  var isRecording: Bool {
+    if case .recording = phase { true } else { false }
+  }
+
   func load() async {
     do {
       let failures = try await store.recoverInterrupted()

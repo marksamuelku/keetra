@@ -26,6 +26,7 @@ It is a capture-and-handoff tool, not a meeting note-taker. It is free and open 
 The v1 scope. Nothing here is built yet unless `ARCHITECTURE.md` lists it.
 
 - Start and stop a capture from any app with a global hotkey, or from a floating bar (the HUD).
+- Ask before closing the window or quitting stops a recording. The audio so far is kept either way.
 - Record the microphone and transcribe it on the Mac with Parakeet. While recording, text appears
   in short chunks, a little behind the voice. When recording stops, a final pass over the whole
   recording replaces the chunks with a cleaner transcript.
