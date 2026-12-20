@@ -165,9 +165,10 @@ Both show "Paper stack": a voice note with three level bars, on top of another p
   such as in the idle HUD. It is a template image, so it takes the foreground colour: `on-surface`
   by default, `primary` for emphasis, never `recording`. Draw it at 18 pt or a multiple, so its
   edges stay sharp.
-- At 16 and 32 px the app icon uses simplified drawings with upright sheets. They differ only in the
-  tile: macOS resamples a 32 px tile wider than 26 px, and a 13 px tile blurs at 16 px. The sources
-  are in `design/icon/`; `make icon` exports every size again.
+- In the 16 pt slot (16 and 32 px) and the 32 pt slot at 1x (32 px), the app icon uses simplified
+  drawings with upright sheets. They differ only in the tile, which macOS resamples at any other
+  size: 14 pt wide in the 16 pt slot, 26 pt wide in the 32 pt slot. The sources are in
+  `design/icon/`; `make icon` exports every size again.
 
 ## Components
 

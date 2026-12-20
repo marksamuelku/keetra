@@ -1,10 +1,21 @@
 import AppKit
 
-let output = "Keetra/Assets.xcassets/AppIcon.appiconset"
+// The 16 pt and 32 pt slots can't share a 32 px file: macOS fits their tiles to different sizes.
+let exports = [
+  ("app-icon-16", 16, "icon_16"),
+  ("app-icon-16", 32, "icon_16@2x"),
+  ("app-icon-32", 32, "icon_32"),
+  ("app-icon", 64, "icon_64"),
+  ("app-icon", 128, "icon_128"),
+  ("app-icon", 256, "icon_256"),
+  ("app-icon", 512, "icon_512"),
+  ("app-icon", 1024, "icon_1024"),
+]
 
-for size in [16, 32, 64, 128, 256, 512, 1024] {
-  let source = "design/icon/app-icon\(size <= 32 ? "-\(size)" : "").svg"
-  guard let image = NSImage(contentsOfFile: source) else { fatalError("Can't read \(source)") }
+for (source, size, name) in exports {
+  guard let image = NSImage(contentsOfFile: "design/icon/\(source).svg") else {
+    fatalError("Can't read \(source).svg")
+  }
   let bitmap = NSBitmapImageRep(
     bitmapDataPlanes: nil, pixelsWide: size, pixelsHigh: size, bitsPerSample: 8,
     samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
@@ -12,5 +23,5 @@ for size in [16, 32, 64, 128, 256, 512, 1024] {
   NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: bitmap)
   image.draw(in: NSRect(x: 0, y: 0, width: size, height: size))
   try bitmap.representation(using: .png, properties: [:])!
-    .write(to: URL(filePath: "\(output)/icon_\(size).png"))
+    .write(to: URL(filePath: "Keetra/Assets.xcassets/AppIcon.appiconset/\(name).png"))
 }
