@@ -86,7 +86,7 @@ struct SpeechModelTests {
     let model = SpeechModel(
       recognizer: FakeRecognizer(isDownloaded: false, failingLoads: 1), idleTime: .seconds(60))
 
-    await #expect(throws: FakeRecognizer.Failure.self) { try await model.use { _ in } }
+    await #expect(throws: SpeechModel.LoadFailure.self) { try await model.use { _ in } }
     #expect(model.status == .failed)
     try await model.use { _ in }
     #expect(model.status == .ready)
@@ -104,5 +104,18 @@ struct SpeechModelTests {
     try await model.use { _ in }
     try await following.value
     #expect(words == ["live"])
+  }
+
+  @Test func stoppingEndsLiveTextThatWaitsForARetry() async throws {
+    let model = SpeechModel(
+      recognizer: FakeRecognizer(isDownloaded: false, failingLoads: 1), idleTime: .seconds(60))
+    let following = Task {
+      try await model.follow(URL(filePath: "/recording.caf")) { _ in }
+    }
+    while model.status != .failed { await Task.yield() }
+    try await Task.sleep(for: .milliseconds(20))
+
+    following.cancel()
+    await #expect(throws: CancellationError.self) { try await following.value }
   }
 }

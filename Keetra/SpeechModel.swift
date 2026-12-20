@@ -7,6 +7,9 @@ import os
 @MainActor
 @Observable
 final class SpeechModel {
+  /// Callers catch this instead of reading `status`, which a retry can already have changed by then.
+  struct LoadFailure: Error {}
+
   enum Status: Equatable {
     /// On disk, but not in memory.
     case unloaded
@@ -56,7 +59,7 @@ final class SpeechModel {
   ) async throws {
     do {
       try await use { _ in }
-    } catch  where status == .failed {
+    } catch is LoadFailure {
       while status != .ready { try await Task.sleep(for: .milliseconds(500)) }
     }
     try await use { try await $0.follow(recording, onUpdate: onUpdate) }
@@ -73,7 +76,7 @@ final class SpeechModel {
       } catch {
         logger.error("Couldn't load the speech model: \(error)")
         status = .failed
-        throw error
+        throw LoadFailure()
       }
     }
     loading = task

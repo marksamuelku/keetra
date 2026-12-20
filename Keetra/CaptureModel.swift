@@ -278,8 +278,11 @@ final class CaptureModel {
           captures[index].entries = entries
           captures[index].isTranscriptPending = false
         }
+      } catch is SpeechModel.LoadFailure {
+        return
+      } catch is CancellationError {
+        return
       } catch {
-        if speech.status == .failed || error is CancellationError { return }
         logger.error("A final pass failed: \(error)")
         failedTranscripts.insert(capture.id)
       }
