@@ -144,7 +144,11 @@ struct CaptureStore: Sendable {
       .write(to: capture.folder.appending(path: "transcript.json"), options: .atomic)
     try write(entries, to: capture)
     // Last, so a crash before this point only means that the pass runs again.
-    try FileManager.default.removeItem(at: pendingMark(in: capture.folder))
+    do {
+      try FileManager.default.removeItem(at: pendingMark(in: capture.folder))
+    } catch CocoaError.fileNoSuchFile {
+      // Another copy of Keetra, or an earlier pass, has already finished this capture.
+    }
     return entries
   }
 

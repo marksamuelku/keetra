@@ -98,7 +98,8 @@ actor Parakeet: SpeechRecognizer {
   }
 
   /// Reads the file instead of taking the microphone's buffers, so speech from before the model was
-  /// loaded isn't lost and doesn't wait in memory.
+  /// loaded isn't lost. Once the model is ready, all of that speech waits in memory until it is
+  /// transcribed, about 230 MB for an hour; feed it at the model's pace if that matters.
   private static func feed(_ recording: URL, to live: SlidingWindowAsrManager) async throws {
     var source: RecordingReader?
     var position: AVAudioFramePosition = 0

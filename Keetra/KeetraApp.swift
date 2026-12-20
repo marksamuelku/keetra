@@ -11,7 +11,12 @@ struct KeetraApp: App {
   var body: some Scene {
     Window("Keetra", id: "main") {
       MainView(model: delegate.model)
-        .task { await delegate.model.load() }
+        .task {
+          // The tests run inside the app, and loading would download the speech model on every run.
+          if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
+            await delegate.model.load()
+          }
+        }
     }
     .windowStyle(.hiddenTitleBar)
     .defaultSize(width: 1200, height: 800)

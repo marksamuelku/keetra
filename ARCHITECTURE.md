@@ -81,9 +81,10 @@ FluidAudio in 3-second chunks. It starts from the beginning of the file, so spee
 model was loaded isn't lost. The chunks are in memory, and are saved in `entries.json` at Stop.
 
 **Final pass.** Every capture with a `.transcript-pending` mark is transcribed from `audio.m4a`,
-newest first: after Stop, at launch, and when a person retries. `transcript.json` is written first,
-then `capture.md` and `entries.json`, where the new entries replace the chunks. The mark is removed
-last. Without a model, or when the pass fails, the mark and the chunks stay.
+newest first: at launch, when a recording starts (it loads the model), after Stop, and when a person
+retries. `transcript.json` is written first, then `capture.md` and `entries.json`, where the new
+entries replace the chunks. The mark is removed last. Without a model, or when the pass fails, the
+mark and the chunks stay.
 
 **Times.** Every entry counts from the moment the microphone runs. Notes and files use the
 recording's clock, which starts then; transcript text uses its place in the audio file.

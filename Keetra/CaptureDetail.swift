@@ -44,11 +44,15 @@ struct CaptureDetail: View {
         }
         .padding(24)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .id("timeline")
       }
       // Keeps the newest text in view, unless the person has scrolled up to read.
+      .defaultScrollAnchor(isRecording ? .bottom : nil, for: .initialOffset)
       .defaultScrollAnchor(isRecording ? .bottom : nil, for: .sizeChanges)
       .onChange(of: capture.entries.count { !$0.isTranscript }) {
-        proxy.scrollTo(capture.entries.count - 1, anchor: .bottom)
+        // Not to the last entry: that stops above the bottom padding, and live text then no longer
+        // stays in view.
+        proxy.scrollTo("timeline", anchor: .bottom)
       }
     }
   }

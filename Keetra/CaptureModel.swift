@@ -133,6 +133,8 @@ final class CaptureModel {
       // The microphone can take seconds to start, and the clock has to match the saved audio.
       phase = .recording(since: .now)
       following = Task { await followSpeech(in: capture) }
+      // The recording loads the model, which captures from a failed load still wait for.
+      Task { await transcribePending() }
     } catch {
       logger.error("Couldn't start recording: \(error)")
       problem = error is MicrophoneRecorder.NoMicrophone ? .noMicrophone : .cannotStart

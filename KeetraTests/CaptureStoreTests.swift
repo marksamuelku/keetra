@@ -171,6 +171,17 @@ struct CaptureStoreTests {
     #expect(markdown == listed.markdown() && markdown.contains("[0:00] Final."))
   }
 
+  @Test func aTranscriptCanBeSavedAfterAnotherCopyFinishedTheCapture() async throws {
+    let capture = try store.create(startedAt: startedAt)
+    try recordTwoSeconds(into: capture).close()
+    #expect(try await store.finish(capture))
+    let final = Entry(time: 0, content: .transcript(text: "Final."))
+    _ = try store.saveTranscript([final], to: capture)
+
+    #expect(try store.saveTranscript([final], to: capture) == [final])
+    #expect(try await store.captures().first?.isTranscriptPending == false)
+  }
+
   @Test func keepsNotesOfACaptureWithoutAudio() async throws {
     let capture = try store.create(startedAt: startedAt)
     try AudioWriter(file: capture.workingAudio).close()
