@@ -10,7 +10,9 @@ extension [Entry] {
       if let group = groups.last, let first = group.first, let last = group.last {
         let length = last.endTime - first.startTime
         let endsSentence = last.word.last.map(".?!".contains) ?? false
-        if word.startTime - last.endTime < 2, length < 30, !(endsSentence && length >= 8) {
+        // From start to start, because FluidAudio can stretch a word's end over the pause after it.
+        // A pause of 2 seconds gives at least 1.6, and speech without one rarely more than 1.4.
+        if word.startTime - last.startTime < 1.5, length < 30, !(endsSentence && length >= 8) {
           groups[groups.count - 1].append(word)
           continue
         }
