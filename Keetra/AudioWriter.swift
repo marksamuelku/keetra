@@ -12,6 +12,7 @@ final class AudioWriter: Sendable {
   }
 
   private let state: Mutex<State?>
+  private let framesWritten = Atomic(0)
 
   init(file url: URL) throws {
     let file = try AVAudioFile(
@@ -61,9 +62,13 @@ final class AudioWriter: Sendable {
       }
       if let conversionError { throw conversionError }
       try file.write(from: output)
+      framesWritten.add(Int(output.frameLength), ordering: .relaxed)
       return Self.level(of: output)
     }
   }
+
+  /// The length of the audio in the file. Read while recording without waiting for `append`.
+  var duration: TimeInterval { Double(framesWritten.load(ordering: .relaxed)) / 48_000 }
 
   func close() {
     state.withLock { state in
