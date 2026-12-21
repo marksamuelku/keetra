@@ -79,6 +79,19 @@ struct CaptureModelTests {
     #expect(model.isListUnreadable)
   }
 
+  @Test func aMicrophoneThatSendsNoAudioStopsAndEnablesRecordAgain() async throws {
+    let microphone = SilentMicrophone()
+    let model = model(FakeRecognizer(), microphone: microphone)
+    await model.load()
+
+    await model.record()
+
+    #expect(model.problem == .nothingRecorded)
+    #expect(model.phase == .idle)
+    #expect(await microphone.recording.isStopped)
+    #expect(try await store.captures().isEmpty)
+  }
+
   @Test func aNoteThatCannotBeSavedIsReported() async throws {
     let model = try await modelWithOpenCapture()
     #expect(model.addNote("a"))
@@ -231,9 +244,12 @@ struct CaptureModelTests {
 
   private let final = Entry(time: 1, content: .transcript(text: "Final."))
 
-  private func model(_ recognizer: FakeRecognizer) -> CaptureModel {
+  private func model(
+    _ recognizer: FakeRecognizer, microphone: any Microphone = SilentMicrophone()
+  ) -> CaptureModel {
     CaptureModel(
-      store: store, speech: SpeechModel(recognizer: recognizer, idleTime: .seconds(60)))
+      store: store, speech: SpeechModel(recognizer: recognizer, idleTime: .seconds(60)),
+      microphone: microphone, firstAudioLimit: .milliseconds(50))
   }
 
   private func pendingMark(of capture: Capture) -> URL {
@@ -255,5 +271,27 @@ struct CaptureModelTests {
     await model.load()
     model.selection = capture.id
     return model
+  }
+}
+
+/// Starts, then never sends audio.
+private struct SilentMicrophone: Microphone {
+  let recording = SilentRecording()
+
+  func requestAccess() async -> Bool { true }
+  func start(recordingInto file: URL) async throws -> any Recording { recording }
+}
+
+private actor SilentRecording: Recording {
+  nonisolated let levels: AsyncThrowingStream<Float, any Error>
+  nonisolated let duration: TimeInterval = 0
+  private(set) var isStopped = false
+  private let continuation: AsyncThrowingStream<Float, any Error>.Continuation
+
+  init() { (levels, continuation) = AsyncThrowingStream.makeStream() }
+
+  func stop() {
+    isStopped = true
+    continuation.finish()
   }
 }
