@@ -37,3 +37,9 @@ jobs:
       - name: Test
         run: |
           make test
+      - name: Failure messages
+        if: failure()
+        run: |
+          for r in .build/DerivedData/Logs/Test/*.xcresult; do
+            xcrun xcresulttool get test-results summary --path "$r" | jq -r '.testFailures[] | "MSG \(.testName): \(.failureText)"'
+          done

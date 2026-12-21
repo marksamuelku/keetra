@@ -182,14 +182,26 @@ struct CaptureDetailTests {
   /// Returns as soon as the line has the focus.
   @MainActor
   private func openLine(of model: CaptureModel, in window: NSWindow) async throws -> NSTextView {
-    while model.transcriptEdit == nil {
+    for _ in 0..<200 where model.transcriptEdit == nil {
       for y in stride(from: 20, to: 280, by: 8) where model.transcriptEdit == nil {
         try click(NSPoint(x: 200, y: y), in: window)
       }
       try await Task.sleep(for: .milliseconds(5))
     }
-    while !(window.firstResponder is NSTextView) { try await Task.sleep(for: .milliseconds(1)) }
-    return try #require(window.firstResponder as? NSTextView)
+    for _ in 0..<2000 where !(window.firstResponder is NSTextView) {
+      try await Task.sleep(for: .milliseconds(1))
+    }
+    return try #require(window.firstResponder as? NSTextView, "\(state(of: model, in: window))")
+  }
+
+  @MainActor
+  private func state(of model: CaptureModel, in window: NSWindow) -> String {
+    let content = window.contentView
+    let hits = stride(from: 4, to: 300, by: 16).map { y in
+      "\(y):\(content?.hitTest(NSPoint(x: 200, y: y)).map { "\(type(of: $0)) \($0.convert($0.bounds, to: nil))" } ?? "-")"
+    }
+    return
+      "DIAG edit=\(String(describing: model.transcriptEdit)) responder=\(String(describing: window.firstResponder)) window=\(window.frame) content=\(String(describing: content?.frame)) fitting=\(String(describing: content?.fittingSize)) visible=\(window.isVisible) hits=\(hits)"
   }
 
   /// Sent to the window itself, so the person's pointer doesn't move.
