@@ -67,6 +67,27 @@ struct RecordedAudioTests {
     #expect(try #require(steps.max()) < 0.12)
   }
 
+  /// Input 7 is silent or carries a constant louder than the speech, which doesn't change how far the
+  /// samples swing.
+  @Test(arguments: [0, 0.2] as [Float])
+  func quietSpeechKeepsItsLevelAfterAPauseAndBesideALouderInput(constant: Float) throws {
+    for step in 0..<30 {
+      let speech = try tone(
+        seconds: 0.1, channels: 8, amplitude: step < 10 || step >= 20 ? 0.05 : 0)
+      let channels = try #require(speech.floatChannelData)
+      for frame in 0..<Int(speech.frameLength) {
+        for channel in 0..<8 where channel != 2 { channels[channel][frame] = 0 }
+        for channel in 0..<8 { channels[channel][frame] += .random(in: -0.001...0.001) }
+        channels[6][frame] += constant
+      }
+      _ = try audio.append(speech)
+    }
+
+    let phraseStart = audio.samples[32_000..<32_320]
+    let swing = try #require(phraseStart.max()) - #require(phraseStart.min())
+    #expect((0.08..<0.12).contains(swing))
+  }
+
   @Test func silenceHasNoLevel() throws {
     #expect(try audio.append(tone(seconds: 0.1, amplitude: 0)) == 0)
   }

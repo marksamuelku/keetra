@@ -10,7 +10,15 @@ final class RecordedAudio: Sendable {
   private struct State {
     var samples: [Float] = []
     var converter: AVAudioConverter?
-    var weights: [Float] = []
+    var mix = Mix()
+  }
+
+  /// Sets how loud the sum of the channels is. The sums of squares fade over about 30 s, so a pause
+  /// between phrases doesn't change the gain.
+  private struct Mix {
+    var gain: Float = 1
+    var loudestChannel: Float = 0
+    var sum: Float = 0
   }
 
   private let state = Mutex(State())
@@ -39,13 +47,13 @@ final class RecordedAudio: Sendable {
 
       // Read here because the converter deadlocks when its properties are read inside the block.
       let inputFormat = converter.inputFormat
-      var weights = state.weights
+      var mix = state.mix
       var offset = 0
       var conversionError: NSError?
       converter.convert(to: output, error: &conversionError) { _, status in
         guard
           let slice = Self.monoSlice(
-            of: buffer, from: offset, format: inputFormat, weights: &weights)
+            of: buffer, from: offset, format: inputFormat, mix: &mix)
         else {
           status.pointee = .noDataNow
           return nil
@@ -54,7 +62,7 @@ final class RecordedAudio: Sendable {
         status.pointee = .haveData
         return slice
       }
-      state.weights = weights
+      state.mix = mix
       if let conversionError { throw conversionError }
       if let channel = output.floatChannelData?[0] {
         state.samples += UnsafeBufferPointer(start: channel, count: Int(output.frameLength))
@@ -75,14 +83,15 @@ final class RecordedAudio: Sendable {
   }
 
   /// Mixes the channels by hand: `AVAudioConverter` turns an audio interface's discrete channels
-  /// into silence. Each channel counts by its share of the power, because a plain average makes one
-  /// microphone quieter with every unused input. `weights` holds the shares the previous slice ended
-  /// with, and the mix moves from them gradually, because a jump would click.
+  /// into silence. The channels are added up, because an average makes one microphone quieter with
+  /// every unused input, and the sum is scaled to the power of its loudest channel, because a stereo
+  /// microphone's channels would add up to twice its level. The gain moves gradually, because a jump
+  /// would click.
   ///
   /// Slices stay within 4096 frames because the converter holds back the rest of a longer one, and
   /// it would be lost when recording stops. Returns nil at the end of the buffer.
   private static func monoSlice(
-    of buffer: AVAudioPCMBuffer, from offset: Int, format: AVAudioFormat, weights: inout [Float]
+    of buffer: AVAudioPCMBuffer, from offset: Int, format: AVAudioFormat, mix: inout Mix
   ) -> AVAudioPCMBuffer? {
     let count = min(Int(buffer.frameLength) - offset, 4096)
     guard count > 0, let channels = buffer.floatChannelData,
@@ -92,24 +101,28 @@ final class RecordedAudio: Sendable {
     slice.frameLength = AVAudioFrameCount(count)
     vDSP_vclr(mono, 1, vDSP_Length(count))
 
-    let powers = (0..<Int(buffer.format.channelCount)).map { channel in
+    var loudestChannel: Float = 0
+    for channel in 0..<Int(buffer.format.channelCount) {
+      let samples = channels[channel] + offset * buffer.stride
       var power: Float = 0
-      vDSP_measqv(
-        channels[channel] + offset * buffer.stride, buffer.stride, &power, vDSP_Length(count))
-      return power
+      vDSP_svesq(samples, buffer.stride, &power, vDSP_Length(count))
+      loudestChannel = max(loudestChannel, power)
+      vDSP_vadd(samples, buffer.stride, mono, 1, mono, 1, vDSP_Length(count))
     }
-    let total = powers.reduce(0, +)
-    guard total > 0 else { return slice }
-    let shares = powers.map { $0 / total }
-    let previous = weights.count == shares.count ? weights : shares
-    for channel in shares.indices {
-      var weight = previous[channel]
-      var step = (shares[channel] - weight) / Float(count)
-      vDSP_vrampmuladd(
-        channels[channel] + offset * buffer.stride, buffer.stride, &weight, &step, mono, 1,
-        vDSP_Length(count))
+    var sum: Float = 0
+    vDSP_svesq(mono, 1, &sum, vDSP_Length(count))
+
+    let fade = exp(-Float(count) / Float(format.sampleRate * 30))
+    loudestChannel += mix.loudestChannel * fade
+    sum += mix.sum * fade
+    var gain = mix.gain
+    // A broken sample would otherwise stay in the sums and spoil the rest of the recording.
+    if sum > 0, (loudestChannel + sum).isFinite {
+      mix = Mix(
+        gain: min((loudestChannel / sum).squareRoot(), 1), loudestChannel: loudestChannel, sum: sum)
     }
-    weights = shares
+    var step = (mix.gain - gain) / Float(count)
+    vDSP_vrampmul(mono, 1, &gain, &step, mono, 1, vDSP_Length(count))
     return slice
   }
 
