@@ -1,13 +1,13 @@
 import SwiftUI
 
 struct RecordingBar: View {
-  let start: Date
+  let time: TimeInterval
   let levels: [Float]
   let stop: () -> Void
 
   var body: some View {
     HStack(spacing: 16) {
-      RecordingControls(start: start, levels: levels, stop: stop)
+      RecordingControls(time: time, levels: levels, stop: stop)
       Spacer(minLength: 0)
     }
     .padding(8)
@@ -18,7 +18,7 @@ struct RecordingBar: View {
 
 /// Stop, the level bars and the timer.
 struct RecordingControls: View {
-  let start: Date
+  let time: TimeInterval
   let levels: [Float]
   let stop: () -> Void
 
@@ -41,10 +41,10 @@ struct RecordingControls: View {
       }
       .frame(height: 24)
       .accessibilityHidden(true)
-      Text(start, style: .timer)
+      Text(time.timestamp)
         .font(.mono.monospacedDigit())
         .accessibilityLabel("Recording time")
-        .accessibilityValue(Text(start, style: .timer))
+        .accessibilityValue(time.timestamp)
     }
   }
 }
