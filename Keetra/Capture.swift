@@ -23,6 +23,15 @@ struct Capture: Identifiable, Sendable {
   /// The file being recorded into. While it exists, it is the only complete copy of the audio: an
   /// `audio.m4a` beside it may be cut short.
   var workingAudio: URL { folder.appending(path: "recording.caf") }
+
+  /// The raw text of the transcript entry at `time`. Nil while the final pass can still replace the
+  /// text, and so a correction.
+  func rawText(at time: TimeInterval) -> String? {
+    guard !isTranscriptPending else { return nil }
+    return rawTranscript.first { $0.time == time }.flatMap {
+      if case .transcript(let text) = $0.content { text } else { nil }
+    }
+  }
 }
 
 struct CaptureDay: Identifiable {

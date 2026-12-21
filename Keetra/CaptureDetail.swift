@@ -41,7 +41,8 @@ struct CaptureDetail: View {
           ForEach(Array(capture.entries.enumerated()), id: \.offset) { index, entry in
             EntryRow(
               entry: entry, folder: capture.folder,
-              hasJustArrived: isRecording && index == newestTranscript, raw: rawText(of: entry)
+              hasJustArrived: isRecording && index == newestTranscript,
+              raw: capture.rawText(at: entry.time)
             ) { text in
               model.editTranscript(at: entry.time, to: text, in: capture)
             }
@@ -69,14 +70,6 @@ struct CaptureDetail: View {
       Text(capture.startedAt, format: .dateTime.weekday(.wide).month().day().hour().minute())
         .font(.bodySmall)
         .foregroundStyle(Color.onSurfaceMuted)
-    }
-  }
-
-  /// Nil while the final pass can still replace the text, and so a correction.
-  private func rawText(of entry: Entry) -> String? {
-    guard !capture.isTranscriptPending else { return nil }
-    return capture.rawTranscript.first { $0.time == entry.time }.flatMap {
-      if case .transcript(let text) = $0.content { text } else { nil }
     }
   }
 
@@ -225,33 +218,25 @@ private struct TranscriptText: View {
   @FocusState private var isFocused: Bool
 
   var body: some View {
-    if let draft {
-      TextField(
-        "Transcript text",
-        text: Binding {
-          draft
-        } set: {
-          self.draft = $0
-        },
-        selection: $selection, axis: .vertical
-      )
-      .textFieldStyle(.plain)
-      .font(.bodyText)
-      .focused($isFocused)
-      .onSubmit(finish)
-      .onKeyPress(keys: [.return]) { press in
-        guard press.modifiers.contains(.command) else { return .ignored }
-        finish()
-        return .handled
-      }
-      .onExitCommand { self.draft = nil }
-      .onChange(of: isFocused) { if !isFocused { finish() } }
-      // Outside the text's frame, so the text doesn't move when editing starts.
-      .overlay {
-        RoundedRectangle(cornerRadius: 4)
-          .strokeBorder(Color(nsColor: .keyboardFocusIndicatorColor), lineWidth: 3)
-          .padding(-4)
-      }
+    if let field = Binding($draft) {
+      TextField("Transcript text", text: field, selection: $selection, axis: .vertical)
+        .textFieldStyle(.plain)
+        .font(.bodyText)
+        .focused($isFocused)
+        .onSubmit(finish)
+        .onKeyPress(keys: [.return]) { press in
+          guard press.modifiers.contains(.command) else { return .ignored }
+          finish()
+          return .handled
+        }
+        .onExitCommand { self.draft = nil }
+        .onChange(of: isFocused) { if !isFocused { finish() } }
+        // Outside the text's frame, so the text doesn't move when editing starts.
+        .overlay {
+          RoundedRectangle(cornerRadius: 4)
+            .strokeBorder(Color(nsColor: .keyboardFocusIndicatorColor), lineWidth: 3)
+            .padding(-4)
+        }
     } else {
       Button(action: edit) {
         Text(text).font(.bodyText).foregroundStyle(Color.onSurface)

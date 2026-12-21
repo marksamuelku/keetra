@@ -18,3 +18,14 @@ import Testing
       ["2026-12-20T02:00:00Z", "2026-12-19T16:01:00Z"], ["2026-12-19T15:59:00Z"],
     ])
 }
+
+@Test(arguments: [(false, 1.0, "Raw."), (true, 1, nil), (false, 2, nil)])
+func rawTextIsOnlyGivenOnceTheFinalPassIsDone(
+  isPending: Bool, time: TimeInterval, raw: String?
+) {
+  var capture = Capture(folder: URL(filePath: "/capture"), startedAt: .now)
+  capture.rawTranscript = [Entry(time: 1, content: .transcript(text: "Raw."))]
+  capture.isTranscriptPending = isPending
+
+  #expect(capture.rawText(at: time) == raw)
+}
