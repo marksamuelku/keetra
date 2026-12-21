@@ -492,7 +492,7 @@ struct CaptureStoreTests {
     let before = try Data(contentsOf: markdown)
 
     #expect(try await store.captures().first?.damagedFiles == [.entries])
-    #expect(throws: CocoaError.self) { try store.add(note, to: capture) }
+    #expect(throws: CaptureStore.UnreadableEntries.self) { try store.add(note, to: capture) }
     #expect(try Data(contentsOf: markdown) == before)
   }
 

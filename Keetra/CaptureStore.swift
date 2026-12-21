@@ -8,6 +8,13 @@ struct CaptureStore: Sendable {
     var duration: TimeInterval?
   }
 
+  /// `entries.json` is missing or can't be read, or an entry that was in it is gone.
+  struct UnreadableEntries: LocalizedError {
+    let cause: any Error
+
+    var errorDescription: String? { "The capture's entries.json is missing, damaged or locked." }
+  }
+
   private static let logger = Logger(subsystem: "dev.marksamuelku.Keetra", category: "captures")
 
   let root: URL
@@ -137,9 +144,7 @@ struct CaptureStore: Sendable {
   {
     var entries = try entries(in: capture.folder)
     guard let index = entries.firstIndex(where: { $0.isTranscript && $0.time == time }) else {
-      throw CocoaError(
-        .fileReadCorruptFile,
-        userInfo: [NSFilePathErrorKey: entriesFile(in: capture.folder).path])
+      throw UnreadableEntries(cause: CocoaError(.fileReadCorruptFile))
     }
     entries[index] = Entry(time: time, content: .transcript(text: text))
     try writeChange(entries, to: capture)
@@ -320,17 +325,21 @@ struct CaptureStore: Sendable {
     return try decoder.decode(Metadata.self, from: Data(contentsOf: metadataFile(in: folder)))
   }
 
-  private func entries(in folder: URL) throws -> [Entry] {
+  private func entries(in folder: URL) throws(UnreadableEntries) -> [Entry] {
     let file = entriesFile(in: folder)
     guard FileManager.default.fileExists(atPath: file.path) else {
       // The first entry writes both files, so this one was removed. An empty timeline would let the
       // next save overwrite the text that is left.
       if FileManager.default.fileExists(atPath: markdownFile(in: folder).path) {
-        throw CocoaError(.fileReadNoSuchFile, userInfo: [NSFilePathErrorKey: file.path])
+        throw UnreadableEntries(cause: CocoaError(.fileReadNoSuchFile))
       }
       return []
     }
-    return try entries(from: file)
+    do {
+      return try entries(from: file)
+    } catch {
+      throw UnreadableEntries(cause: error)
+    }
   }
 
   private func entries(from file: URL) throws -> [Entry] {

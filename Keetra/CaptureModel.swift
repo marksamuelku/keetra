@@ -15,24 +15,34 @@ final class CaptureModel {
     case saving
   }
 
+  /// Why something couldn't be saved in a capture, which decides what the person can do about it.
+  enum SaveFailure: Equatable {
+    case cannotWrite
+    case damagedFile
+
+    init(_ error: any Error) {
+      self = error is CaptureStore.UnreadableEntries ? .damagedFile : .cannotWrite
+    }
+  }
+
   enum Problem: Equatable {
     case permissionRefused(Permission)
     case noMicrophone
     case cannotStart
     case nothingRecorded
     case recordingInterrupted
-    case cannotSave
+    case cannotSave(SaveFailure)
     case cannotReadCaptures
-    case cannotAddNote
+    case cannotAddNote(SaveFailure)
     /// Says where the text is, because it can be in another capture than the one on screen.
-    case cannotEditTranscript(time: TimeInterval, startedAt: Date)
+    case cannotEditTranscript(time: TimeInterval, startedAt: Date, SaveFailure)
     /// The capture turned out to be damaged or gone, so the open correction was closed.
     case correctionDropped(time: TimeInterval, startedAt: Date)
     /// One message per file. Each names its file.
     case cannotAddFiles([String])
     case cannotExport(String)
-    case cannotAddScreenshot
-    case cannotStar
+    case cannotAddScreenshot(SaveFailure)
+    case cannotStar(SaveFailure)
     case hotkeysTaken(byTheMac: [Hotkey], byAnotherApp: [Hotkey])
     case cannotSearch
   }
@@ -273,7 +283,7 @@ final class CaptureModel {
     showStopped(listed)
     // After it, because this matters more than a dropped correction. A damaged capture says itself
     // what is wrong.
-    if !isSaved, listed.damagedFiles.isEmpty { problem = .cannotSave }
+    if !isSaved, listed.damagedFiles.isEmpty { problem = .cannotSave(.cannotWrite) }
     // The person may have opened another capture during the save, and be writing a note in it.
     if selection == nil { selection = capture.id }
     phase = .idle
@@ -356,7 +366,7 @@ final class CaptureModel {
       return true
     } catch {
       logger.error("Couldn't add a note: \(error)")
-      problem = .cannotAddNote
+      problem = .cannotAddNote(SaveFailure(error))
       return false
     }
   }
@@ -432,7 +442,8 @@ final class CaptureModel {
       return true
     } catch {
       logger.error("Couldn't save corrected transcript text: \(error)")
-      problem = .cannotEditTranscript(time: time, startedAt: capture.startedAt)
+      problem = .cannotEditTranscript(
+        time: time, startedAt: capture.startedAt, SaveFailure(error))
       return false
     }
   }
@@ -509,7 +520,7 @@ final class CaptureModel {
       }
     } catch {
       logger.error("Couldn't add a screenshot: \(error)")
-      problem = .cannotAddScreenshot
+      problem = .cannotAddScreenshot(SaveFailure(error))
     }
   }
 
@@ -520,7 +531,7 @@ final class CaptureModel {
       try add(Entry(time: timeOfNewEntry(in: capture), content: .star), to: capture)
     } catch {
       logger.error("Couldn't add a star: \(error)")
-      problem = .cannotStar
+      problem = .cannotStar(SaveFailure(error))
     }
   }
 
@@ -604,7 +615,7 @@ final class CaptureModel {
 
   /// Takes the notice away once every recording is on disk.
   private func clearSaveNotice() {
-    if problem == .cannotSave, !isSavingChunksFailing, !hasUnsavedText { problem = nil }
+    if case .cannotSave = problem, !isSavingChunksFailing, !hasUnsavedText { problem = nil }
   }
 
   /// Saves the live text as it changes, because it is all that a crash leaves of the recording.
@@ -621,7 +632,7 @@ final class CaptureModel {
         } catch {
           // The next update saves them all again, so only the first failure shows a notice.
           logger.error("Couldn't save the live chunks: \(error)")
-          if !isSavingChunksFailing { problem = .cannotSave }
+          if !isSavingChunksFailing { problem = .cannotSave(SaveFailure(error)) }
           isSavingChunksFailing = true
         }
       }

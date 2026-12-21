@@ -69,6 +69,9 @@ extension CaptureModel.Problem {
     }
   }
 
+  private static let restoreEntries =
+    "The capture's entries.json file is missing, damaged or locked. Restore it from a backup"
+
   fileprivate var advice: String {
     switch self {
     case .permissionRefused(.microphone):
@@ -79,16 +82,29 @@ extension CaptureModel.Problem {
       "No sound reached Keetra. Check the input in Sound settings, then click Record again."
     case .recordingInterrupted:
       "The microphone stopped responding. Everything up to then is kept."
-    case .cannotSave:
+    case .cannotSave(.damagedFile):
+      """
+      A file in its folder is missing, damaged or locked. Restore it from a backup before you quit, \
+      or the transcript can be lost.
+      """
+    case .cannotSave(.cannotWrite):
       """
       Keetra couldn't write to its folder. Check that your disk has free space before you quit, or \
       the transcript can be lost.
       """
     case .cannotReadCaptures:
       "Check that you can open Library/Application Support/Keetra in Finder, then reopen Keetra."
-    case .cannotAddNote:
+    case .cannotAddNote(.damagedFile): "\(Self.restoreEntries), then add it again."
+    case .cannotAddNote(.cannotWrite):
       "Check that your disk has free space, then add it again. The rest of the capture is kept."
-    case .cannotEditTranscript(let time, let startedAt):
+    case .cannotEditTranscript(let time, let startedAt, .damagedFile):
+      """
+      It is at \(time.timestamp) in the capture from \
+      \(startedAt.formatted(date: .abbreviated, time: .shortened)). That text is gone from the \
+      capture's entries.json file, or the file is missing, damaged or locked. Restore the file from \
+      a backup, then save it again. The raw transcript is kept.
+      """
+    case .cannotEditTranscript(let time, let startedAt, .cannotWrite):
       """
       It is at \(time.timestamp) in the capture from \
       \(startedAt.formatted(date: .abbreviated, time: .shortened)). Check that your disk has free \
@@ -108,9 +124,12 @@ extension CaptureModel.Problem {
       Turn on Keetra in Screen & System Audio Recording settings. If this message is still here \
       after that, quit and reopen Keetra. Recording your voice still works.
       """
-    case .cannotAddScreenshot:
+    case .cannotAddScreenshot(.damagedFile): "\(Self.restoreEntries), then take it again."
+    case .cannotAddScreenshot(.cannotWrite):
       "Check that your disk has free space, then take it again. The rest of the capture is kept."
-    case .cannotStar:
+    case .cannotStar(.damagedFile):
+      "\(Self.restoreEntries), then star it again. The recording goes on."
+    case .cannotStar(.cannotWrite):
       "Check that your disk has free space, then star it again. The recording goes on."
     case .hotkeysTaken(let byTheMac, []):
       """

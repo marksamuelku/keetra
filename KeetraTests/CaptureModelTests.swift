@@ -166,8 +166,35 @@ struct CaptureModelTests {
     try FileManager.default.removeItem(at: store.root)
 
     #expect(!model.addNote("b"))
-    #expect(model.problem == .cannotAddNote)
+    #expect(model.problem == .cannotAddNote(.cannotWrite))
     #expect(model.selectedCapture?.entries.count == 1)
+  }
+
+  @Test func whatADamagedFileStopsIsNotBlamedOnTheDisk() async throws {
+    let (model, capture) = try await modelWithTranscript()
+    let entries = capture.folder.appending(path: "entries.json")
+    try Data("[]".utf8).write(to: entries)
+    correct(capture, in: model)
+    #expect(!model.finishTranscriptEdit())
+    let notSaved = CaptureModel.Problem.cannotEditTranscript(
+      time: 1, startedAt: capture.startedAt, .damagedFile)
+    #expect(model.problem == notSaved)
+    try FileManager.default.removeItem(at: entries)
+    #expect(!model.finishTranscriptEdit())
+    #expect(model.problem == notSaved)
+    model.cancelTranscriptEdit()
+
+    #expect(!model.addNote("a"))
+    #expect(model.problem == .cannotAddNote(.damagedFile))
+
+    let recording = Task { await model.record() }
+    while model.quitRisk != .endOfRecording { try await Task.sleep(for: .milliseconds(5)) }
+    let folder = try #require(model.recordingCapture).folder
+    try Data("cut short".utf8).write(to: folder.appending(path: "entries.json"))
+    model.star()
+    #expect(model.problem == .cannotStar(.damagedFile))
+    await model.stop()
+    await recording.value
   }
 
   @Test(arguments: ["capture.json", "entries.json"])
@@ -354,7 +381,7 @@ struct CaptureModelTests {
     await recognizer.releaseLiveText()
     while model.recordingCapture?.entries != [live] { try await Task.sleep(for: .milliseconds(5)) }
 
-    #expect(model.problem == .cannotSave)
+    #expect(model.problem == .cannotSave(.cannotWrite))
     #expect(model.quitRisk == .wholeRecording)
     await model.stop()
     await recording.value
@@ -384,7 +411,7 @@ struct CaptureModelTests {
     let model = model(recognizer, microphone: FakeMicrophone())
     await model.load()
     let folder = try await recordCaptureThatStopCannotSave(with: model, recognizer)
-    #expect(model.problem == .cannotSave)
+    #expect(model.problem == .cannotSave(.cannotWrite))
     #expect(try await store.captures().map(\.duration) == [nil])
 
     await model.retryTranscripts()
@@ -619,7 +646,9 @@ struct CaptureModelTests {
     #expect(await !model.export(capture, to: directory))
     #expect(
       model.transcriptEdit == edit && model.transcriptDraft == "Fixed."
-        && model.problem == .cannotEditTranscript(time: 1, startedAt: capture.startedAt))
+        && model.problem
+          == .cannotEditTranscript(time: 1, startedAt: capture.startedAt, .cannotWrite)
+    )
   }
 
   @Test func textCannotBeCorrectedWhileTheFinalPassCanStillReplaceIt() async throws {
@@ -764,7 +793,7 @@ struct CaptureModelTests {
     await model.stop()
     await recording.value
 
-    #expect(model.transcriptEdit == nil && model.problem == .cannotSave)
+    #expect(model.transcriptEdit == nil && model.problem == .cannotSave(.cannotWrite))
   }
 
   @Test func aCorrectionThatCannotBeSavedStaysOpenUntilItIs() async throws {
@@ -967,7 +996,7 @@ struct CaptureModelTests {
     await model.stop()
     await recording.value
 
-    #expect(model.problem == .cannotSave)
+    #expect(model.problem == .cannotSave(.cannotWrite))
     model.dismissProblem()
     model.search("lunch")
     #expect(model.problem == .cannotSearch)
