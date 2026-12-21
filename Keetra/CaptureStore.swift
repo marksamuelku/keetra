@@ -1,10 +1,8 @@
-import AVFoundation
+import Foundation
 import os
 
 /// Reads and writes the capture folders, which are the only record of what was captured.
 struct CaptureStore: Sendable {
-  struct UnreadableRecording: Error {}
-
   private struct Metadata: Codable {
     let startedAt: Date
     var duration: TimeInterval?
@@ -43,15 +41,8 @@ struct CaptureStore: Sendable {
             Metadata.self, from: Data(contentsOf: metadataFile(in: folder)))
           var capture = Capture(folder: folder, startedAt: metadata.startedAt)
           capture.entries = try entries(in: folder)
-          if FileManager.default.fileExists(atPath: capture.workingAudio.path) {
-            capture.audio = .unfinished
-          } else if FileManager.default.fileExists(atPath: capture.savedAudio.path) {
-            // Any tool can edit the file, and formatting an absurd duration traps. 1e9 s is 31 years.
-            let duration = metadata.duration.flatMap { (0..<1e9).contains($0) ? $0 : nil }
-            capture.audio = .saved(duration: duration)
-            capture.isTranscriptPending = FileManager.default.fileExists(
-              atPath: pendingMark(in: folder).path)
-          }
+          // Any tool can edit the file, and formatting an absurd duration traps. 1e9 s is 31 years.
+          capture.duration = metadata.duration.flatMap { (0..<1e9).contains($0) ? $0 : nil }
           return capture
         } catch {
           Self.logger.error("Skipped a folder with unreadable metadata or entries: \(error)")
@@ -60,63 +51,9 @@ struct CaptureStore: Sendable {
       }
   }
 
-  /// Turns the working audio into `audio.m4a`. The working audio is deleted last, so a crash at any
-  /// point leaves a capture that can be finished again. Returns false when no audio was recorded, and
-  /// then removes the folder unless notes or files were added to it. Throws `EAGAIN` while another
-  /// copy of Keetra, such as a debug build, records into it or finishes it.
-  func finish(_ capture: Capture) async throws -> Bool {
-    let lock = try FileHandle.recordingLock(on: capture.workingAudio)
-    defer { try? lock.close() }
-    let recording: AVAudioFile
-    do {
-      recording = try AVAudioFile(forReading: capture.workingAudio)
-    } catch {
-      Self.logger.error("Couldn't read a recording: \(error)")
-      throw UnreadableRecording()
-    }
-    if recording.length == 0 {
-      let hasAdditions = [entriesFile(in: capture.folder), filesFolder(in: capture.folder)]
-        .contains { FileManager.default.fileExists(atPath: $0.path) }
-      try FileManager.default.removeItem(at: hasAdditions ? capture.workingAudio : capture.folder)
-      return false
-    }
-    // A file cut short still opens, and its export then fails with an error that names no cause.
-    let declaredSize =
-      recording.length * Int64(recording.fileFormat.streamDescription.pointee.mBytesPerFrame)
-    let size = try capture.workingAudio.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
-    if declaredSize > size { throw UnreadableRecording() }
-    if FileManager.default.fileExists(atPath: capture.savedAudio.path) {
-      try FileManager.default.removeItem(at: capture.savedAudio)
-    }
-    guard
-      let export = AVAssetExportSession(
-        asset: AVURLAsset(url: capture.workingAudio), presetName: AVAssetExportPresetAppleM4A)
-    else { throw CocoaError(.fileReadCorruptFile) }
-    try await export.export(to: capture.savedAudio, as: .m4a)
-
-    let duration = try await AVURLAsset(url: capture.savedAudio).load(.duration).seconds
+  /// Saves the length of a recording that has stopped.
+  func finish(_ capture: Capture, duration: TimeInterval) throws {
     try write(Metadata(startedAt: capture.startedAt, duration: duration), to: capture.folder)
-    try Data().write(to: pendingMark(in: capture.folder))
-    try FileManager.default.removeItem(at: capture.workingAudio)
-    return true
-  }
-
-  /// Finishes the captures that a quit or crash interrupted. Returns an error for each one that
-  /// couldn't be finished; its working audio is kept.
-  func recoverInterrupted() async throws -> [any Error] {
-    var failures: [any Error] = []
-    for capture in try await captures() where capture.audio == .unfinished {
-      do {
-        _ = try await finish(capture)
-      } catch let error as POSIXError where error.code == .EAGAIN || error.code == .ENOENT {
-        // Another copy holds it, or finished it after this one listed the folders.
-        continue
-      } catch {
-        Self.logger.error("Couldn't finish an interrupted capture: \(error)")
-        failures.append(error)
-      }
-    }
-    return failures
   }
 
   /// Saves the entry and returns all of the capture's entries. It must not run twice at once for one
@@ -129,7 +66,8 @@ struct CaptureStore: Sendable {
     return entries
   }
 
-  /// Keeps the live chunks until the final pass replaces them. Like `add`, it must not run twice at
+  /// Keeps the live chunks until the final pass replaces them, or for good when Keetra quits first.
+  /// Like `add`, it must not run twice at
   /// once for one capture.
   func saveChunks(_ chunks: [Entry], to capture: Capture) throws {
     try write(
@@ -143,12 +81,6 @@ struct CaptureStore: Sendable {
     try encode(transcript)
       .write(to: capture.folder.appending(path: "transcript.json"), options: .atomic)
     try write(entries, to: capture)
-    // Last, so a crash before this point only means that the pass runs again.
-    do {
-      try FileManager.default.removeItem(at: pendingMark(in: capture.folder))
-    } catch CocoaError.fileNoSuchFile {
-      // Another copy of Keetra, or an earlier pass, has already finished this capture.
-    }
     return entries
   }
 
@@ -193,7 +125,7 @@ struct CaptureStore: Sendable {
   private func copyWhole(_ source: URL, into directory: URL) throws -> URL {
     let staging = copyingFolder.appending(path: UUID().uuidString)
     try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
-    let lock = try FileHandle.recordingLock(on: staging)
+    let lock = try FileHandle.copyingLock(on: staging)
     defer {
       try? removeProtection(from: staging)
       try? FileManager.default.removeItem(at: staging)
@@ -210,7 +142,7 @@ struct CaptureStore: Sendable {
         at: copyingFolder, includingPropertiesForKeys: nil)) ?? []
     for folder in folders {
       do {
-        let lock = try FileHandle.recordingLock(on: folder)
+        let lock = try FileHandle.copyingLock(on: folder)
         defer { try? lock.close() }
         try removeProtection(from: folder)
         try FileManager.default.removeItem(at: folder)
@@ -347,16 +279,15 @@ struct CaptureStore: Sendable {
   private var copyingFolder: URL { root.appending(path: ".copying") }
   private func metadataFile(in folder: URL) -> URL { folder.appending(path: "capture.json") }
   private func entriesFile(in folder: URL) -> URL { folder.appending(path: "entries.json") }
-  private func pendingMark(in folder: URL) -> URL { folder.appending(path: ".transcript-pending") }
   private func filesFolder(in folder: URL) -> URL { folder.appending(path: "files") }
 }
 
 extension FileHandle {
-  /// Marks a file as being recorded into, or a folder as being copied into, across processes, until
-  /// the handle closes. The system closes it when the process ends, so a crash never leaves a lock
-  /// behind. Throws `EAGAIN` when another handle holds the lock.
-  static func recordingLock(on file: URL) throws -> FileHandle {
-    let descriptor = open(file.path, O_RDONLY | O_EXLOCK | O_NONBLOCK | O_CLOEXEC)
+  /// Marks a folder as being copied into, across processes, until the handle closes. The system
+  /// closes it when the process ends, so a crash never leaves a lock behind. Throws `EAGAIN` when
+  /// another handle holds the lock.
+  static func copyingLock(on folder: URL) throws -> FileHandle {
+    let descriptor = open(folder.path, O_RDONLY | O_EXLOCK | O_NONBLOCK | O_CLOEXEC)
     if descriptor < 0 { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
     return FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
   }

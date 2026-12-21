@@ -85,15 +85,22 @@ func runLive(
     config: SlidingWindowAsrConfig(
       chunkSeconds: chunk, leftContextSeconds: left, rightContextSeconds: right))
   try await manager.loadModels(AsrModels.load(from: directory))
-  let updates = await manager.transcriptionUpdates
+  // Unlike transcriptionUpdates, this stream fails when a window fails, instead of only logging it.
+  let updates = await manager.tokenUpdates
   try await manager.startStreaming()
 
   let start = Date()
   let delays = Task {
     var delays: [Double] = []
-    for await update in updates {
-      let shown = update.timestamp.timeIntervalSince(start)
-      delays += update.tokenTimings.map { shown - $0.endTime }
+    var counted = -1.0
+    for try await update in updates {
+      let shown = Date().timeIntervalSince(start)
+      // From the start of each word piece: FluidAudio ends a piece where the next one starts, pauses
+      // included, so its end time would make the delay read short. A window can replace the last
+      // pieces with more or fewer, so tell new ones by their time, not their position.
+      let new = update.tokens.filter { $0.startTime > counted }
+      delays += new.map { shown - $0.startTime }
+      counted = new.last?.startTime ?? counted
     }
     return delays.sorted()
   }
@@ -109,7 +116,13 @@ func runLive(
   let text = await [manager.confirmedTranscript, manager.volatileTranscript].joined(separator: " ")
   let peak = Memory().peak
   await manager.cleanup()
-  let sorted = await delays.value
+  let sorted: [Double]
+  do {
+    sorted = try await delays.value
+  } catch {
+    print("A window failed, so its words would count as lost: \(error)")
+    exit(1)
+  }
   guard !sorted.isEmpty else {
     print("No words recognised in this audio")
     exit(1)
@@ -127,7 +140,9 @@ func runUnload(models directory: URL, samples: [Float]) async throws {
   print("Unload")
   let before = Memory().now
   report("memory before loading", before, "MB")
-  for round in 1...3 {
+  // Memory right after an unload rises over the first rounds and falls by the twelfth, so fewer
+  // rounds can't tell that from a leak.
+  for round in 1...12 {
     let manager = AsrManager(models: try await AsrModels.load(from: directory))
     var state = TdtDecoderState.make()
     _ = try await manager.transcribe(samples, decoderState: &state)
