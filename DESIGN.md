@@ -209,6 +209,10 @@ Both show "Paper stack": a voice note with three level bars, on top of another p
   - The tile's tooltip and accessibility label: "Drag Keetra into System Settings".
   - An icon-only Close button (tooltip "Close").
   - It closes on the grant (bringing Keetra back to the front), on Close, or after 5 minutes.
+- **Settings:** the `Settings` scene, 560 pt wide, with a grouped `Form` on `surface-card`. The form
+  draws its own rows, a shade off that colour. A row has a name, at most one line under it, and its
+  control at the trailing end. A problem gets its own row below, with a warning triangle and the
+  button that helps. Once there is a second group of settings, each group is a toolbar tab.
 - **Default hotkeys:** record ⌃⌥T, region screenshot ⌃⌥S, star ⌃⌥B.
 
 ## Do's and Don'ts

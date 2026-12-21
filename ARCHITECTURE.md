@@ -28,6 +28,7 @@ The sections below say what is planned; the ticket that builds a part moves it i
 | HUD | `Keetra/HUD.swift` | The floating bar, in a panel that never takes the focus and shows on every Space |
 | Permissions | `Keetra/Permission.swift`, `Keetra/PermissionHelper.swift` | Reading the Microphone and Screen Recording permissions, opening their System Settings pages, and the panel the person drags Keetra from |
 | Hotkeys | `Keetra/Hotkey.swift` | Registering the global hotkeys through Carbon, and finding clashes with other apps and the Mac's own shortcuts |
+| Settings | `Keetra/SettingsView.swift` | The Settings window, and turning launch at login on and off through `SMAppService`. The state is read from the system, not stored |
 | Recorder | `Keetra/MicrophoneRecorder.swift`, `Keetra/RecordedAudio.swift` | The microphone, and holding its audio in memory |
 | Speech model | `Keetra/SpeechModel.swift`, `Keetra/Parakeet.swift` | When Parakeet is downloaded, loaded and unloaded, and running it through FluidAudio |
 | Transcript | `Keetra/Transcript.swift` | Grouping words into timeline entries |
@@ -120,8 +121,8 @@ When Keetra quits before the pass, the capture has no `transcript.json`, and its
 read-only.
 The open correction is held in `CaptureModel`, not in the view. It is saved when the person clicks
 elsewhere, opens another capture, starts another action, copies, exports or quits. When saving
-fails it stays open: quitting asks first, and closing the window brings it back. When the list is read
-again and its capture is damaged, it is closed without saving, with a notice.
+fails it stays open: quitting asks first, and closing the window brings it back. When the list
+changes and its capture is damaged or gone, it is closed without saving, with a notice.
 
 **Times.** Every entry counts from the moment the microphone runs. Notes and files take the length
 of the audio so far, and transcript text its place in that audio, so both skip the time no audio

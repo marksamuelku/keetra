@@ -20,11 +20,17 @@ struct KeetraApp: App {
     }
     .windowStyle(.hiddenTitleBar)
     .defaultSize(width: 1200, height: 800)
+    Settings { SettingsView() }
   }
 }
 
 /// The tests run inside the app.
 private let isTesting = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+
+extension NSWindow {
+  /// Whether this is the two-pane window. SwiftUI names a window after its scene.
+  var isMainKeetraWindow: Bool { identifier?.rawValue == "main" }
+}
 
 extension NSApplication {
   /// Whether the quit that waits for an answer comes from a log out, restart or shutdown.
@@ -50,6 +56,12 @@ extension CaptureModel {
     // Or the closed window comes back for it.
     cancelTranscriptEdit()
     return true
+  }
+
+  /// Whether Keetra quits now that its window has closed. Saves the open correction either way.
+  func quitsAfterWindowClosed() -> Bool {
+    defer { isQuitCancelled = false }
+    return finishTranscriptEdit() && !isQuitCancelled
   }
 }
 
@@ -82,6 +94,19 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
         if !isInField { model.finishTranscriptEdit() }
       }
       return event
+    }
+    // Keetra quits with its last window, and only the main window asks before a recording is lost. So
+    // Settings can't stay open without it.
+    NotificationCenter.default.addObserver(
+      forName: NSWindow.willCloseNotification, object: nil, queue: .main
+    ) { notification in
+      let closing = notification.object as? NSWindow
+      MainActor.assumeIsolated {
+        guard let closing, closing.isMainKeetraWindow else { return }
+        for window in NSApp.windows where window != closing && window.canBecomeMain {
+          window.close()
+        }
+      }
     }
     let hud = HUDPanel(model: model)
     hud.orderFrontRegardless()
@@ -118,7 +143,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
   /// Asking here, before the quit starts, brings the window back with its notice. The quit's own alert
   /// would be the last window by then: AppKit asks to quit again each time that one closes.
   func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
-    if model.finishTranscriptEdit() { return true }
+    if model.quitsAfterWindowClosed() { return true }
     // In the next update, once the window has finished closing.
     DispatchQueue.main.async { [self] in openMainWindow?() }
     return false

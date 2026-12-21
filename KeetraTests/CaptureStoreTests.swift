@@ -164,6 +164,69 @@ struct CaptureStoreTests {
     #expect(markdown == listed.markdown() && markdown.contains("[0:00] Hello world."))
   }
 
+  @Test func aCorrectionThatCannotBeSavedLeavesTheMarkdownUnchanged() async throws {
+    let capture = try store.create(startedAt: .now)
+    _ = try store.saveTranscript(
+      [Entry(time: 1, content: .transcript(text: "Final."))], to: capture)
+    let before = try contents(of: capture)
+    let entries = capture.folder.appending(path: "entries.json").path
+    // Locked in Finder, so only the second of the two writes fails.
+    try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: entries)
+    defer { try? FileManager.default.setAttributes([.immutable: false], ofItemAtPath: entries) }
+
+    #expect(throws: (any Error).self) {
+      try store.editTranscript(at: 1, to: "Fixed.", in: capture)
+    }
+
+    #expect(try contents(of: capture) == before)
+  }
+
+  @Test func liveTextThatIsOnlyHalfSavedStaysInTheMarkdown() async throws {
+    let capture = try store.create(startedAt: .now)
+    try store.saveChunks([Entry(time: 0, content: .transcript(text: "One."))], to: capture)
+    let entries = capture.folder.appending(path: "entries.json").path
+    try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: entries)
+    defer { try? FileManager.default.setAttributes([.immutable: false], ofItemAtPath: entries) }
+
+    #expect(throws: (any Error).self) {
+      try store.saveChunks([Entry(time: 0, content: .transcript(text: "One. Two."))], to: capture)
+    }
+
+    let markdown = capture.folder.appending(path: "capture.md")
+    #expect(try String(contentsOf: markdown, encoding: .utf8).contains("One. Two."))
+  }
+
+  @Test func markdownThatCannotBeReadDoesNotBlockASave() async throws {
+    let capture = try store.create(startedAt: .now)
+    _ = try store.saveTranscript(
+      [Entry(time: 1, content: .transcript(text: "Final."))], to: capture)
+    let markdown = capture.folder.appending(path: "capture.md")
+    try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: markdown.path)
+
+    _ = try store.editTranscript(at: 1, to: "Fixed.", in: capture)
+
+    // The new file can keep the mode of the one it replaces.
+    try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: markdown.path)
+    #expect(try String(contentsOf: markdown, encoding: .utf8).contains("Fixed."))
+  }
+
+  @Test func aCorrectionOfAnEntryThatIsGoneIsNotSaved() async throws {
+    let capture = try store.create(startedAt: .now)
+    _ = try store.saveTranscript(
+      [Entry(time: 1, content: .transcript(text: "Final."))], to: capture)
+    // Without `capture.md` too, the missing timeline doesn't count as damaged.
+    for file in ["entries.json", "capture.md"] {
+      try FileManager.default.removeItem(at: capture.folder.appending(path: file))
+    }
+    let before = try contents(of: capture)
+
+    #expect(throws: (any Error).self) {
+      try store.editTranscript(at: 1, to: "Fixed.", in: capture)
+    }
+
+    #expect(try contents(of: capture) == before)
+  }
+
   @Test func aDamagedRawTranscriptDoesNotHideTheCapture() async throws {
     let capture = try store.create(startedAt: startedAt)
     let entry = Entry(time: 0, content: .transcript(text: "Final."))
