@@ -305,6 +305,8 @@ private struct TranscriptText: View {
   let time: TimeInterval
   let text: String
   @State private var selection: TextSelection?
+  /// False when the person clicks back into a line that stayed open: the caret belongs at the click.
+  @State private var isOpening = false
   @State private var isHovered = false
   @FocusState private var isFocused: Bool
 
@@ -322,7 +324,16 @@ private struct TranscriptText: View {
           return .handled
         }
         .onExitCommand { model.cancelTranscriptEdit() }
-        .onChange(of: isFocused) { if !isFocused { finish() } }
+        .onChange(of: isFocused) {
+          if !isFocused {
+            finish()
+          } else if isOpening {
+            // Taking the focus selects all of the text, and the next key would replace it. Set
+            // earlier, the caret can be lost to that.
+            selection = TextSelection(insertionPoint: model.transcriptDraft.endIndex)
+            isOpening = false
+          }
+        }
         // Outside the text's frame, so the text doesn't move when editing starts.
         .overlay {
           RoundedRectangle(cornerRadius: 4)
@@ -367,14 +378,10 @@ private struct TranscriptText: View {
 
   private func edit() {
     model.startTranscriptEdit(at: time, text: text, in: capture)
+    isOpening = true
     // In the next update: asked for while the field is being added, SwiftUI drops the focus.
     DispatchQueue.main.async {
       isFocused = true
-      // One update later still, because taking the focus selects all of the text, and the next key
-      // would replace it.
-      DispatchQueue.main.async {
-        selection = TextSelection(insertionPoint: text.endIndex)
-      }
     }
   }
 
