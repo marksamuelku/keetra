@@ -122,7 +122,8 @@ private struct CaptureRow: View {
           if capture.damagedFile == nil {
             Text(capture.duration?.timestamp ?? "Unknown length")
           } else {
-            Label("Damaged", systemImage: "exclamationmark.triangle")
+            // Otherwise the time gets half of the width, and a thumbnail makes this word break.
+            Label("Damaged", systemImage: "exclamationmark.triangle").fixedSize()
           }
         }
         .font(.mono)

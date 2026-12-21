@@ -38,6 +38,13 @@ struct EntryTests {
     #expect(capture.markdown().contains("File: `files/plan 2.txt`"))
   }
 
+  @Test func markdownGivesNoDateWhenItCannotBeRead() {
+    var capture = capture(entries: [Entry(time: 2, content: .star)])
+    capture.damagedFile = .metadata
+
+    #expect(capture.markdown() == "# Capture, start date unknown\n\n[0:02] Starred\n")
+  }
+
   @Test(arguments: [(10, 4, 10), (10, 12, 12), (nil, 4, 4)])
   func newEntriesGoAtTheEndOfAFinishedCapture(
     duration: TimeInterval?, lastEntry: TimeInterval, end: TimeInterval

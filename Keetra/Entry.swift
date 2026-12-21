@@ -48,7 +48,9 @@ extension Capture {
       case .star: return "\(time) Starred"
       }
     }
-    return (["# Capture \(start)"] + blocks).joined(separator: "\n\n") + "\n"
+    let heading =
+      damagedFile == .metadata ? "# Capture, start date unknown" : "# Capture \(start)"
+    return ([heading] + blocks).joined(separator: "\n\n") + "\n"
   }
 }
 
