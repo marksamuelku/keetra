@@ -112,7 +112,7 @@ final class SearchIndex {
       file.path, &database,
       SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_EXRESCODE, nil)
     guard status == SQLITE_OK else { throw failure(status) }
-    // Another copy of Keetra holds its lock for well under a second, except to fill a new file.
+    // Another copy of Keetra usually holds its lock for well under a second.
     sqlite3_busy_timeout(database, 1000)
     // A file that isn't a database opens without an error, and fails here.
     // Erases a removed row's text. Its words in the full-text index need the merge in `write`.
@@ -127,6 +127,8 @@ final class SearchIndex {
     while try step(statement) {
       indexed[try column(0, of: statement)] = try column(1, of: statement)
     }
+    // Some damage gives no error, and only leaves captures out of the results.
+    try execute("INSERT INTO captures (captures) VALUES ('integrity-check')")
   }
 
   private func write(_ texts: [Capture.ID: String]) throws {

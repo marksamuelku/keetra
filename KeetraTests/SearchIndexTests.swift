@@ -69,6 +69,21 @@ struct SearchIndexTests {
     #expect(try index.search("hello") == ["a", "b"])
   }
 
+  // The full-text index holds each word after a "0". Here the row still reads as it should.
+  @Test func anIndexThatLeavesAWordOutIsReplaced() throws {
+    let captures = [capture("a", .note(text: "hello"))]
+    try SearchIndex(file: file).update(captures)
+    var data = try Data(contentsOf: file)
+    data.replaceSubrange(
+      try #require(data.range(of: Data("0hello".utf8))), with: Data("0jello".utf8))
+    try data.write(to: file)
+
+    let index = SearchIndex(file: file)
+    try index.update(captures)
+
+    #expect(try index.search("hello") == ["a"])
+  }
+
   @Test func anIndexDeletedWhileOpenIsMadeAgainByTheNextChange() throws {
     let index = SearchIndex(file: file)
     try index.update([capture("a", .note(text: "hello"))])
