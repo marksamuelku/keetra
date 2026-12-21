@@ -101,7 +101,7 @@ text replaces that entry's text in `entries.json`, and `capture.md` is written a
 time. Until the pass is done the text can't be changed, because the pass would replace it.
 The open correction is held in `CaptureModel`, not in the view. It is saved when the person clicks
 elsewhere, opens another capture, starts another action, copies, exports or quits. When saving
-fails it stays open, and quitting asks first.
+fails it stays open: quitting asks first, and closing the window brings it back.
 
 **Times.** Every entry counts from the moment the microphone runs. Notes and files take the length
 of the audio saved so far, and transcript text its place in that audio, so both skip the time no

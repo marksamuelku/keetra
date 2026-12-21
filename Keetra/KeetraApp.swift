@@ -3,6 +3,7 @@ import SwiftUI
 @main
 struct KeetraApp: App {
   @NSApplicationDelegateAdaptor private var delegate: AppDelegate
+  @Environment(\.openWindow) private var openWindow
 
   init() {
     Font.registerFraunces()
@@ -11,6 +12,7 @@ struct KeetraApp: App {
   var body: some Scene {
     Window("Keetra", id: "main") {
       MainView(model: delegate.model)
+        .onAppear { delegate.openMainWindow = { openWindow(id: "main") } }
         .task {
           // Loading would download the speech model on every test run.
           if !isTesting { await delegate.model.load() }
@@ -35,6 +37,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
     microphone: SystemMicrophone(),
     // A cold start of the microphone takes about 3 seconds.
     firstAudioLimit: .seconds(10))
+  var openMainWindow: (() -> Void)?
   private var quitsOnUnhide = false
   private var hud: HUDPanel?
 
@@ -73,6 +76,15 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
     }
     let usedByTheMac = Hotkey.usedByTheMac()
     if !usedByTheMac.isEmpty { model.showTakenHotkeys(usedByTheMac) }
+  }
+
+  /// Asking here, before the quit starts, brings the window back with its notice. The quit's own alert
+  /// would be the last window by then: AppKit asks to quit again each time that one closes.
+  func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+    if model.finishTranscriptEdit() { return true }
+    // In the next update, once the window has finished closing.
+    DispatchQueue.main.async { [self] in openMainWindow?() }
+    return false
   }
 
   /// SwiftUI skips the window's quit dialog while the app is hidden, so the quit starts again once

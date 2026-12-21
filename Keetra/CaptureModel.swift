@@ -122,7 +122,9 @@ final class CaptureModel {
     if case .recording = phase { true } else { false }
   }
 
+  /// Does nothing after the first time, because a window that is opened again asks for it again.
   func load() async {
+    guard phase == .loading else { return }
     // Not after the recovery below, which can take a while.
     if case .downloading = speech.status { Task { try? await speech.use { _ in } } }
     Task { await MicrophoneRecorder.warmUp() }

@@ -166,6 +166,15 @@ struct CaptureModelTests {
     #expect(try await store.captures().first?.entries == [text == "Fixed." ? corrected : final])
   }
 
+  @Test func loadingAgainForAReopenedWindowDoesNothing() async throws {
+    let (model, _) = try await modelWithTranscript()
+    try FileManager.default.removeItem(at: store.root)
+
+    await model.load()
+
+    #expect(model.captures.count == 1 && model.problem == nil)
+  }
+
   @Test func aCancelledCorrectionIsNotSaved() async throws {
     let (model, capture) = try await modelWithTranscript()
     correct(capture, in: model)
