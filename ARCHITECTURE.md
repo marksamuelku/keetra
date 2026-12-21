@@ -150,7 +150,7 @@ The open correction is held in `CaptureModel`, not in the view. It is saved when
 elsewhere, opens another capture, starts another action, copies, exports or quits. When saving
 fails it stays open: quitting asks first, and closing the window brings it back. No other line can be
 corrected until it is saved or cancelled. Its notice waits behind any other one, unless it stops
-something the person asked for, such as a copy or another correction. When the list
+something the person asked for, such as a copy, a quit or another correction. When the list
 changes and its capture is damaged or gone, it is closed without saving, with a notice.
 
 **Times.** Every entry counts from the moment the microphone runs. Notes and files take the length

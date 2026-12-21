@@ -72,10 +72,20 @@ extension NSApplication {
 }
 
 extension CaptureModel {
+  /// Saves the correction that was open when a click outside its field began, with `notice` on screen.
+  func finishTranscriptEdit(_ edit: TranscriptEdit, afterClickOver notice: Problem?) {
+    // The click can have opened another line.
+    guard transcriptEdit == edit else { return }
+    var isDismissed = false
+    if case .cannotEditTranscript = notice { isDismissed = problem == nil }
+    // Or the notice would come back at once.
+    if !finishTranscriptEdit(), isDismissed { dismissProblem() }
+  }
+
   /// Asks before a correction that can't be saved is lost. Returns false when the person cancels the
   /// quit, and keeps the correction open.
   func finishTranscriptEditBeforeQuit() -> Bool {
-    if finishTranscriptEdit() { return true }
+    if submitTranscriptEdit() { return true }
     let alert = NSAlert()
     alert.messageText = "Quit without saving your correction?"
     alert.informativeText =
@@ -91,7 +101,7 @@ extension CaptureModel {
   /// Whether Keetra quits now that its window has closed. Saves the open correction either way.
   func quitsAfterWindowClosed() -> Bool {
     defer { isQuitCancelled = false }
-    return finishTranscriptEdit() && !isQuitCancelled
+    return submitTranscriptEdit() && !isQuitCancelled
   }
 }
 
@@ -123,6 +133,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
         let isInField =
           field.map { $0.bounds.contains($0.convert(event.locationInWindow, from: nil)) } ?? false
         guard !isInField, let edit = model.transcriptEdit else { return }
+        let notice = model.problem
         Task {
           // Saving can show or remove the notice above the timeline. While the button is down, that
           // moves what was clicked away from the pointer, and the click is lost.
@@ -132,8 +143,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
           {
             try? await Task.sleep(for: .milliseconds(20))
           }
-          // The click can have opened another line.
-          if model.transcriptEdit == edit { model.finishTranscriptEdit() }
+          model.finishTranscriptEdit(edit, afterClickOver: notice)
         }
       }
       return event

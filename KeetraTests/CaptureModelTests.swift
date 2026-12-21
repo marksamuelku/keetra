@@ -1005,7 +1005,7 @@ struct CaptureModelTests {
     #expect(model.problem == nil)
   }
 
-  @Test(arguments: [0, 1, 2])
+  @Test(arguments: [0, 1, 2, 3])
   func whatAnUnsavedCorrectionStopsSaysWhereItIs(action: Int) async throws {
     let (model, capture) = try await modelWithTranscript()
     try setWritable(false, capture.folder)
@@ -1016,12 +1016,31 @@ struct CaptureModelTests {
     switch action {
     case 0: model.startTranscriptEdit(at: 5, text: "Other.", in: capture)
     case 1: #expect(model.markdown(of: capture) == nil)
+    case 2: #expect(!model.quitsAfterWindowClosed())
     default: model.submitTranscriptEdit()
     }
 
     #expect(
       model.problem
         == .cannotEditTranscript(time: 1, startedAt: capture.startedAt, .cannotWrite))
+  }
+
+  @Test(arguments: [false, true])
+  func aClickOnDismissClosesTheNoticeAndStillTriesToSave(isWritable: Bool) async throws {
+    let (model, capture) = try await modelWithTranscript()
+    try setWritable(false, capture.folder)
+    defer { try? setWritable(true, capture.folder) }
+    correct(capture, in: model)
+    let edit = try #require(model.transcriptEdit)
+    #expect(!model.finishTranscriptEdit())
+    let pressed = model.problem
+    try setWritable(isWritable, capture.folder)
+
+    model.dismissProblem()
+    model.finishTranscriptEdit(edit, afterClickOver: pressed)
+
+    #expect(model.problem == nil)
+    #expect((model.transcriptEdit == nil) == isWritable)
   }
 
   @Test func aCancelledQuitKeepsKeetraOpenOnceTheCorrectionCanBeSaved() async throws {
