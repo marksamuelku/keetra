@@ -71,6 +71,7 @@ written to disk (`docs/decisions/0008-audio-stays-in-memory.md`). Stop adds the 
 
 **After a crash.** `entries.json` holds the live text, notes and files saved so far, and
 `capture.json` has no duration. The next launch lists the capture like any other and repairs nothing.
+A quit during a recording saves the duration first.
 
 **Adding.** A note or file gets the recording's current time, or the end of a finished capture. A file
 is first copied into `files/` under a hidden name, then renamed, so a copy that is cut off never looks

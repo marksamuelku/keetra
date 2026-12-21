@@ -44,7 +44,7 @@ final class CaptureModel {
 
   /// What the person loses when Keetra quits now.
   enum QuitRisk {
-    /// Live text is saved while recording, so only what it doesn't have yet.
+    /// Live text is saved while recording, so only what isn't saved yet.
     case endOfRecording
     case wholeRecording
     /// The recording has stopped, and waits for its final pass.
@@ -75,6 +75,8 @@ final class CaptureModel {
 
   /// The live chunks of the current recording.
   private var chunks: [Entry] = []
+  private var hasSavedChunks = false
+  @ObservationIgnored private var isSavingChunksFailing = false
   private var transcribing: Capture.ID?
   /// Oldest first.
   private var pending: [PendingTranscript] = []
@@ -126,7 +128,7 @@ final class CaptureModel {
 
   /// Nil when nothing is lost.
   var quitRisk: QuitRisk? {
-    if isRecording { return chunks.isEmpty ? .wholeRecording : .endOfRecording }
+    if isRecording { return hasSavedChunks ? .endOfRecording : .wholeRecording }
     return phase == .saving || !pending.isEmpty ? .finalTranscript : nil
   }
 
@@ -164,6 +166,8 @@ final class CaptureModel {
         "The first audio arrived \(pressed.duration(to: .now), privacy: .public) after Record")
       levels = []
       chunks = []
+      hasSavedChunks = false
+      isSavingChunksFailing = false
       // The microphone can take seconds to start, and the clock has to match the audio.
       phase = .recording(since: .now)
       following = Task { await followSpeech(in: capture, audio: recorder.audio) }
@@ -203,6 +207,16 @@ final class CaptureModel {
     if selection == nil { selection = capture.id }
     phase = .idle
     await transcribePending()
+  }
+
+  /// Saves the length of a recording that a quit ends. No later launch can find it out.
+  func saveLengthBeforeQuit() {
+    guard let (capture, recorder) = current else { return }
+    do {
+      try store.finish(capture, duration: recorder.audio.duration)
+    } catch {
+      logger.error("Couldn't save the length of a recording: \(error)")
+    }
   }
 
   /// Downloads the model again if that failed, and runs the final passes that failed.
@@ -376,9 +390,13 @@ final class CaptureModel {
         chunks = .transcript(from: words)
         do {
           try store.saveChunks(chunks, to: capture)
+          hasSavedChunks = !chunks.isEmpty
+          isSavingChunksFailing = false
         } catch {
-          // The next update saves them all again.
+          // The next update saves them all again, so only the first failure shows a notice.
           logger.error("Couldn't save the live chunks: \(error)")
+          if !isSavingChunksFailing { problem = .cannotSave }
+          isSavingChunksFailing = true
         }
       }
     } catch is CancellationError {

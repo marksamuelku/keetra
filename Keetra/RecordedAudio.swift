@@ -25,6 +25,9 @@ final class RecordedAudio: Sendable {
         let mono = AVAudioFormat(standardFormatWithSampleRate: Self.sampleRate, channels: 1)
       {
         state.converter = AVAudioConverter(from: input, to: mono)
+        // The default setting weakens the high sounds of speech and adds noise from above 8 kHz.
+        state.converter?.sampleRateConverterAlgorithm = AVSampleRateConverterAlgorithm_Mastering
+        state.converter?.sampleRateConverterQuality = AVAudioQuality.medium.rawValue
       }
       // The resampler can hand back a few frames it held from the previous buffer.
       let capacity =

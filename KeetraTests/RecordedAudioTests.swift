@@ -14,8 +14,20 @@ struct RecordedAudioTests {
       }
     }
 
-    #expect(abs(audio.duration - 4) < 0.01)
+    // The converter holds back about 10 ms for each format.
+    #expect(abs(audio.duration - 4) < 0.05)
     #expect(audio.duration == Double(audio.samples.count) / 16_000)
+  }
+
+  @Test(arguments: [(7_500.0, 0.9..<1.1), (9_000, 0..<0.01)])
+  func keepsHighSpeechSoundsAndDropsWhatTheModelCannotHear(
+    frequency: Double, level: Range<Float>
+  ) throws {
+    for _ in 0..<10 { _ = try audio.append(tone(seconds: 0.1, frequency: frequency)) }
+
+    // Without the ends, where the tone starts and stops.
+    let peak = try #require(audio.samples[2000..<14_000].map(abs).max())
+    #expect(level.contains(peak / 0.5))
   }
 
   /// Live text takes its times from its place in this audio, and notes from its length, so audio
@@ -38,7 +50,8 @@ struct RecordedAudioTests {
 }
 
 func tone(
-  seconds: Double, sampleRate: Double = 48_000, channels: Int = 1, amplitude: Float = 0.5
+  seconds: Double, sampleRate: Double = 48_000, channels: Int = 1, amplitude: Float = 0.5,
+  frequency: Double = 440
 ) throws -> AVAudioPCMBuffer {
   let layout = try #require(
     AVAudioChannelLayout(
@@ -52,7 +65,8 @@ func tone(
   let samples = try #require(buffer.floatChannelData)
   for channel in 0..<channels {
     for frame in 0..<Int(frames) {
-      samples[channel][frame] = amplitude * sin(Float(frame) * 2 * .pi * 440 / Float(sampleRate))
+      samples[channel][frame] =
+        amplitude * Float(sin(Double(frame) * 2 * .pi * frequency / sampleRate))
     }
   }
   return buffer

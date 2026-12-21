@@ -136,6 +136,42 @@ struct CaptureModelTests {
     await recording.value
   }
 
+  @Test func liveTextThatCannotBeSavedIsReportedAndNotCalledKept() async throws {
+    let recognizer = FakeRecognizer(holdsLiveText: true)
+    let model = model(recognizer, microphone: FakeMicrophone())
+    await model.load()
+    let recording = Task { await model.record() }
+    while !model.isRecording { try await Task.sleep(for: .milliseconds(5)) }
+    let folder = try #require(model.recordingCapture).folder
+    try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder.path)
+    defer {
+      try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path)
+    }
+
+    await recognizer.releaseLiveText()
+    while model.recordingCapture?.entries != [live] { try await Task.sleep(for: .milliseconds(5)) }
+
+    #expect(model.problem == .cannotSave)
+    #expect(model.quitRisk == .wholeRecording)
+    await model.stop()
+    await recording.value
+  }
+
+  @Test func quittingDuringARecordingKeepsItsLength() async throws {
+    let model = model(FakeRecognizer(), microphone: FakeMicrophone())
+    await model.load()
+    let recording = Task { await model.record() }
+    while model.recordingCapture?.entries != [live] { try await Task.sleep(for: .milliseconds(5)) }
+
+    model.saveLengthBeforeQuit()
+
+    let saved = try #require(try await store.captures().first)
+    #expect(try #require(saved.duration) > 0.9)
+    #expect(saved.entries == [live])
+    await model.stop()
+    await recording.value
+  }
+
   @Test func aFailedFinalPassKeepsTheChunksAndCanRunAgain() async throws {
     let model = model(FakeRecognizer(failingPasses: 1), microphone: FakeMicrophone())
     await model.load()

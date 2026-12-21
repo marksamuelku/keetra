@@ -44,12 +44,12 @@ struct MainView: View {
       switch model.quitRisk {
       case .wholeRecording:
         Text(
-          "Nothing is transcribed yet, and Keetra doesn't save audio. This recording will be lost.")
+          "No text is saved yet, and Keetra doesn't save audio. This recording will be lost.")
       case .endOfRecording:
         Text(
           """
-          The text so far is kept. Keetra doesn't save audio, so anything not transcribed yet will \
-          be lost.
+          The text saved so far is kept. Keetra doesn't save audio, so the rest of this recording \
+          will be lost.
           """)
       case .finalTranscript:
         Text(
