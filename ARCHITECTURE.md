@@ -27,8 +27,8 @@ The sections below say what is planned; the ticket that builds a part moves it i
 | File drops | `Keetra/FileDropTarget.swift` | Files dropped anywhere on the window |
 | HUD | `Keetra/HUD.swift` | The floating bar, in a panel that never takes the focus and shows on every Space |
 | Permissions | `Keetra/Permission.swift`, `Keetra/PermissionHelper.swift` | Reading the Microphone and Screen Recording permissions, opening their System Settings pages, and the panel the person drags Keetra from |
-| Hotkeys | `Keetra/Hotkey.swift` | Registering the global hotkeys through Carbon, and finding clashes with other apps and the Mac's own shortcuts |
-| Settings | `Keetra/SettingsView.swift` | The Settings window, and turning launch at login on and off through `SMAppService`. The state is read from the system, not stored |
+| Hotkeys | `Keetra/GlobalHotkeys.swift`, `Keetra/Hotkey.swift` | Registering the global hotkeys through Carbon, changing and saving them, and finding clashes with other apps and the Mac's own shortcuts |
+| Settings | `Keetra/SettingsView.swift`, `Keetra/HotkeySettings.swift` | The Settings window: launch at login through `SMAppService`, whose state is read from the system and not stored, and the hotkey recorder |
 | Recorder | `Keetra/MicrophoneRecorder.swift`, `Keetra/RecordedAudio.swift` | The microphone, and holding its audio in memory |
 | Speech model | `Keetra/SpeechModel.swift`, `Keetra/Parakeet.swift` | When Parakeet is downloaded, loaded and unloaded, and running it through FluidAudio |
 | Transcript | `Keetra/Transcript.swift` | Grouping words into timeline entries |
@@ -59,6 +59,9 @@ Captures from before 2026-12-21 can also hold `audio.m4a`, `recording.caf` or `.
 Keetra leaves them as they are and doesn't read them.
 
 The speech model is in `~/Library/Application Support/Keetra/Models`.
+
+A hotkey the person changed or cleared is in the app's user defaults, one key each. One with its
+default keys isn't saved.
 
 The search index is `~/Library/Application Support/Keetra/Search.sqlite`: one FTS5 row per capture,
 holding its transcript text, typed notes and file names. It holds nothing the folders don't, so it

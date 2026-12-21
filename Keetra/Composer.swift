@@ -4,6 +4,7 @@ struct Composer: View {
   let model: CaptureModel
   /// Held by the parent, so text that isn't added yet survives the switch from recording to saved.
   @Binding var draft: String
+  @Environment(GlobalHotkeys.self) private var hotkeys
   @State private var isChoosingFiles = false
   @State private var isWritingWhileRecording = false
   @State private var selection: TextSelection?
@@ -16,7 +17,7 @@ struct Composer: View {
           Task { await model.takeScreenshot() }
         }
         .disabled(model.isTakingScreenshot)
-        .help("Take a screenshot (\(Hotkey.screenshot.label))")
+        .help(hotkeys.tooltip("Take a screenshot", for: .screenshot))
         Button("Add files", systemImage: "paperclip") { isChoosingFiles = true }
         Button("Text", systemImage: "text.alignleft") {
           isWritingWhileRecording = isRecording

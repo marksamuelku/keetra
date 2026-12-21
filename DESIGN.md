@@ -175,7 +175,8 @@ Both show "Paper stack": a voice note with three level bars, on top of another p
 
 ## Components
 
-- **HUD, idle:** the Keetra mark, a record button with its hotkey, and a screenshot button.
+- **HUD, idle:** the Keetra mark, a record button with its hotkey unless it is cleared, and a
+  screenshot button.
 - **HUD, recording:** Stop, level bars and timer on the left; one line of the latest transcript text
   in the middle; star and screenshot on the right. It is a horizontal capsule at the bottom centre
   of the active display, never vertical.
@@ -214,7 +215,12 @@ Both show "Paper stack": a voice note with three level bars, on top of another p
 - **Settings:** the `Settings` scene, 560 pt wide, with a grouped `Form` on `surface-card`. The form
   draws its own rows, a shade off that colour. A row has a name, at most one line under it, and its
   control at the trailing end. A problem gets its own row below, with a warning triangle and the
-  button that helps. Once there is a second group of settings, each group is a toolbar tab.
+  button that helps. Each group of settings is a toolbar tab: General and Hotkeys.
+- **Hotkey recorder:** a `button-record` capsule at the trailing end of the hotkey's row, with the keys
+  in mono, or "Record hotkey" when there are none. A click turns it into "Type hotkey…" with a
+  `primary` outline until the next keys, Escape or a click elsewhere. To its left, "Clear hotkey" and,
+  once the keys differ from the default, "Put back" are icon buttons with tooltips. Refused keys give
+  the reason in the row below, and the old hotkey stays.
 - **Default hotkeys:** record ⌃⌥T, region screenshot ⌃⌥S, star ⌃⌥B.
 
 ## Do's and Don'ts

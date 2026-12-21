@@ -123,15 +123,17 @@ struct CaptureModelTests {
     #expect(model.isListUnreadable)
   }
 
-  @Test(arguments: [[], [Hotkey.star]])
-  func aHotkeyAnotherAppLetsGoOfLeavesTheNotice(byTheMac: [Hotkey]) {
+  @Test(arguments: [[], [Hotkey.star.defaultKeys]])
+  func aHotkeyThatIsFreeAgainLeavesTheNotice(byTheMac: [KeyCombination]) {
     let model = model(FakeRecognizer())
-    model.showTakenHotkeys(byTheMac: byTheMac, byAnotherApp: [.record, .screenshot])
+    let record = Hotkey.record.defaultKeys
+    model.showTakenHotkeys(
+      byTheMac: byTheMac, byAnotherApp: [record, Hotkey.screenshot.defaultKeys])
 
-    model.updateTakenHotkeys(byAnotherApp: [.record])
-    #expect(model.problem == .hotkeysTaken(byTheMac: byTheMac, byAnotherApp: [.record]))
+    model.updateTakenHotkeys(byTheMac: byTheMac, byAnotherApp: [record])
+    #expect(model.problem == .hotkeysTaken(byTheMac: byTheMac, byAnotherApp: [record]))
 
-    model.updateTakenHotkeys(byAnotherApp: [])
+    model.updateTakenHotkeys(byTheMac: byTheMac, byAnotherApp: [])
     #expect(
       model.problem
         == (byTheMac.isEmpty ? nil : .hotkeysTaken(byTheMac: byTheMac, byAnotherApp: [])))
@@ -139,10 +141,11 @@ struct CaptureModelTests {
 
   @Test func aDismissedHotkeyNoticeStaysAway() {
     let model = model(FakeRecognizer())
-    model.showTakenHotkeys(byTheMac: [], byAnotherApp: [.record, .screenshot])
+    let record = Hotkey.record.defaultKeys
+    model.showTakenHotkeys(byTheMac: [], byAnotherApp: [record, Hotkey.screenshot.defaultKeys])
     model.dismissProblem()
 
-    model.updateTakenHotkeys(byAnotherApp: [.record])
+    model.updateTakenHotkeys(byTheMac: [], byAnotherApp: [record])
 
     #expect(model.problem == nil)
   }
@@ -1121,11 +1124,11 @@ struct CaptureModelTests {
 
   @Test func aGrantedPermissionKeepsOtherNotices() {
     let model = model(FakeRecognizer())
-    model.showTakenHotkeys(byTheMac: [.record], byAnotherApp: [])
+    model.showTakenHotkeys(byTheMac: [Hotkey.record.defaultKeys], byAnotherApp: [])
 
     model.clearPermissionProblem { _ in true }
 
-    #expect(model.problem == .hotkeysTaken(byTheMac: [.record], byAnotherApp: []))
+    #expect(model.problem == .hotkeysTaken(byTheMac: [Hotkey.record.defaultKeys], byAnotherApp: []))
   }
 
   private func model(
