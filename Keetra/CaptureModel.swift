@@ -55,7 +55,10 @@ final class CaptureModel {
   /// A recording that has stopped. Its audio exists only here, until the final pass has run.
   private struct PendingTranscript {
     let capture: Capture
+    let duration: TimeInterval
     let samples: [Float]
+    /// Whether the live text and the length are on disk.
+    let isSaved: Bool
     var hasFailed = false
   }
 
@@ -212,20 +215,26 @@ final class CaptureModel {
   }
 
   func stop() async {
-    guard let (capture, recorder) = current else { return }
+    guard let recorder = current?.recorder, var capture = recordingCapture else { return }
     current = nil
     phase = .saving
     // Or notes meant for this capture would go to another one that is open until the save ends.
     selection = nil
     await recorder.stop()
     following?.cancel()
-    pending.append(PendingTranscript(capture: capture, samples: recorder.audio.samples))
+    let duration = recorder.audio.duration
+    var isSaved = false
     do {
-      try store.finish(capture, duration: recorder.audio.duration)
+      capture.entries = try saveRecording(capture, duration: duration)
+      isSaved = true
     } catch {
       logger.error("Couldn't save a capture: \(error)")
       problem = .cannotSave
     }
+    capture.duration = duration
+    pending.append(
+      PendingTranscript(
+        capture: capture, duration: duration, samples: recorder.audio.samples, isSaved: isSaved))
     await reload()
     // The person may have opened another capture during the save, and be writing a note in it.
     if selection == nil { selection = capture.id }
@@ -233,13 +242,19 @@ final class CaptureModel {
     await transcribePending()
   }
 
-  /// Saves the length of a recording that a quit ends. No later launch can find it out.
-  func saveLengthBeforeQuit() {
-    guard let (capture, recorder) = current else { return }
-    do {
-      try store.finish(capture, duration: recorder.audio.duration)
-    } catch {
-      logger.error("Couldn't save the length of a recording: \(error)")
+  /// Saves the live text and the length of a recording that a quit ends, and of those that Stop
+  /// couldn't save. No later launch can find them out.
+  func saveBeforeQuit() {
+    var unsaved = pending.filter { !$0.isSaved }.map { ($0.capture, $0.duration) }
+    if let capture = recordingCapture, let recorder = current?.recorder {
+      unsaved.append((capture, recorder.audio.duration))
+    }
+    for (capture, duration) in unsaved {
+      do {
+        _ = try saveRecording(capture, duration: duration)
+      } catch {
+        logger.error("Couldn't save a recording before a quit: \(error)")
+      }
     }
   }
 
@@ -415,6 +430,12 @@ final class CaptureModel {
     }
   }
 
+  /// Returns all of the capture's entries.
+  private func saveRecording(_ capture: Capture, duration: TimeInterval) throws -> [Entry] {
+    try store.finish(capture, duration: duration)
+    return try store.saveChunks(capture.entries.filter(\.isTranscript), to: capture)
+  }
+
   /// Saves the live text as it changes, because it is all that a crash leaves of the recording.
   private func followSpeech(in capture: Capture, audio: RecordedAudio) async {
     do {
@@ -456,6 +477,7 @@ final class CaptureModel {
           while runningExports > 0 { try await Task.sleep(for: .milliseconds(100)) }
           return words
         }
+        if !next.isSaved { try store.finish(capture, duration: next.duration) }
         let entries = try store.saveTranscript(.transcript(from: words), to: capture)
         if let index = captures.firstIndex(where: { $0.id == capture.id }) {
           captures[index].entries = entries

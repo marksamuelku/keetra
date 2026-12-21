@@ -42,7 +42,7 @@ time. The list is read from these folders; nothing else stores it.
 | File | Holds |
 |---|---|
 | `capture.json` | `startedAt`, and `duration` in seconds once the recording has stopped |
-| `entries.json` | The timeline's entries in time order. Missing until the first one is added |
+| `entries.json` | The timeline's entries in time order. Missing until the first one is added or the recording stops |
 | `capture.md` | The same entries as Markdown, with paths relative to the folder. Written from `entries.json` and never read back (`docs/decisions/0003-entries-in-json.md`) |
 | `transcript.json` | The raw transcript: the final pass's entries, in the same format. Never changed after it is written. Named `.transcript.json` until the timeline holds it |
 | `files/` | Copies of the files the person added |
@@ -71,12 +71,13 @@ Planned: GitHub Releases, for Sparkle's appcast and app downloads.
 **Recording.** Record creates the folder and `capture.json`, then the microphone's buffers are
 converted to 16 kHz mono and kept in memory (`RecordedAudio`), about 230 MB an hour. No audio is
 written to disk (`docs/decisions/0008-audio-stays-in-memory.md`). Stop adds the duration to
-`capture.json` and hands the samples to the final pass.
+`capture.json`, saves the live text again and hands the samples to the final pass. When Stop can't
+save, the final pass saves the duration, and a quit before that tries both again.
 
 **After a crash.** `entries.json` holds the live text, notes and files saved so far, and
 `capture.json` has no duration. The next launch lists the capture like any other. The only thing it
 repairs is a final transcript that was saved halfway: one still named `.transcript.json` is put in the
-timeline. A quit during a recording saves the duration first.
+timeline. A quit during a recording saves the live text and the duration first.
 
 **Adding.** A note or file gets the recording's current time, or the end of a finished capture. A file
 is first copied into the hidden `.copying/` folder beside the captures, then moved into `files/`, so a

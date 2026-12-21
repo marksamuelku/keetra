@@ -217,6 +217,49 @@ struct CaptureModelTests {
     await recording.value
   }
 
+  @Test func stopSavesLiveTextThatCouldNotBeSavedBefore() async throws {
+    let recognizer = FakeRecognizer(failingPasses: 1, holdsLiveText: true)
+    let model = model(recognizer, microphone: FakeMicrophone())
+    await model.load()
+    let recording = Task { await model.record() }
+    while !model.isRecording { try await Task.sleep(for: .milliseconds(5)) }
+    let folder = try #require(model.recordingCapture).folder
+    try setWritable(false, folder)
+    await recognizer.releaseLiveText()
+    while model.recordingCapture?.entries != [live] { try await Task.sleep(for: .milliseconds(5)) }
+    try setWritable(true, folder)
+
+    await model.stop()
+    await recording.value
+
+    #expect(try await store.captures().map(\.entries) == [[live]])
+  }
+
+  @Test func theFinalPassSavesALengthThatStopCouldNot() async throws {
+    let model = model(FakeRecognizer(), microphone: FakeMicrophone())
+    let folder = try await recordCaptureThatStopCannotSave(with: model)
+    #expect(model.problem == .cannotSave)
+    #expect(try await store.captures().map(\.duration) == [nil])
+
+    await model.retryTranscripts()
+
+    let saved = try #require(try await store.captures().first)
+    #expect(saved.folder.lastPathComponent == folder.lastPathComponent)
+    #expect(try #require(saved.duration) > 0.9)
+    #expect(saved.entries == [final])
+  }
+
+  @Test func quittingSavesTheLengthThatStopCouldNot() async throws {
+    let model = model(FakeRecognizer(failingPasses: 1), microphone: FakeMicrophone())
+    _ = try await recordCaptureThatStopCannotSave(with: model)
+
+    model.saveBeforeQuit()
+
+    let saved = try #require(try await store.captures().first)
+    #expect(try #require(saved.duration) > 0.9)
+    #expect(saved.entries == [live])
+  }
+
   @Test func quittingDuringARecordingAlsoWarnsAboutEarlierOnes() async throws {
     let model = model(
       FakeRecognizer(isDownloaded: false, failingLoads: 100), microphone: FakeMicrophone())
@@ -238,7 +281,7 @@ struct CaptureModelTests {
     let recording = Task { await model.record() }
     while model.recordingCapture?.entries != [live] { try await Task.sleep(for: .milliseconds(5)) }
 
-    model.saveLengthBeforeQuit()
+    model.saveBeforeQuit()
 
     let saved = try #require(try await store.captures().first)
     #expect(try #require(saved.duration) > 0.9)
@@ -461,6 +504,24 @@ struct CaptureModelTests {
     }
     await model.stop()
     await recording.value
+  }
+
+  /// Returns the capture's folder, which can be written to again.
+  private func recordCaptureThatStopCannotSave(with model: CaptureModel) async throws -> URL {
+    await model.load()
+    let recording = Task { await model.record() }
+    while model.recordingCapture?.entries != [live] { try await Task.sleep(for: .milliseconds(5)) }
+    let folder = try #require(model.recordingCapture).folder
+    try setWritable(false, folder)
+    await model.stop()
+    await recording.value
+    try setWritable(true, folder)
+    return folder
+  }
+
+  private func setWritable(_ isWritable: Bool, _ folder: URL) throws {
+    try FileManager.default.setAttributes(
+      [.posixPermissions: isWritable ? 0o755 : 0o555], ofItemAtPath: folder.path)
   }
 
   private func modelWithOpenCapture() async throws -> CaptureModel {

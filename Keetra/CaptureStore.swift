@@ -68,11 +68,12 @@ struct CaptureStore: Sendable {
   }
 
   /// Keeps the live chunks until the final pass replaces them, or for good when Keetra quits first.
-  /// Like `add`, it must not run twice at
-  /// once for one capture.
-  func saveChunks(_ chunks: [Entry], to capture: Capture) throws {
-    try write(
-      entries(in: capture.folder).replacingTranscript(with: chunks), to: capture)
+  /// Returns all of the capture's entries. Like `add`, it must not run twice at once for one capture.
+  @discardableResult
+  func saveChunks(_ chunks: [Entry], to capture: Capture) throws -> [Entry] {
+    let entries = try entries(in: capture.folder).replacingTranscript(with: chunks)
+    try write(entries, to: capture)
+    return entries
   }
 
   /// Saves the final pass's output as the raw transcript, puts it in the timeline and returns all of
