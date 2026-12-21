@@ -27,7 +27,10 @@ come back while Keetra runs.
 
 ## Consequences
 
-- An app that registers a hotkey without the option, or reads keys through an event tap, isn't
-  found. Both apps may then react to the key, or only one, and the person sees no message.
+- An app that registers a hotkey without the option isn't found, and the person sees no message.
+  Apple's `CarbonEvents.h` says it gets no key events while Keetra holds the hotkey, so its shortcut
+  stops working until Keetra quits.
+- An app that reads keys through an event tap isn't found either. Both apps may then react to the
+  key, or only one.
 - An app that registers exclusively after Keetra is refused, instead of sharing the hotkey.
 - A second copy of Keetra, such as a test build, shows the first one's hotkeys as taken.
