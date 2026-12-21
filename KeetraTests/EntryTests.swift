@@ -38,6 +38,39 @@ struct EntryTests {
     #expect(capture.markdown().contains("File: `files/plan 2.txt`"))
   }
 
+  @Test(arguments: [
+    ("```\nlet a = 1", "\n```"),
+    ("````\n```\nlet a = 1\n```", "\n````"),
+    ("~~~\n```\nlet a = 1", "\n~~~"),
+    // The joining character makes one Character with the fence's last backtick.
+    ("```\u{FE0F}\nlet a = 1", "\n```"),
+    // The next entry ends the list, and its code block with it.
+    ("- a\n  ```\n  let a = 1", ""),
+    ("- ```\n  let a = 1\n  ```", ""),
+    ("```\nlet a = 1\n```", ""),
+  ])
+  func markdownClosesACodeBlockLeftOpen(text: String, closing: String) {
+    let capture = capture(entries: [
+      Entry(time: 1, content: .note(text: text)),
+      Entry(time: 2, content: .transcript(text: text)),
+      Entry(time: 3, content: .star),
+    ])
+
+    #expect(
+      capture.markdown().split(separator: "\n\n", maxSplits: 1).last == """
+        [0:01] Typed note:
+
+        \(text)\(closing)
+
+        [0:02]
+
+        \(text)\(closing)
+
+        [0:03] Starred
+
+        """)
+  }
+
   @Test(arguments: [(10, 4, 10), (10, 12, 12), (nil, 4, 4)])
   func newEntriesGoAtTheEndOfAFinishedCapture(
     duration: TimeInterval?, lastEntry: TimeInterval, end: TimeInterval
