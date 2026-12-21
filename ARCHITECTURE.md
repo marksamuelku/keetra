@@ -44,7 +44,7 @@ time. The list is read from these folders; nothing else stores it.
 | `capture.json` | `startedAt`, and `duration` in seconds once the recording has stopped |
 | `entries.json` | The timeline's entries in time order. Missing until the first one is added |
 | `capture.md` | The same entries as Markdown, with paths relative to the folder. Written from `entries.json` and never read back (`docs/decisions/0003-entries-in-json.md`) |
-| `transcript.json` | The raw transcript: the final pass's entries, in the same format. Never changed after it is written |
+| `transcript.json` | The raw transcript: the final pass's entries, in the same format. Never changed after it is written. Named `.transcript.json` until the timeline holds it |
 | `files/` | Copies of the files the person added |
 | `screenshots/` | Region screenshots, as PNG |
 
@@ -74,8 +74,9 @@ written to disk (`docs/decisions/0008-audio-stays-in-memory.md`). Stop adds the 
 `capture.json` and hands the samples to the final pass.
 
 **After a crash.** `entries.json` holds the live text, notes and files saved so far, and
-`capture.json` has no duration. The next launch lists the capture like any other and repairs nothing.
-A quit during a recording saves the duration first.
+`capture.json` has no duration. The next launch lists the capture like any other. The only thing it
+repairs is a final transcript that was saved halfway: one still named `.transcript.json` is put in the
+timeline. A quit during a recording saves the duration first.
 
 **Adding.** A note or file gets the recording's current time, or the end of a finished capture. A file
 is first copied into the hidden `.copying/` folder beside the captures, then moved into `files/`, so a
@@ -95,8 +96,9 @@ Settings page.
 
 **Final pass.** `CaptureModel` holds the samples of every stopped recording until they are
 transcribed, newest first: after Stop, when a recording starts (it loads the model), and when a
-person retries. `transcript.json` is written first, then `capture.md` and `entries.json`, where the
-new entries replace the chunks. Then the samples are dropped. Without a model, or when the pass
+person retries. The transcript is written to `.transcript.json` first, then `capture.md` and
+`entries.json`, where the new entries replace the chunks. Then `.transcript.json` is renamed to
+`transcript.json`, and the samples are dropped. Without a model, or when the pass
 fails, the samples and the chunks stay until Keetra quits. While samples wait, closing the window or
 quitting asks first.
 

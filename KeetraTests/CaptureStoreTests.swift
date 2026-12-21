@@ -90,6 +90,24 @@ struct CaptureStoreTests {
     #expect(markdown == listed.markdown() && markdown.contains("[0:00] Final."))
   }
 
+  @Test func aTranscriptSavedOnlyHalfwayReachesTheTimelineAtTheNextLaunch() async throws {
+    let capture = try store.create(startedAt: startedAt)
+    let note = Entry(time: 1, content: .note(text: "a"))
+    _ = try store.add(note, to: capture)
+    try store.saveChunks([Entry(time: 0, content: .transcript(text: "chunk"))], to: capture)
+    let final = Entry(time: 0, content: .transcript(text: "Final."))
+    let entries = capture.folder.appending(path: "entries.json").path
+    try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: entries)
+    #expect(throws: (any Error).self) { try store.saveTranscript([final], to: capture) }
+    try FileManager.default.setAttributes([.immutable: false], ofItemAtPath: entries)
+
+    // The second read shows what the first one saved.
+    for _ in 0..<2 { #expect(try await store.captures().map(\.entries) == [[final, note]]) }
+
+    #expect(
+      try files(in: capture) == ["capture.json", "capture.md", "entries.json", "transcript.json"])
+  }
+
   @Test func keepsTwoFilesWithTheSameName() async throws {
     let capture = try store.create(startedAt: startedAt)
     for contents in ["one", "three"] {
