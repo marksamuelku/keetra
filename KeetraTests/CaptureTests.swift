@@ -19,8 +19,9 @@ import Testing
     ])
 }
 
-@Test(arguments: [
-  ([Entry.Content](), "Untitled capture", nil as String?),
+/// With its type, or CI's compiler gives up on it.
+private let headings: [(contents: [Entry.Content], heading: String, preview: String?)] = [
+  ([], "Untitled capture", nil),
   ([.star, .screenshot(path: "a.png"), .file(path: "b.txt", size: 1)], "Untitled capture", nil),
   ([.transcript(text: " \n"), .note(text: ""), .note(text: "Fix it.")], "Fix it", nil),
   // The rest of the first text comes before the next one.
@@ -43,7 +44,9 @@ import Testing
   (
     [.transcript(text: "Open Dr. Smith's page. Then stop.")], "Open Dr. Smith's page", "Then stop."
   ),
-])
+]
+
+@Test(arguments: headings)
 func theHeadingIsTheFirstSentence(contents: [Entry.Content], heading: String, preview: String?) {
   var capture = Capture(folder: URL(filePath: "/capture"), startedAt: .now)
   capture.entries = contents.enumerated().map { Entry(time: TimeInterval($0), content: $1) }
