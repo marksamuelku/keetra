@@ -38,7 +38,8 @@ struct MainView: View {
     .dismissalConfirmationDialog(
       "Stop recording and quit Keetra?", shouldPresent: model.isRecording
     ) {
-      Button("Stop and Quit") {}
+      // Here too, because after this dialog SwiftUI quits without asking the app delegate.
+      Button("Stop and Quit") { model.finishTranscriptEdit() }
     } message: {
       Text(
         "Your audio so far is kept. The next time you open Keetra, it finishes saving the capture.")
