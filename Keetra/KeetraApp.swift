@@ -98,6 +98,10 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
     if !usedByTheMac.isEmpty { model.showTakenHotkeys(usedByTheMac) }
   }
 
+  func applicationDidBecomeActive(_ notification: Notification) {
+    model.clearPermissionProblem(isGranted: \.isGranted)
+  }
+
   /// Asking here, before the quit starts, brings the window back with its notice. The quit's own alert
   /// would be the last window by then: AppKit asks to quit again each time that one closes.
   func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {

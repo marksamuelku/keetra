@@ -3,7 +3,6 @@ import SwiftUI
 struct ProblemNotice: View {
   let problem: CaptureModel.Problem
   let dismiss: () -> Void
-  @Environment(\.openURL) private var openURL
 
   var body: some View {
     HStack(alignment: .top, spacing: 16) {
@@ -14,12 +13,8 @@ struct ProblemNotice: View {
           advice
           ScrollView { advice }.frame(minHeight: 38)
         }
-        if problem == .microphoneRefused {
-          Button("Open Microphone Settings") { openURL(Self.microphoneSettings) }
-            .buttonStyle(CapsuleButtonStyle(kind: .primary))
-            .padding(.top, 8)
-        } else if problem == .screenRecordingAsked || problem == .screenRecordingRefused {
-          Button("Open Screen Recording Settings") { openURL(.screenRecordingSettings) }
+        if case .permissionRefused(let permission) = problem {
+          Button("Open \(permission.name) Settings", action: permission.openSettings)
             .buttonStyle(CapsuleButtonStyle(kind: .primary))
             .padding(.top, 8)
         }
@@ -45,20 +40,12 @@ struct ProblemNotice: View {
     Text(problem.advice).font(.bodySmall).foregroundStyle(Color.onSurfaceMuted)
       .frame(maxWidth: .infinity, alignment: .leading)
   }
-
-  private static let microphoneSettings = URL(
-    string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")!
-}
-
-extension URL {
-  static let screenRecordingSettings = URL(
-    string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")!
 }
 
 extension CaptureModel.Problem {
   var title: String {
     switch self {
-    case .microphoneRefused: "Keetra can't use the microphone"
+    case .permissionRefused(.microphone): "Keetra can't use the microphone"
     case .noMicrophone: "No microphone found"
     case .cannotStart: "Recording didn't start"
     case .nothingRecorded: "Nothing was recorded"
@@ -70,8 +57,7 @@ extension CaptureModel.Problem {
     case .cannotAddFiles(let reasons):
       reasons.count == 1 ? "A file wasn't added" : "\(reasons.count) files weren't added"
     case .cannotExport: "The folder wasn't exported"
-    case .screenRecordingAsked: "Keetra needs Screen Recording to take screenshots"
-    case .screenRecordingRefused: "Keetra can't take screenshots"
+    case .permissionRefused(.screenRecording): "Keetra can't take screenshots"
     case .cannotAddScreenshot: "Your screenshot wasn't added"
     case .cannotStar: "The star wasn't added"
     case .hotkeysTaken(let hotkeys):
@@ -82,7 +68,8 @@ extension CaptureModel.Problem {
 
   fileprivate var advice: String {
     switch self {
-    case .microphoneRefused: "Turn on Keetra in Microphone settings, then click Record again."
+    case .permissionRefused(.microphone):
+      "Turn on Keetra in Microphone settings, then click Record again."
     case .noMicrophone: "Connect a microphone, then click Record again."
     case .cannotStart: "Check that your disk has free space, then click Record again."
     case .nothingRecorded:
@@ -113,15 +100,10 @@ extension CaptureModel.Problem {
     case .cannotAddFiles(let reasons):
       (reasons + ["The rest of the capture is kept."]).joined(separator: "\n")
     case .cannotExport(let reason): "\(reason) The capture itself is unchanged."
-    case .screenRecordingAsked:
+    case .permissionRefused(.screenRecording):
       """
-      If macOS asks, click Allow, then quit and reopen Keetra. If it doesn't ask, turn on Keetra in \
-      Screen & System Audio Recording settings. Recording your voice still works.
-      """
-    case .screenRecordingRefused:
-      """
-      Turn on Keetra in Screen & System Audio Recording settings, then quit and reopen Keetra. \
-      Recording your voice still works.
+      Turn on Keetra in Screen & System Audio Recording settings, then take it again. Recording \
+      your voice still works.
       """
     case .cannotAddScreenshot:
       "Check that your disk has free space, then take it again. The rest of the capture is kept."

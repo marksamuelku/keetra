@@ -193,6 +193,22 @@ Both show "Paper stack": a voice note with three level bars, on top of another p
 - **Screenshot viewer:** clicking a thumbnail opens the screenshot over the window, fitted to it, with
   zoom. Escape closes it and returns focus to the thumbnail.
 - **File:** a chip with an icon, the file name in mono, and its size.
+- **Permission helper:** shown when Keetra sends the person to System Settings for Screen Recording,
+  whose list takes a dropped app. The Microphone list takes none, so it has no helper.
+  - A borderless panel, 352 pt wide, on `surface-card`, with a 1 pt `outline` border and `lg`
+    corners. It sits 24 pt right of the System Settings window, vertically centred. With no room on
+    the right it goes left, else it centres over that window's lower edge. It is always on screen.
+  - It follows that window and hides while System Settings isn't in front.
+  - It holds a tile on `surface`: the app icon at 40 pt, Keetra's name in `title`, a grip symbol, and
+    a dashed `on-surface-muted` border with `md` corners. The person drags it into the list. The tile
+    dims while dragging.
+  - Behind it, black at 40% covers the screen except a rounded cutout over System Settings. The cover
+    lets clicks and the drop through.
+  - Copy, in `title` and `body-sm`: "Drag Keetra into Settings" over "Drop it on the upper list."
+    While dragging: "Now drop it here" over "Then confirm with Touch ID or your password."
+  - The tile's tooltip and accessibility label: "Drag Keetra into System Settings".
+  - An icon-only Close button (tooltip "Close").
+  - It closes on the grant (bringing Keetra back to the front), on Close, or after 5 minutes.
 - **Default hotkeys:** record ⌃⌥T, region screenshot ⌃⌥S, star ⌃⌥B.
 
 ## Do's and Don'ts

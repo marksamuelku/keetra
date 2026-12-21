@@ -896,6 +896,26 @@ struct CaptureModelTests {
     #expect(model.problem == .cannotSearch)
   }
 
+  @Test(arguments: [false, true])
+  func aPermissionNoticeGoesOnlyOnceThePermissionIsGranted(isGranted: Bool) async {
+    let model = model(FakeRecognizer(), microphone: FakeMicrophone(isAllowed: false))
+    await model.load()
+    await model.record()
+
+    model.clearPermissionProblem { $0 == .microphone && isGranted }
+
+    #expect(model.problem == (isGranted ? nil : .permissionRefused(.microphone)))
+  }
+
+  @Test func aGrantedPermissionKeepsOtherNotices() {
+    let model = model(FakeRecognizer())
+    model.showTakenHotkeys([.record])
+
+    model.clearPermissionProblem { _ in true }
+
+    #expect(model.problem == .hotkeysTaken([.record]))
+  }
+
   private func model(
     _ recognizer: FakeRecognizer, microphone: any Microphone = SilentMicrophone()
   ) -> CaptureModel {
@@ -954,7 +974,9 @@ struct CaptureModelTests {
 
 /// Sends one second of a tone.
 private struct FakeMicrophone: Microphone {
-  func requestAccess() async -> Bool { true }
+  var isAllowed = true
+
+  func requestAccess() async -> Bool { isAllowed }
   func start() async throws -> any Recording { try ToneRecording() }
 }
 
