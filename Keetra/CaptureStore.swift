@@ -96,6 +96,12 @@ struct CaptureStore: Sendable {
     try Set(FileManager.default.contentsOfDirectory(atPath: root.path))
   }
 
+  /// Differs for a new captures folder made while the old one is moved away, and stays the same when
+  /// the old one is put back.
+  func rootNumber() throws -> Int? {
+    try FileManager.default.attributesOfItem(atPath: root.path)[.systemFileNumber] as? Int
+  }
+
   /// Saves the length of a recording that has stopped.
   func finish(_ capture: Capture, duration: TimeInterval) throws {
     try write(Metadata(startedAt: capture.startedAt, duration: duration), to: capture.folder)

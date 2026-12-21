@@ -693,6 +693,54 @@ struct CaptureModelTests {
     #expect(model.captures.first?.entries == [final])
   }
 
+  @Test(arguments: [false, true])
+  func aRecordingStaysPendingWhenAnotherOneMakesANewCapturesFolder(isSaved: Bool) async throws {
+    let recognizer = FakeRecognizer(failingPasses: 1, holdsLiveText: !isSaved)
+    let model = model(recognizer, microphone: FakeMicrophone())
+    await model.load()
+    if isSaved {
+      try await recordCapture(with: model)
+    } else {
+      _ = try await recordCaptureThatStopCannotSave(with: model, recognizer)
+    }
+    let waiting = try #require(model.captures.first)
+    let moved = store.root.deletingLastPathComponent().appending(path: "Moved")
+    try FileManager.default.moveItem(at: store.root, to: moved)
+
+    try await recordCapture(with: model)
+    model.checkPendingFiles()
+
+    #expect(model.quitRisk == (isSaved ? .finalTranscript : .unsavedText))
+    #expect(model.captures.contains { $0.id == waiting.id })
+
+    try FileManager.default.moveItem(
+      at: moved.appending(path: waiting.folder.lastPathComponent), to: waiting.folder)
+    await model.retryTranscripts()
+    #expect(model.quitRisk == nil)
+    let saved = try #require(try await store.captures().first { $0.id == waiting.id })
+    #expect(saved.entries == [final])
+    #expect(try #require(saved.duration) > 0.9)
+  }
+
+  @Test func aFolderPutBackInANewCapturesFolderCanBeDeleted() async throws {
+    let model = model(FakeRecognizer(failingPasses: 1), microphone: FakeMicrophone())
+    await model.load()
+    try await recordCapture(with: model)
+    let waiting = try #require(model.captures.first)
+    let moved = store.root.deletingLastPathComponent().appending(path: "Moved")
+    try FileManager.default.moveItem(at: store.root, to: moved)
+    try await recordCapture(with: model)
+    try FileManager.default.moveItem(
+      at: moved.appending(path: waiting.folder.lastPathComponent), to: waiting.folder)
+    model.checkPendingFiles()
+    #expect(model.quitRisk == .finalTranscript)
+    try FileManager.default.removeItem(at: waiting.folder)
+
+    model.checkPendingFiles()
+
+    #expect(model.quitRisk == nil)
+  }
+
   @Test func aNoteKeepsTheLiveTextThatStopCouldNotSave() async throws {
     let recognizer = FakeRecognizer(failingPasses: 1, holdsLiveText: true)
     let model = model(recognizer, microphone: FakeMicrophone())
