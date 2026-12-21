@@ -45,20 +45,20 @@ struct ScreenshotViewer: View {
         Text("Screenshot \(index + 1) of \(screenshots.count)").font(.titleText)
         Spacer()
         if screenshots.count > 1 {
-          iconButton("Previous screenshot", symbol: "chevron.left") { show(index - 1) }
+          Button("Previous screenshot", systemImage: "chevron.left") { show(index - 1) }
             .keyboardShortcut(.leftArrow, modifiers: [])
             .disabled(index == 0)
             .help("Previous screenshot (←)")
-          iconButton("Next screenshot", symbol: "chevron.right") { show(index + 1) }
+          Button("Next screenshot", systemImage: "chevron.right") { show(index + 1) }
             .keyboardShortcut(.rightArrow, modifiers: [])
             .disabled(index == screenshots.count - 1)
             .help("Next screenshot (→)")
         }
-        iconButton("Zoom out", symbol: "minus.magnifyingglass") { setZoom(zoom / 1.5) }
+        Button("Zoom out", systemImage: "minus.magnifyingglass") { setZoom(zoom / 1.5) }
           .keyboardShortcut("-")
           .disabled(zoom == 1)
           .help("Zoom out (⌘−)")
-        iconButton("Zoom in", symbol: "plus.magnifyingglass") { setZoom(zoom * 1.5) }
+        Button("Zoom in", systemImage: "plus.magnifyingglass") { setZoom(zoom * 1.5) }
           .keyboardShortcut("+")
           .disabled(zoom == Self.maxZoom)
           .help("Zoom in (⌘+)")
@@ -66,7 +66,7 @@ struct ScreenshotViewer: View {
           .background {
             Button("Zoom in") { setZoom(zoom * 1.5) }.keyboardShortcut("=").hidden()
           }
-        iconButton("Fit to window", symbol: "arrow.down.right.and.arrow.up.left") { setZoom(1) }
+        Button("Fit to window", systemImage: "arrow.down.right.and.arrow.up.left") { setZoom(1) }
           .keyboardShortcut("0")
           .disabled(zoom == 1)
           .help("Fit to window (⌘0)")
@@ -74,8 +74,7 @@ struct ScreenshotViewer: View {
           .keyboardShortcut(.cancelAction)
           .buttonStyle(CapsuleButtonStyle(kind: .record))
       }
-      .labelStyle(.iconOnly)
-      .buttonStyle(.borderless)
+      .buttonStyle(IconButtonStyle())
       .padding(.horizontal, 24)
       .padding(.vertical, 12)
       Rectangle().fill(Color.outline).frame(height: 1)
@@ -118,14 +117,6 @@ struct ScreenshotViewer: View {
     .accessibilityAddTraits(.isModal)
   }
 
-  private func iconButton(
-    _ title: String, symbol: String, action: @escaping () -> Void
-  ) -> some View {
-    Button(action: action) {
-      Label(title, systemImage: symbol).frame(width: 28, height: 28).contentShape(.rect)
-    }
-  }
-
   @ViewBuilder private var pictureView: some View {
     switch picture {
     case .loaded(let image):
@@ -165,11 +156,18 @@ struct ScreenshotViewer: View {
   /// Scales the pan with the zoom, so the part in the middle stays there.
   private func pan(by translation: CGSize, at newZoom: CGFloat) -> CGSize {
     let scale = newZoom / zoom
-    return Self.clampedPan(
+    // The window may have shrunk since the last drag, which leaves the offset past the edge.
+    let start = reachable(offset, at: zoom)
+    return reachable(
       CGSize(
-        width: (offset.width + translation.width) * scale,
-        height: (offset.height + translation.height) * scale),
-      picture: CGSize(width: fittedSize.width * newZoom, height: fittedSize.height * newZoom),
+        width: (start.width + translation.width) * scale,
+        height: (start.height + translation.height) * scale),
+      at: newZoom)
+  }
+
+  private func reachable(_ pan: CGSize, at zoom: CGFloat) -> CGSize {
+    Self.clampedPan(
+      pan, picture: CGSize(width: fittedSize.width * zoom, height: fittedSize.height * zoom),
       area: areaSize)
   }
 
@@ -183,6 +181,34 @@ struct ScreenshotViewer: View {
     return CGSize(
       width: min(max(pan.width, -limit.width), limit.width),
       height: min(max(pan.height, -limit.height), limit.height))
+  }
+}
+
+private struct IconButtonStyle: ButtonStyle {
+  func makeBody(configuration: Configuration) -> some View {
+    IconButton(configuration: configuration)
+  }
+
+  private struct IconButton: View {
+    let configuration: Configuration
+    @Environment(\.isEnabled) private var isEnabled
+    @State private var isHovered = false
+
+    var body: some View {
+      configuration.label
+        .labelStyle(.iconOnly)
+        .foregroundStyle(Color.onSurface)
+        .frame(width: 28, height: 28)
+        .background(
+          Color.onSurface.opacity(
+            configuration.isPressed ? 0.12 : isHovered && isEnabled ? 0.06 : 0),
+          in: .circle
+        )
+        .opacity(isEnabled ? 1 : 0.5)
+        .contentShape(.interaction, .rect)
+        .contentShape(.focusEffect, .circle)
+        .onHover { isHovered = $0 }
+    }
   }
 }
 
