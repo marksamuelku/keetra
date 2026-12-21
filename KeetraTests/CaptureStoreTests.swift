@@ -181,6 +181,21 @@ struct CaptureStoreTests {
     #expect(try contents(of: capture) == before)
   }
 
+  @Test func liveTextThatIsOnlyHalfSavedStaysInTheMarkdown() async throws {
+    let capture = try store.create(startedAt: .now)
+    try store.saveChunks([Entry(time: 0, content: .transcript(text: "One."))], to: capture)
+    let entries = capture.folder.appending(path: "entries.json").path
+    try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: entries)
+    defer { try? FileManager.default.setAttributes([.immutable: false], ofItemAtPath: entries) }
+
+    #expect(throws: (any Error).self) {
+      try store.saveChunks([Entry(time: 0, content: .transcript(text: "One. Two."))], to: capture)
+    }
+
+    let markdown = capture.folder.appending(path: "capture.md")
+    #expect(try String(contentsOf: markdown, encoding: .utf8).contains("One. Two."))
+  }
+
   @Test func markdownThatCannotBeReadDoesNotBlockASave() async throws {
     let capture = try store.create(startedAt: .now)
     _ = try store.saveTranscript(

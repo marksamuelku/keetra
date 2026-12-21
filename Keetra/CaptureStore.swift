@@ -100,7 +100,7 @@ struct CaptureStore: Sendable {
     var entries = try entries(in: capture.folder)
     let index = entries.firstIndex { $0.time > entry.time } ?? entries.endIndex
     entries.insert(entry, at: index)
-    try write(entries, to: capture)
+    try writeChange(entries, to: capture)
     return entries
   }
 
@@ -141,7 +141,7 @@ struct CaptureStore: Sendable {
         userInfo: [NSFilePathErrorKey: entriesFile(in: capture.folder).path])
     }
     entries[index] = Entry(time: time, content: .transcript(text: text))
-    try write(entries, to: capture)
+    try writeChange(entries, to: capture)
     return entries
   }
 
@@ -341,6 +341,21 @@ struct CaptureStore: Sendable {
     return entries
   }
 
+  /// Saves a change that the person can make again. When that fails, `capture.md` is written from the
+  /// saved entries, or it would keep a change the person was told isn't saved. Not for a recording's
+  /// text: `capture.md` can then be the only file that has it.
+  private func writeChange(_ entries: [Entry], to capture: Capture) throws {
+    do {
+      try write(entries, to: capture)
+    } catch {
+      var capture = capture
+      capture.entries = try self.entries(in: capture.folder)
+      try Data(capture.markdown().utf8)
+        .write(to: markdownFile(in: capture.folder), options: .atomic)
+      throw error
+    }
+  }
+
   private func write(_ entries: [Entry], to capture: Capture) throws {
     var capture = capture
     capture.entries = entries
@@ -350,17 +365,10 @@ struct CaptureStore: Sendable {
     if !FileManager.default.fileExists(atPath: file.path) {
       try encode([]).write(to: file, options: .atomic)
     }
-    let markdown = markdownFile(in: capture.folder)
-    try Data(capture.markdown().utf8).write(to: markdown, options: .atomic)
-    do {
-      // Last, because this file decides which entries exist.
-      try data.write(to: file, options: .atomic)
-    } catch {
-      // Or `capture.md` would keep a change that the person was told isn't saved.
-      capture.entries = try self.entries(from: file)
-      try Data(capture.markdown().utf8).write(to: markdown, options: .atomic)
-      throw error
-    }
+    try Data(capture.markdown().utf8)
+      .write(to: markdownFile(in: capture.folder), options: .atomic)
+    // Last, because this file decides which entries exist.
+    try data.write(to: file, options: .atomic)
   }
 
   private func encode(_ entries: [Entry]) throws -> Data {
