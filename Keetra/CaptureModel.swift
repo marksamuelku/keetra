@@ -88,6 +88,10 @@ final class CaptureModel {
     guard let matches else { return captures }
     return captures.filter { matches.contains($0.id) }
   }
+  /// False while the captures aren't read, when nobody can say that none match.
+  var hasNoMatches: Bool {
+    matches != nil && listedCaptures.isEmpty && phase != .loading && !isListUnreadable
+  }
   var selectedCapture: Capture? { captures.first { $0.id == selection } }
   var recordingCapture: Capture? {
     guard var capture = current?.capture else { return nil }

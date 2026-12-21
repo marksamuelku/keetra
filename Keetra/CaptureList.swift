@@ -27,7 +27,7 @@ struct CaptureList: View {
       }
       .scrollContentBackground(.hidden)
       .overlay(alignment: .top) {
-        if model.listedCaptures.isEmpty && !model.captures.isEmpty {
+        if model.hasNoMatches {
           Text("No captures match “\(model.query)”")
             .font(.bodySmall)
             .foregroundStyle(Color.onSurfaceMuted)
@@ -66,6 +66,7 @@ struct CaptureList: View {
 /// Escape clears it, like the system's search fields.
 private struct SearchField: View {
   @Binding var text: String
+  @FocusState private var isFocused: Bool
 
   var body: some View {
     HStack(spacing: 4) {
@@ -79,6 +80,7 @@ private struct SearchField: View {
       .textFieldStyle(.plain)
       .accessibilityLabel("Search")
       .font(.bodyText)
+      .focused($isFocused)
       .onKeyPress(.escape) {
         if text.isEmpty { return .ignored }
         text = ""
@@ -97,7 +99,11 @@ private struct SearchField: View {
     }
     .padding(8)
     .background(Color.surface, in: .rect(cornerRadius: 8))
-    .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Color.outline) }
+    .overlay {
+      RoundedRectangle(cornerRadius: 8).strokeBorder(
+        isFocused ? Color(nsColor: .keyboardFocusIndicatorColor) : Color.outline,
+        lineWidth: isFocused ? 3 : 1)
+    }
   }
 }
 

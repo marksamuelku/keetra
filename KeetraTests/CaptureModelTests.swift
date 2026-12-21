@@ -219,6 +219,31 @@ struct CaptureModelTests {
     #expect(Set(model.listedCaptures.map(\.id)) == [other.id, model.selection])
   }
 
+  @Test func aSearchWithoutCapturesHasNoMatchesOnceTheListIsRead() async {
+    let model = model(FakeRecognizer())
+    model.search("lunch")
+    #expect(!model.hasNoMatches)
+
+    await model.load()
+
+    #expect(model.hasNoMatches)
+    model.search("")
+    #expect(!model.hasNoMatches)
+  }
+
+  @Test func aSearchInAnUnreadableListDoesNotClaimNoMatches() async throws {
+    try FileManager.default.createDirectory(
+      at: store.root.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try Data().write(to: store.root)
+    let model = model(FakeRecognizer())
+    await model.load()
+
+    model.search("lunch")
+
+    #expect(model.matches == [])
+    #expect(!model.hasNoMatches)
+  }
+
   private func model(_ recognizer: FakeRecognizer) -> CaptureModel {
     CaptureModel(
       store: store, speech: SpeechModel(recognizer: recognizer, idleTime: .seconds(60)))
