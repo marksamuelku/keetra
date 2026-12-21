@@ -1,4 +1,4 @@
-# 0011. Keetra records hotkeys itself, and saves them in user defaults
+# 0012. Keetra records hotkeys itself, and saves them in user defaults
 
 - **Date:** 2026-12-21
 - **Status:** accepted
