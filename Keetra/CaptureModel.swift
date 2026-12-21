@@ -564,11 +564,7 @@ final class CaptureModel {
           return words
         }
         let transcript = [Entry].transcript(from: words)
-        let listed = captures.first { $0.id == capture.id }
-        // A person can move the damaged file away before the good copy is back. Saving then would
-        // drop their notes from `capture.md` too.
-        let entries = try store.saveTranscript(
-          transcript, to: capture, needsEntries: listed?.damagedFiles.contains(.entries) == true)
+        let entries = try store.saveTranscript(transcript, to: capture)
         if let index = captures.firstIndex(where: { $0.id == capture.id }) {
           captures[index].entries = entries
           // Saving reads the file first, so the person has repaired it.

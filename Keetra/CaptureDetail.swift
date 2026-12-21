@@ -119,8 +119,8 @@ private struct DamageNotice: View {
         Text(title).font(.titleText)
         Text(advice).font(.bodySmall).foregroundStyle(Color.onSurfaceMuted)
         Button("Show in Finder") {
-          NSWorkspace.shared.activateFileViewerSelecting(
-            files.map { folder.appending(path: $0.rawValue) })
+          // Not the file, which can be missing.
+          NSWorkspace.shared.open(folder)
         }
         .buttonStyle(CapsuleButtonStyle(kind: .record))
         .padding(.top, 8)
@@ -145,6 +145,8 @@ private struct DamageNotice: View {
   private var advice: String {
     let names = files.map(\.rawValue).sorted().formatted(.list(type: .and))
     let damage = files.count > 1 ? "\(names) files are" : "\(names) file is"
+    let states =
+      files.contains(.entries) ? "missing, damaged or locked" : "damaged or locked"
     let date = files.contains(.metadata) ? ", so the date above is when its folder was created" : ""
     let restore = files.count > 1 ? "Restore the files" : "Restore the file"
     // Names no button: the pending banner below has a different one, or none, in each of its states.
@@ -157,7 +159,7 @@ private struct DamageNotice: View {
       files.contains(.entries)
       ? " The capture.md file in the same folder may still have the text." : ""
     return """
-      Its \(damage) damaged or locked\(date). You can't change this capture until that is fixed. \
+      Its \(damage) \(states)\(date). You can't change this capture until that is fixed. \
       \(next)\(text)
       """
   }

@@ -10,7 +10,7 @@ meaning changes. Alphabetical.
 |---|---|---|
 | Capture | One recording session and everything added to it, kept as one folder. | session, note, recording (for the whole thing) |
 | Chunk | A short piece of transcript that appears while recording. | partial, segment |
-| Damaged capture | A capture whose `capture.json` or `entries.json` exists but can't be read. It stays in the list, and nothing in it can be added or changed. | corrupt, broken |
+| Damaged capture | A capture whose `capture.json` or `entries.json` can't be read, or whose `entries.json` was removed. It stays in the list, and nothing in it can be added or changed. | corrupt, broken |
 | Entry | One item in a timeline: transcript text, a screenshot, a file or a typed note. | event, block |
 | Export folder | Saving a copy of a capture's folder somewhere else. | share |
 | Final pass | The transcription of the whole recording after it stops, which replaces the chunks. | cleanup, reprocessing |

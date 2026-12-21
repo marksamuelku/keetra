@@ -94,14 +94,7 @@ struct CaptureStore: Sendable {
 
   /// Saves the final pass's output as the raw transcript, puts it in the timeline and returns all of
   /// the capture's entries. Like `add`, it must not run twice at once for one capture.
-  /// With `needsEntries` it throws when `entries.json` is missing, which otherwise means that nothing
-  /// was added yet.
-  func saveTranscript(_ transcript: [Entry], to capture: Capture, needsEntries: Bool = false) throws
-    -> [Entry]
-  {
-    if needsEntries, !FileManager.default.fileExists(atPath: entriesFile(in: capture.folder).path) {
-      throw CocoaError(.fileReadNoSuchFile)
-    }
+  func saveTranscript(_ transcript: [Entry], to capture: Capture) throws -> [Entry] {
     let entries = try entries(in: capture.folder).replacingTranscript(with: transcript)
     try encode(transcript).write(to: rawTranscriptFile(in: capture.folder), options: .atomic)
     try write(entries, to: capture)
@@ -281,7 +274,14 @@ struct CaptureStore: Sendable {
 
   private func entries(in folder: URL) throws -> [Entry] {
     let file = entriesFile(in: folder)
-    guard FileManager.default.fileExists(atPath: file.path) else { return [] }
+    guard FileManager.default.fileExists(atPath: file.path) else {
+      // The first entry writes both files, so this one was removed. An empty timeline would let the
+      // next save overwrite the text that is left.
+      if FileManager.default.fileExists(atPath: markdownFile(in: folder).path) {
+        throw CocoaError(.fileReadNoSuchFile, userInfo: [NSFilePathErrorKey: file.path])
+      }
+      return []
+    }
     let entries = try JSONDecoder().decode([Entry].self, from: Data(contentsOf: file))
     // Any tool can edit the file, and formatting an absurd time traps. 1e9 s is 31 years.
     guard entries.allSatisfy({ (0..<1e9).contains($0.time) }) else {
@@ -294,10 +294,15 @@ struct CaptureStore: Sendable {
     var capture = capture
     capture.entries = entries
     let data = try encode(entries)
+    let file = entriesFile(in: capture.folder)
+    // Or a failure between the two writes below would make the capture look damaged.
+    if !FileManager.default.fileExists(atPath: file.path) {
+      try encode([]).write(to: file, options: .atomic)
+    }
     try Data(capture.markdown().utf8)
-      .write(to: capture.folder.appending(path: "capture.md"), options: .atomic)
+      .write(to: markdownFile(in: capture.folder), options: .atomic)
     // Last, because this file decides which entries exist.
-    try data.write(to: entriesFile(in: capture.folder), options: .atomic)
+    try data.write(to: file, options: .atomic)
   }
 
   private func encode(_ entries: [Entry]) throws -> Data {
@@ -320,6 +325,7 @@ struct CaptureStore: Sendable {
   private func rawTranscriptFile(in folder: URL) -> URL {
     folder.appending(path: "transcript.json")
   }
+  private func markdownFile(in folder: URL) -> URL { folder.appending(path: "capture.md") }
   private func filesFolder(in folder: URL) -> URL { folder.appending(path: "files") }
 }
 

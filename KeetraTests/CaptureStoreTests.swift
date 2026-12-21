@@ -360,6 +360,19 @@ struct CaptureStoreTests {
     }
   }
 
+  @Test func aCaptureWhoseEntriesWereRemovedIsDamaged() async throws {
+    let capture = try store.create(startedAt: startedAt)
+    let note = Entry(time: 1, content: .note(text: "a"))
+    _ = try store.add(note, to: capture)
+    try FileManager.default.removeItem(at: capture.folder.appending(path: "entries.json"))
+    let markdown = capture.folder.appending(path: "capture.md")
+    let before = try Data(contentsOf: markdown)
+
+    #expect(try await store.captures().first?.damagedFiles == [.entries])
+    #expect(throws: CocoaError.self) { try store.add(note, to: capture) }
+    #expect(try Data(contentsOf: markdown) == before)
+  }
+
   @Test(arguments: ["cut short", #"[{"time": 1e300, "content": {"note": {"text": "a"}}}]"#])
   func neverOverwritesEntriesItCannotRead(contents: String) async throws {
     let capture = try store.create(startedAt: startedAt)

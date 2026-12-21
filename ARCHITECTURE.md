@@ -48,8 +48,9 @@ time. The list is read from these folders; nothing else stores it.
 | `files/` | Copies of the files the person added |
 | `screenshots/` | Region screenshots, as PNG |
 
-A folder without `capture.json` isn't listed. When `capture.json` or `entries.json` exists but can't be
-read, the capture is listed as damaged, and nothing in it can be added or changed
+A folder without `capture.json` isn't listed. When `capture.json` or `entries.json` can't be read,
+or `entries.json` is missing beside a `capture.md`, the capture is listed as damaged, and nothing in
+it can be added or changed
 (`docs/decisions/0009-damaged-captures-stay-listed.md`).
 
 Captures from before 2026-12-21 can also hold `audio.m4a`, `recording.caf` or `.transcript-pending`.

@@ -13,7 +13,8 @@ struct Capture: Identifiable, Sendable {
   var duration: TimeInterval?
   /// In time order.
   var entries: [Entry] = []
-  /// The files that exist but can't be read. With `metadata`, `startedAt` is when the folder was
+  /// The files that can't be read. `entries.json` also counts when it is missing beside a `capture.md`,
+  /// because the first entry writes both. With `metadata`, `startedAt` is when the folder was
   /// created. With `entries`, `entries` is empty.
   var damagedFiles: Set<DamagedFile> = []
   /// The final pass's output, which corrections never change. Empty until the pass is done,

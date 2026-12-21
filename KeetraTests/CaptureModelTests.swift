@@ -181,7 +181,8 @@ struct CaptureModelTests {
     #expect(model.captures.first?.entries == [final])
   }
 
-  @Test func aRetryWhileTheDamagedFileIsGoneKeepsTheMarkdown() async throws {
+  @Test(arguments: [false, true])
+  func aRetryWhileTheDamagedFileIsGoneKeepsTheMarkdown(afterAnotherRecording: Bool) async throws {
     let model = model(FakeRecognizer(), microphone: FakeMicrophone())
     await model.load()
     let recording = Task { await model.record() }
@@ -195,9 +196,11 @@ struct CaptureModelTests {
     await recording.value
 
     try FileManager.default.removeItem(at: entries)
+    if afterAnotherRecording { try await recordCapture(with: model) }
     await model.retryTranscripts()
 
-    #expect(model.captures.first?.damagedFiles == [.entries])
+    let capture = try #require(model.captures.first { $0.id == folder.lastPathComponent })
+    #expect(capture.damagedFiles == [.entries])
     #expect(model.quitRisk == .finalTranscript)
     #expect(try Data(contentsOf: folder.appending(path: "capture.md")) == markdown)
   }

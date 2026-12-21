@@ -15,6 +15,9 @@ A folder with a `capture.json` is always listed. When that file or `entries.json
 capture is marked as damaged and names each file. Whatever can still be read is shown. Without a
 readable `capture.json`, the folder's creation date stands in for the start.
 
+The first entry writes both `entries.json` and `capture.md`, so a capture with only `capture.md` counts
+as damaged too. As an empty timeline, its next save would overwrite the text that is left.
+
 Notes, files and screenshots can't be added to a damaged capture, and its transcript text can't be
 corrected or put back. Each of these rewrites `capture.md`, which can hold the only good copy of the
 start date or the text.
