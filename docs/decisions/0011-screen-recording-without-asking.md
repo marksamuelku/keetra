@@ -1,4 +1,4 @@
-# 0010. Keetra never asks macOS for Screen Recording itself
+# 0011. Keetra never asks macOS for Screen Recording itself
 
 - **Date:** 2026-12-21
 - **Status:** accepted

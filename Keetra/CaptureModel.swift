@@ -33,7 +33,7 @@ final class CaptureModel {
     case cannotExport(String)
     case cannotAddScreenshot
     case cannotStar
-    case hotkeysTaken([Hotkey])
+    case hotkeysTaken(byTheMac: [Hotkey], byAnotherApp: [Hotkey])
     case cannotSearch
   }
 
@@ -505,7 +505,19 @@ final class CaptureModel {
     }
   }
 
-  func showTakenHotkeys(_ hotkeys: [Hotkey]) { problem = .hotkeysTaken(hotkeys) }
+  func showTakenHotkeys(byTheMac: [Hotkey], byAnotherApp: [Hotkey]) {
+    problem = .hotkeysTaken(byTheMac: byTheMac, byAnotherApp: byAnotherApp)
+  }
+
+  /// Changes only a notice that is still shown: a dismissed one doesn't come back.
+  func updateTakenHotkeys(byAnotherApp: [Hotkey]) {
+    guard case .hotkeysTaken(let byTheMac, _) = problem else { return }
+    if byTheMac.isEmpty, byAnotherApp.isEmpty {
+      problem = nil
+    } else {
+      showTakenHotkeys(byTheMac: byTheMac, byAnotherApp: byAnotherApp)
+    }
+  }
 
   func export(_ capture: Capture, to directory: URL) async -> Bool {
     problem = nil

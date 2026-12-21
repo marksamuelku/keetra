@@ -1,8 +1,9 @@
 import Carbon.HIToolbox
+import os
 
 /// Keetra's global hotkeys. Carbon's hotkeys need no permission, and pressing one leaves the app in
-/// front where it is (`docs/decisions/0005-hotkeys-and-region-screenshots.md`). Only a clash with the
-/// Mac's own shortcuts can be found (`docs/decisions/0006-hotkey-clashes-with-system-shortcuts.md`).
+/// front where it is (`docs/decisions/0005-hotkeys-and-region-screenshots.md`). Which clashes can be
+/// found is in `docs/decisions/0010-exclusive-hotkeys.md`.
 enum Hotkey: UInt32, CaseIterable {
   case record = 1
   case screenshot
@@ -26,8 +27,13 @@ enum Hotkey: UInt32, CaseIterable {
 
   @MainActor private static var action: ((Hotkey) -> Void)?
 
-  /// Registers every hotkey for the life of the app. Call it once.
-  @MainActor static func register(_ action: @escaping @MainActor (Hotkey) -> Void) {
+  /// Registers every hotkey for the life of the app. Call it once. Returns the hotkeys another app
+  /// holds. They are tried again until they are free, and `onRelease` gets the ones still held each
+  /// time that changes.
+  @MainActor static func register(
+    _ action: @escaping @MainActor (Hotkey) -> Void,
+    onRelease: @escaping @MainActor ([Hotkey]) -> Void
+  ) -> [Hotkey] {
     Self.action = action
     var pressed = EventTypeSpec(
       eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
@@ -44,13 +50,33 @@ enum Hotkey: UInt32, CaseIterable {
         }
         return noErr
       }, 1, &pressed, nil, nil)
-    for hotkey in allCases {
-      var reference: EventHotKeyRef?
-      RegisterEventHotKey(
-        UInt32(hotkey.keyCode), UInt32(controlKey | optionKey),
-        EventHotKeyID(signature: OSType(0x4B45_4554), id: hotkey.rawValue),
-        GetApplicationEventTarget(), 0, &reference)
+    let heldAtLaunch = allCases.filter { !$0.register() }
+    Task {
+      var held = heldAtLaunch
+      while !held.isEmpty {
+        // Carbon says nothing when the app that holds a hotkey quits or lets it go.
+        try? await Task.sleep(for: .seconds(10))
+        let stillHeld = held.filter { !$0.register() }
+        if stillHeld != held { onRelease(stillHeld) }
+        held = stillHeld
+      }
     }
+    return heldAtLaunch
+  }
+
+  /// Returns false when another app holds the hotkey.
+  private func register() -> Bool {
+    var reference: EventHotKeyRef?
+    // Without the exclusive option, registering a hotkey that another app holds succeeds.
+    let status = RegisterEventHotKey(
+      UInt32(keyCode), UInt32(controlKey | optionKey),
+      EventHotKeyID(signature: OSType(0x4B45_4554), id: rawValue),
+      GetApplicationEventTarget(), OptionBits(kEventHotKeyExclusive), &reference)
+    if status != noErr {
+      Logger(subsystem: "dev.marksamuelku.Keetra", category: "hotkeys")
+        .info("Couldn't register \(label, privacy: .public): \(status)")
+    }
+    return status == noErr
   }
 
   /// The hotkeys that a shortcut turned on in System Settings › Keyboard also uses.

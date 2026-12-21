@@ -26,6 +26,15 @@ struct KeetraApp: App {
 /// The tests run inside the app.
 private let isTesting = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
 
+extension NSApplication {
+  /// Whether the quit that waits for an answer comes from a log out, restart or shutdown.
+  /// Cancelling it cancels that too.
+  var isQuittingForSystem: Bool {
+    NSAppleEventManager.shared().currentAppleEvent?
+      .attributeDescriptor(forKeyword: AEKeyword(kAEQuitReason)) != nil
+  }
+}
+
 extension CaptureModel {
   /// Asks before a correction that can't be saved is lost. Returns false when the person cancels the
   /// quit, and keeps the correction open.
@@ -77,7 +86,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
     let hud = HUDPanel(model: model)
     hud.orderFrontRegardless()
     self.hud = hud
-    Hotkey.register { [model] hotkey in
+    let heldByAnotherApp = Hotkey.register { [model] hotkey in
       hud.moveToActiveDisplay()
       switch hotkey {
       case .record:
@@ -93,9 +102,13 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
         if !model.isRecording { NSSound.beep() }
         model.star()
       }
+    } onRelease: { [model] stillHeld in
+      model.updateTakenHotkeys(byAnotherApp: stillHeld)
     }
     let usedByTheMac = Hotkey.usedByTheMac()
-    if !usedByTheMac.isEmpty { model.showTakenHotkeys(usedByTheMac) }
+    if !usedByTheMac.isEmpty || !heldByAnotherApp.isEmpty {
+      model.showTakenHotkeys(byTheMac: usedByTheMac, byAnotherApp: heldByAnotherApp)
+    }
   }
 
   func applicationDidBecomeActive(_ notification: Notification) {
@@ -114,15 +127,14 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
   /// SwiftUI skips the window's quit dialog while the app is hidden, so the quit starts again once
   /// the window is back.
   func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-    // Cancelling a quit that comes from a log out, restart or shutdown cancels that too.
-    let systemReason = NSAppleEventManager.shared().currentAppleEvent?
-      .attributeDescriptor(forKeyword: AEKeyword(kAEQuitReason))
-    if systemReason != nil {
+    if sender.isQuittingForSystem {
       model.finishTranscriptEdit()
     } else if !model.finishTranscriptEditBeforeQuit() {
       return .terminateCancel
     }
-    guard model.quitRisk != nil, sender.isHidden, systemReason == nil else { return .terminateNow }
+    guard model.quitRisk != nil, sender.isHidden, !sender.isQuittingForSystem else {
+      return .terminateNow
+    }
     quitsOnUnhide = true
     sender.unhide(nil)
     return .terminateCancel
