@@ -95,8 +95,10 @@ func runLive(
     for try await update in updates {
       let shown = Date().timeIntervalSince(start)
       // From the start of each word piece: FluidAudio ends a piece where the next one starts, pauses
-      // included, so its end time would make the delay read short.
-      delays += update.tokens.map { shown - $0.startTime }
+      // included, so its end time would make the delay read short. A window can send the last pieces
+      // again, so count only positions not shown before.
+      delays += update.tokens.dropFirst(delays.count - update.revision.retainedTokenCount)
+        .map { shown - $0.startTime }
     }
     return delays.sorted()
   }
