@@ -234,7 +234,11 @@ final class CaptureModel {
           "“\(file.lastPathComponent)” couldn't be added. \(error.localizedDescription)")
       }
     }
-    if !failures.isEmpty { problem = .cannotAddFiles(failures) }
+    if failures.isEmpty { return }
+    // A batch clears the notice when it starts, so failures shown now are from a batch that ran
+    // alongside this one.
+    if case .cannotAddFiles(let earlier) = problem { failures = earlier + failures }
+    problem = .cannotAddFiles(failures)
   }
 
   /// Lets the person select a region of the screen, and adds it at the time this was called.

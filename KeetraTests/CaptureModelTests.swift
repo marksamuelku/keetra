@@ -26,6 +26,21 @@ struct CaptureModelTests {
     #expect(reasons.count == 1 && reasons[0].contains("missing.txt"))
   }
 
+  @Test func batchesThatOverlapKeepEachOthersFailures() async throws {
+    let model = try await modelWithOpenCapture()
+
+    let first = Task { await model.addFiles([URL(filePath: "/missing-one.txt")]) }
+    let second = Task { await model.addFiles([URL(filePath: "/missing-two.txt")]) }
+    await first.value
+    await second.value
+
+    guard case .cannotAddFiles(let reasons) = model.problem else {
+      Issue.record("No problem is shown")
+      return
+    }
+    #expect(reasons.count == 2)
+  }
+
   @Test func aFileWhoseEntryCannotBeSavedIsNotKept() async throws {
     let model = try await modelWithOpenCapture()
     let folder = try #require(model.selectedCapture).folder
