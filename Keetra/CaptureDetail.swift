@@ -45,10 +45,10 @@ struct CaptureDetail: View {
               nil
             }
           }
-          ForEach(Array(capture.entries.enumerated()), id: \.offset) { index, entry in
+          ForEach(TimelineItem.items(of: capture.entries)) { item in
             EntryRow(
-              entry: entry, folder: capture.folder, screenshots: screenshots,
-              hasJustArrived: isRecording && index == newestTranscript)
+              entry: item.entry, folder: capture.folder, screenshots: screenshots,
+              hasJustArrived: isRecording && item.index == newestTranscript)
           }
         }
         .padding(24)
@@ -78,6 +78,30 @@ struct CaptureDetail: View {
 
   private var newestTranscript: Int? { capture.entries.lastIndex(where: \.isTranscript) }
   private var isRecording: Bool { model.recordingCapture?.id == capture.id }
+}
+
+struct TimelineItem: Identifiable {
+  enum ID: Hashable {
+    case position(Int)
+    case screenshot(path: String)
+  }
+
+  let index: Int
+  let entry: Entry
+
+  /// A screenshot's row stays the same one when text arrives above it: the open viewer gives the
+  /// focus back to its thumbnail.
+  var id: ID {
+    if case .screenshot(let path) = entry.content {
+      .screenshot(path: path)
+    } else {
+      .position(index)
+    }
+  }
+
+  static func items(of entries: [Entry]) -> [TimelineItem] {
+    entries.enumerated().map { TimelineItem(index: $0, entry: $1) }
+  }
 }
 
 private struct CaptureActions: View {
