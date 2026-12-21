@@ -28,15 +28,10 @@ struct CaptureDetail: View {
             PendingBanner(step: step, modelStatus: model.speech.status) {
               Task { await model.retryTranscripts() }
             }
-          }
-          if !isRecording {
-            if capture.audio == .missing {
-              Text("This capture has no audio.")
-                .font(.bodyText)
-                .foregroundStyle(Color.onSurfaceMuted)
-            } else {
-              AudioEntry(capture: capture)
-            }
+          } else if !isRecording, !capture.entries.contains(where: \.isTranscript) {
+            Text("This capture has no transcript.")
+              .font(.bodyText)
+              .foregroundStyle(Color.onSurfaceMuted)
           }
           ForEach(Array(capture.entries.enumerated()), id: \.offset) { index, entry in
             EntryRow(
@@ -214,26 +209,5 @@ private struct FileChip: View {
     .padding(8)
     .background(Color.surface, in: .rect(cornerRadius: 8))
     .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Color.outline) }
-  }
-}
-
-private struct AudioEntry: View {
-  let capture: Capture
-
-  var body: some View {
-    TimelineRow(time: 0) {
-      VStack(alignment: .leading, spacing: 8) {
-        FileChip(
-          symbol: "waveform",
-          name: (capture.audio == .unfinished ? capture.workingAudio : capture.savedAudio)
-            .lastPathComponent,
-          detail: capture.audio.summary)
-        if !capture.isTranscriptPending, !capture.entries.contains(where: \.isTranscript) {
-          Text("This capture has no transcript.")
-            .font(.bodyText)
-            .foregroundStyle(Color.onSurfaceMuted)
-        }
-      }
-    }
   }
 }

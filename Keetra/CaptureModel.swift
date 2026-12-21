@@ -7,8 +7,7 @@ import os
 @Observable
 final class CaptureModel {
   enum Phase: Equatable {
-    /// Finishing interrupted captures and reading the folders. Recording waits, so that recovery
-    /// never sees a capture from this launch.
+    /// Reading the folders.
     case loading
     case idle
     case starting
@@ -23,8 +22,6 @@ final class CaptureModel {
     case nothingRecorded
     case recordingInterrupted
     case cannotSave
-    case cannotRecover
-    case unreadableRecording
     case cannotReadCaptures
     case cannotAddNote
     /// One message per file. Each names its file.
@@ -45,6 +42,22 @@ final class CaptureModel {
     case failed
   }
 
+  /// What the person loses when Keetra quits now.
+  enum QuitRisk {
+    /// Live text is saved while recording, so only what it doesn't have yet.
+    case endOfRecording
+    case wholeRecording
+    /// The recording has stopped, and waits for its final pass.
+    case finalTranscript
+  }
+
+  /// A recording that has stopped. Its audio exists only here, until the final pass has run.
+  private struct PendingTranscript {
+    let capture: Capture
+    let samples: [Float]
+    var hasFailed = false
+  }
+
   /// The microphone started but sent no audio.
   private struct NoAudio: Error {}
 
@@ -63,7 +76,8 @@ final class CaptureModel {
   /// The live chunks of the current recording.
   private var chunks: [Entry] = []
   private var transcribing: Capture.ID?
-  private var failedTranscripts: Set<Capture.ID> = []
+  /// Oldest first.
+  private var pending: [PendingTranscript] = []
   @ObservationIgnored private var isWorkingThroughPending = false
   @ObservationIgnored private var following: Task<Void, Never>?
   private var filesBeingAdded = 0
@@ -97,9 +111,9 @@ final class CaptureModel {
 
   /// Nil when nothing is pending.
   func transcriptStep(of capture: Capture) -> TranscriptStep? {
-    if !capture.isTranscriptPending { return nil }
+    guard let transcript = pending.first(where: { $0.capture.id == capture.id }) else { return nil }
     if capture.id == transcribing { return .transcribing }
-    if failedTranscripts.contains(capture.id) { return .failed }
+    if transcript.hasFailed { return .failed }
     switch speech.status {
     case .downloading, .preparing, .failed: return .waitingForModel
     case .ready, .unloaded: return .waitingForOtherCaptures
@@ -110,22 +124,17 @@ final class CaptureModel {
     if case .recording = phase { true } else { false }
   }
 
+  /// Nil when nothing is lost.
+  var quitRisk: QuitRisk? {
+    if isRecording { return chunks.isEmpty ? .wholeRecording : .endOfRecording }
+    return phase == .saving || !pending.isEmpty ? .finalTranscript : nil
+  }
+
   func load() async {
-    // Not after the recovery below, which can take a while.
     if case .downloading = speech.status { Task { try? await speech.use { _ in } } }
     Task { await MicrophoneRecorder.warmUp() }
-    do {
-      let failures = try await store.recoverInterrupted()
-      if !failures.isEmpty {
-        let allUnreadable = failures.allSatisfy { $0 is CaptureStore.UnreadableRecording }
-        problem = allUnreadable ? .unreadableRecording : .cannotRecover
-      }
-    } catch {
-      logger.error("Couldn't look for interrupted captures: \(error)")
-    }
     await reload()
     phase = .idle
-    await transcribePending()
   }
 
   func record() async {
@@ -142,20 +151,22 @@ final class CaptureModel {
     let pressed = ContinuousClock.now
     do {
       let capture = try store.create(startedAt: .now)
+      let recorder: any Recording
       do {
-        current = (capture, try await startRecording(into: capture.workingAudio))
+        recorder = try await startRecording()
       } catch {
-        // Nothing was recorded, so the folder holds no audio to keep.
+        // Nothing was recorded, so there is nothing to keep.
         try FileManager.default.removeItem(at: capture.folder)
         throw error
       }
+      current = (capture, recorder)
       logger.notice(
-        "The first audio was saved \(pressed.duration(to: .now), privacy: .public) after Record")
+        "The first audio arrived \(pressed.duration(to: .now), privacy: .public) after Record")
       levels = []
       chunks = []
-      // The microphone can take seconds to start, and the clock has to match the saved audio.
+      // The microphone can take seconds to start, and the clock has to match the audio.
       phase = .recording(since: .now)
-      following = Task { await followSpeech(in: capture) }
+      following = Task { await followSpeech(in: capture, audio: recorder.audio) }
       // The recording loads the model, which captures from a failed load still wait for.
       Task { await transcribePending() }
     } catch {
@@ -180,17 +191,12 @@ final class CaptureModel {
     selection = nil
     await recorder.stop()
     following?.cancel()
+    pending.append(PendingTranscript(capture: capture, samples: recorder.audio.samples))
     do {
-      if !chunks.isEmpty { try store.saveChunks(chunks, to: capture) }
-    } catch {
-      // The final pass makes them again from the audio.
-      logger.error("Couldn't save the live chunks: \(error)")
-    }
-    do {
-      if try await !store.finish(capture) { problem = .nothingRecorded }
+      try store.finish(capture, duration: recorder.audio.duration)
     } catch {
       logger.error("Couldn't save a capture: \(error)")
-      problem = error is CaptureStore.UnreadableRecording ? .unreadableRecording : .cannotSave
+      problem = .cannotSave
     }
     await reload()
     // The person may have opened another capture during the save, and be writing a note in it.
@@ -201,7 +207,7 @@ final class CaptureModel {
 
   /// Downloads the model again if that failed, and runs the final passes that failed.
   func retryTranscripts() async {
-    failedTranscripts = []
+    for index in pending.indices { pending[index].hasFailed = false }
     // `speech.status` shows a failure, and the pending captures would load the model again at once.
     guard (try? await speech.use { _ in }) != nil else { return }
     await transcribePending()
@@ -347,10 +353,10 @@ final class CaptureModel {
     }
   }
 
-  /// While recording, the length of the saved audio, which the transcript's times come from too. A
-  /// clock would run on while no audio is saved, after sleep or a microphone change.
+  /// While recording, the length of the audio, which the transcript's times come from too. A
+  /// clock would run on while no audio arrives, after sleep or a microphone change.
   private func timeOfNewEntry(in capture: Capture) -> TimeInterval {
-    current?.recorder.duration ?? capture.endTime
+    current?.recorder.audio.duration ?? capture.endTime
   }
 
   private func add(_ entry: Entry, to capture: Capture) throws {
@@ -362,11 +368,18 @@ final class CaptureModel {
     }
   }
 
-  private func followSpeech(in capture: Capture) async {
+  /// Saves the live text as it changes, because it is all that a crash leaves of the recording.
+  private func followSpeech(in capture: Capture, audio: RecordedAudio) async {
     do {
-      try await speech.follow(capture.workingAudio) { [weak self] words in
+      try await speech.follow(audio) { [weak self] words in
         guard let self, current?.capture.id == capture.id else { return }
         chunks = .transcript(from: words)
+        do {
+          try store.saveChunks(chunks, to: capture)
+        } catch {
+          // The next update saves them all again.
+          logger.error("Couldn't save the live chunks: \(error)")
+        }
       }
     } catch is CancellationError {
     } catch {
@@ -381,14 +394,13 @@ final class CaptureModel {
     guard !isWorkingThroughPending else { return }
     isWorkingThroughPending = true
     defer { isWorkingThroughPending = false }
-    while let capture = captures.filter({
-      $0.isTranscriptPending && !failedTranscripts.contains($0.id)
-    }).max(by: { $0.startedAt < $1.startedAt }) {
+    while let next = pending.last(where: { !$0.hasFailed }) {
+      let capture = next.capture
       do {
         let words = try await speech.use { recognizer in
           transcribing = capture.id
           defer { transcribing = nil }
-          let words = try await recognizer.transcribe(capture.savedAudio)
+          let words = try await recognizer.transcribe(next.samples)
           // Files that change during an export's copy can make it fail.
           while runningExports > 0 { try await Task.sleep(for: .milliseconds(100)) }
           return words
@@ -396,22 +408,24 @@ final class CaptureModel {
         let entries = try store.saveTranscript(.transcript(from: words), to: capture)
         if let index = captures.firstIndex(where: { $0.id == capture.id }) {
           captures[index].entries = entries
-          captures[index].isTranscriptPending = false
         }
+        pending.removeAll { $0.capture.id == capture.id }
       } catch is SpeechModel.LoadFailure {
         return
       } catch is CancellationError {
         return
       } catch {
         logger.error("A final pass failed: \(error)")
-        failedTranscripts.insert(capture.id)
+        if let index = pending.firstIndex(where: { $0.capture.id == capture.id }) {
+          pending[index].hasFailed = true
+        }
       }
     }
   }
 
-  /// Returns once the first audio is in the file.
-  private func startRecording(into file: URL) async throws -> any Recording {
-    let recording = try await microphone.start(recordingInto: file)
+  /// Returns once the first audio has arrived.
+  private func startRecording() async throws -> any Recording {
+    let recording = try await microphone.start()
     let limit = firstAudioLimit
     do {
       try await withThrowingTaskGroup { group in

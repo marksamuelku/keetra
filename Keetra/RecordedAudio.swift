@@ -2,49 +2,36 @@ import AVFoundation
 import Accelerate
 import Synchronization
 
-/// Writes microphone buffers to disk as they arrive, as 48 kHz mono, so a crash loses only the last
-/// moment. The file is CAF because an unclosed `.m4a` can't be read back.
-final class AudioWriter: Sendable {
+/// One recording's audio, held only in memory: 16 kHz mono, which the speech model takes. An hour is
+/// about 230 MB.
+final class RecordedAudio: Sendable {
+  static let sampleRate = 16_000.0
+
   private struct State {
-    let file: AVAudioFile
-    let lock: FileHandle
+    var samples: [Float] = []
     var converter: AVAudioConverter?
   }
 
-  private let state: Mutex<State?>
-  private let framesWritten = Atomic(0)
-
-  init(file url: URL) throws {
-    let file = try AVAudioFile(
-      forWriting: url,
-      settings: [
-        AVFormatIDKey: kAudioFormatLinearPCM,
-        AVSampleRateKey: 48_000,
-        AVNumberOfChannelsKey: 1,
-        AVLinearPCMBitDepthKey: 16,
-        AVLinearPCMIsFloatKey: false,
-      ],
-      commonFormat: .pcmFormatFloat32, interleaved: false)
-    state = Mutex(State(file: file, lock: try FileHandle.recordingLock(on: url)))
-  }
+  private let state = Mutex(State())
+  private let sampleCount = Atomic(0)
 
   /// Returns the buffer's level, from 0 (silent) to 1. The format may change between calls, as it
-  /// does when the person switches microphones. Does nothing after `close()`.
+  /// does when the person switches microphones.
   func append(_ buffer: AVAudioPCMBuffer) throws -> Float {
     try state.withLock { state in
-      guard let file = state?.file else { return 0 }
       let sampleRate = buffer.format.sampleRate
-      if state?.converter?.inputFormat.sampleRate != sampleRate,
-        let mono = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 1)
+      if state.converter?.inputFormat.sampleRate != sampleRate,
+        let input = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 1),
+        let mono = AVAudioFormat(standardFormatWithSampleRate: Self.sampleRate, channels: 1)
       {
-        state?.converter = AVAudioConverter(from: mono, to: file.processingFormat)
+        state.converter = AVAudioConverter(from: input, to: mono)
       }
-      let ratio = file.processingFormat.sampleRate / sampleRate
       // The resampler can hand back a few frames it held from the previous buffer.
-      let capacity = AVAudioFrameCount(Double(buffer.frameLength) * ratio) + 64
-      guard let converter = state?.converter,
-        let output = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: capacity)
-      else { throw CocoaError(.fileWriteUnknown) }
+      let capacity =
+        AVAudioFrameCount(Double(buffer.frameLength) * Self.sampleRate / sampleRate) + 64
+      guard let converter = state.converter,
+        let output = AVAudioPCMBuffer(pcmFormat: converter.outputFormat, frameCapacity: capacity)
+      else { throw CocoaError(.featureUnsupported) }
 
       // Read here because the converter deadlocks when its properties are read inside the block.
       let inputFormat = converter.inputFormat
@@ -61,20 +48,22 @@ final class AudioWriter: Sendable {
         return slice
       }
       if let conversionError { throw conversionError }
-      try file.write(from: output)
-      framesWritten.add(Int(output.frameLength), ordering: .relaxed)
+      if let channel = output.floatChannelData?[0] {
+        state.samples += UnsafeBufferPointer(start: channel, count: Int(output.frameLength))
+      }
+      sampleCount.store(state.samples.count, ordering: .relaxed)
       return Self.level(of: output)
     }
   }
 
-  /// The length of the audio in the file. Read while recording without waiting for `append`.
-  var duration: TimeInterval { Double(framesWritten.load(ordering: .relaxed)) / 48_000 }
+  /// Read while recording without waiting for `append`.
+  var duration: TimeInterval { Double(sampleCount.load(ordering: .relaxed)) / Self.sampleRate }
 
-  func close() {
-    state.withLock { state in
-      state?.file.close()
-      state = nil
-    }
+  var samples: [Float] { state.withLock { $0.samples } }
+
+  /// Up to a second of audio, and nothing at the end of what is recorded so far.
+  func second(from position: Int) -> [Float] {
+    state.withLock { Array($0.samples[position...].prefix(Int(Self.sampleRate))) }
   }
 
   /// Averages the channels by hand: `AVAudioConverter` turns an audio interface's discrete channels

@@ -32,7 +32,7 @@ actor FakeRecognizer: SpeechRecognizer {
 
   func unload() { isLoaded = false }
 
-  func transcribe(_ audio: URL) throws -> [WordTiming] {
+  func transcribe(_ samples: [Float]) throws -> [WordTiming] {
     if failingPasses > 0 {
       failingPasses -= 1
       throw Failure()
@@ -40,7 +40,7 @@ actor FakeRecognizer: SpeechRecognizer {
     return [WordTiming(word: "Final.", startTime: 1, endTime: 2)]
   }
 
-  func follow(_ recording: URL, onUpdate: @escaping @MainActor ([WordTiming]) -> Void) async {
+  func follow(_ audio: RecordedAudio, onUpdate: @escaping @MainActor ([WordTiming]) -> Void) async {
     await onUpdate([WordTiming(word: "live", startTime: 0, endTime: 1)])
   }
 }
@@ -97,7 +97,7 @@ struct SpeechModelTests {
       recognizer: FakeRecognizer(isDownloaded: false, failingLoads: 1), idleTime: .seconds(60))
     var words: [String] = []
     let following = Task {
-      try await model.follow(URL(filePath: "/recording.caf")) { words = $0.map(\.word) }
+      try await model.follow(RecordedAudio()) { words = $0.map(\.word) }
     }
     while model.status != .failed { await Task.yield() }
 
@@ -110,7 +110,7 @@ struct SpeechModelTests {
     let model = SpeechModel(
       recognizer: FakeRecognizer(isDownloaded: false, failingLoads: 1), idleTime: .seconds(60))
     let following = Task {
-      try await model.follow(URL(filePath: "/recording.caf")) { _ in }
+      try await model.follow(RecordedAudio()) { _ in }
     }
     while model.status != .failed { await Task.yield() }
     try await Task.sleep(for: .milliseconds(20))

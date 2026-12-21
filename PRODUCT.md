@@ -26,12 +26,13 @@ It is a capture-and-handoff tool, not a meeting note-taker. It is free and open 
 The v1 scope. Nothing here is built yet unless `ARCHITECTURE.md` lists it.
 
 - Start and stop a capture from any app with a global hotkey, or from a floating bar (the HUD).
-- Ask before closing the window or quitting stops a recording. The audio so far is kept either way.
+- Ask before closing the window or quitting loses audio that isn't transcribed yet: during a
+  recording, and after it until its final pass is done. The text so far is kept either way.
 - Record the microphone and transcribe it on the Mac with Parakeet. While recording, text appears
   in short chunks, a little behind the voice. When recording stops, a final pass over the whole
   recording replaces the chunks with a cleaner transcript.
-- Record before the speech model has finished downloading: the audio is saved, and the transcript
-  is filled in once the model is ready.
+- Record before the speech model has finished downloading: the audio waits in memory, and the
+  transcript is filled in once the model is ready. Quitting before that loses the audio.
 - Take region screenshots, drop in files, and type or paste notes during or after a recording.
 - Star a moment to mark it as important.
 - See everything in one timeline, in time order.
@@ -77,8 +78,10 @@ rather than restate a limit, so a changed limit changes in one place. -->
   network use is downloading models and checking for updates with Sparkle against GitHub Releases.
   What the user copies or hands to an agent follows that agent's own provider, and product copy
   says so. Never claim that Keetra makes no network requests at all.
-- **Raw data:** nothing Keetra does may replace or drop the audio or the raw transcript, which is
-  the final pass's output. The user's edits are saved beside it. Live chunks are temporary.
+- **Raw data:** nothing Keetra does may replace or drop the raw transcript, which is the final
+  pass's output. The user's edits are saved beside it. Live chunks are temporary.
+- **Audio:** Keetra never writes a recording's audio to disk. It is in memory until the final pass
+  has run, and then it is dropped.
 - **Storage:** a capture's folder is the source of truth. The search index can be deleted and
   rebuilt from the folders.
 - **Platform:** Apple Silicon only, macOS 15 or later.

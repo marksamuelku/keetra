@@ -55,14 +55,14 @@ final class SpeechModel {
   /// Reports the words of a recording while it grows, until the task is cancelled. When the model
   /// doesn't load, it waits for a retry that does, and then starts from the first word.
   func follow(
-    _ recording: URL, onUpdate: @escaping @MainActor ([WordTiming]) -> Void
+    _ audio: RecordedAudio, onUpdate: @escaping @MainActor ([WordTiming]) -> Void
   ) async throws {
     do {
       try await use { _ in }
     } catch is LoadFailure {
       while status != .ready { try await Task.sleep(for: .milliseconds(500)) }
     }
-    try await use { try await $0.follow(recording, onUpdate: onUpdate) }
+    try await use { try await $0.follow(audio, onUpdate: onUpdate) }
   }
 
   private func load() async throws {

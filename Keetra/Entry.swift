@@ -20,8 +20,7 @@ extension Capture {
   /// Where an entry goes when it is added after the recording.
   var endTime: TimeInterval {
     let lastEntry = entries.last?.time ?? 0
-    if case .saved(let duration?) = audio { return max(duration, lastEntry) }
-    return lastEntry
+    return max(duration ?? 0, lastEntry)
   }
 
   /// Every entry in time order. File paths start with `root`, and are relative to the capture's
