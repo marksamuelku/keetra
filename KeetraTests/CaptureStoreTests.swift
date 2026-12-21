@@ -90,6 +90,36 @@ struct CaptureStoreTests {
     #expect(markdown == listed.markdown() && markdown.contains("[0:00] Final."))
   }
 
+  @Test func aCorrectionKeepsItsTimeAndTheRawTranscript() async throws {
+    let capture = try store.create(startedAt: startedAt)
+    let raw = [
+      Entry(time: 0, content: .transcript(text: "Hello word.")),
+      Entry(time: 1, content: .transcript(text: "Second.")),
+    ]
+    _ = try store.saveTranscript(raw, to: capture)
+    let rawFile = try Data(contentsOf: capture.folder.appending(path: "transcript.json"))
+
+    let edited = Entry(time: 0, content: .transcript(text: "Hello world."))
+    #expect(try store.editTranscript(at: 0, to: "Hello world.", in: capture) == [edited, raw[1]])
+
+    let listed = try #require(try await CaptureStore(root: store.root).captures().first)
+    #expect(listed.entries == [edited, raw[1]] && listed.rawTranscript == raw)
+    #expect(try Data(contentsOf: capture.folder.appending(path: "transcript.json")) == rawFile)
+    let markdown = try String(
+      contentsOf: capture.folder.appending(path: "capture.md"), encoding: .utf8)
+    #expect(markdown == listed.markdown() && markdown.contains("[0:00] Hello world."))
+  }
+
+  @Test func aDamagedRawTranscriptDoesNotHideTheCapture() async throws {
+    let capture = try store.create(startedAt: startedAt)
+    let entry = Entry(time: 0, content: .transcript(text: "Final."))
+    _ = try store.saveTranscript([entry], to: capture)
+    try Data("cut short".utf8).write(to: capture.folder.appending(path: "transcript.json"))
+
+    let listed = try #require(try await store.captures().first)
+    #expect(listed.entries == [entry] && listed.rawTranscript.isEmpty)
+  }
+
   @Test func keepsTwoFilesWithTheSameName() async throws {
     let capture = try store.create(startedAt: startedAt)
     for contents in ["one", "three"] {

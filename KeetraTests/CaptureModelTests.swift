@@ -281,6 +281,158 @@ struct CaptureModelTests {
     #expect(model.captures.first?.entries == [final])
   }
 
+  @Test func transcriptTextCanBeCorrectedAndPutBack() async throws {
+    let (model, capture) = try await modelWithTranscript()
+
+    correct(capture, in: model)
+    #expect(model.finishTranscriptEdit())
+    #expect(model.transcriptEdit == nil)
+    #expect(model.captures.first?.entries == [corrected])
+
+    model.restoreRawText(at: 1, in: try #require(model.captures.first))
+    #expect(try await store.captures().first?.entries == [final])
+  }
+
+  @Test func searchFindsACorrectedLineOnlyByItsNewText() async throws {
+    let (model, capture) = try await modelWithTranscript()
+    model.search("final")
+    #expect(model.listedCaptures.map(\.id) == [capture.id])
+
+    correct(capture, in: model)
+    #expect(model.finishTranscriptEdit())
+    #expect(model.hasNoMatches)
+    model.search("fixed")
+    #expect(model.listedCaptures.map(\.id) == [capture.id])
+
+    model.restoreRawText(at: 1, in: try #require(model.captures.first))
+    #expect(model.hasNoMatches)
+  }
+
+  @Test(arguments: ["Fixed.", " \n"])
+  func openingAnotherCaptureEndsTheCorrection(text: String) async throws {
+    let (model, capture) = try await modelWithTranscript()
+    correct(capture, in: model, to: text)
+
+    model.selection = nil
+
+    #expect(model.transcriptEdit == nil)
+    #expect(try await store.captures().first?.entries == [text == "Fixed." ? corrected : final])
+  }
+
+  @Test func loadingAgainForAReopenedWindowDoesNothing() async throws {
+    let (model, _) = try await modelWithTranscript()
+    try FileManager.default.removeItem(at: store.root)
+
+    await model.load()
+
+    #expect(model.captures.count == 1 && model.problem == nil)
+  }
+
+  @Test func aCorrectionThatCannotBeSavedDoesNotBlockOtherCaptures() async throws {
+    let (model, capture) = try await modelWithTranscript()
+    try await recordCapture(with: model)
+    let otherID = try #require(model.captures.map(\.id).first { $0 != capture.id })
+    let folder = capture.folder.path
+    try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: folder)
+    defer {
+      try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder)
+    }
+    correct(capture, in: model)
+    let edit = model.transcriptEdit
+    let complete = try #require(model.captures.first { $0.id == otherID })
+    let directory = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+
+    #expect(model.markdown(of: complete)?.contains("Final.") == true)
+    #expect(await model.export(complete, to: directory))
+    #expect(model.markdown(of: capture) == nil)
+    #expect(await !model.export(capture, to: directory))
+    #expect(
+      model.transcriptEdit == edit && model.transcriptDraft == "Fixed."
+        && model.problem == .cannotEditTranscript(time: 1, startedAt: capture.startedAt))
+  }
+
+  @Test func textCannotBeCorrectedWhileTheFinalPassCanStillReplaceIt() async throws {
+    let model = model(FakeRecognizer(failingPasses: 1), microphone: FakeMicrophone())
+    await model.load()
+    try await recordCapture(with: model)
+    let id = try #require(model.selectedCapture).id
+    // As after a pass that saved the raw transcript and then failed.
+    try JSONEncoder().encode([final])
+      .write(to: store.root.appending(path: "\(id)/transcript.json"))
+    // The end of another recording reads the folders again.
+    try await recordCapture(with: model)
+
+    let waiting = try #require(model.captures.first { $0.id == id })
+    #expect(waiting.rawTranscript == [final] && model.rawText(at: 1, in: waiting) == nil)
+
+    await model.retryTranscripts()
+    let done = try #require(model.captures.first { $0.id == id })
+    #expect(model.rawText(at: 1, in: done) == "Final." && model.rawText(at: 2, in: done) == nil)
+  }
+
+  @Test func typingACorrectionDoesNotUpdateTheOtherLines() async throws {
+    let (model, capture) = try await modelWithTranscript()
+    correct(capture, in: model)
+
+    await confirmation(expectedCount: 0) { otherLineUpdates in
+      withObservationTracking {
+        _ = model.transcriptEdit
+      } onChange: {
+        otherLineUpdates()
+      }
+      model.transcriptDraft = "Fixed again."
+    }
+  }
+
+  @Test func aCancelledCorrectionIsNotSaved() async throws {
+    let (model, capture) = try await modelWithTranscript()
+    correct(capture, in: model)
+
+    model.cancelTranscriptEdit()
+    model.selection = nil
+
+    #expect(try await store.captures().first?.entries == [final])
+  }
+
+  @Test func aCopyAndAnExportHoldTheOpenCorrection() async throws {
+    let (model, capture) = try await modelWithTranscript()
+    correct(capture, in: model)
+    #expect(model.markdown(of: capture)?.contains("[0:01] Fixed.") == true)
+
+    correct(capture, in: model, to: "Exported.")
+    let directory = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    #expect(await model.export(capture, to: directory))
+    let markdown = try String(
+      contentsOf: directory.appending(path: "\(capture.id)/capture.md"), encoding: .utf8)
+    #expect(markdown.contains("[0:01] Exported."))
+  }
+
+  @Test func aCorrectionThatCannotBeSavedStaysOpenUntilItIs() async throws {
+    let (model, capture) = try await modelWithTranscript()
+    let folder = capture.folder.path
+    try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: folder)
+    defer {
+      try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder)
+    }
+    correct(capture, in: model)
+    let edit = model.transcriptEdit
+
+    model.selection = nil
+    model.startTranscriptEdit(at: 5, text: "Other.", in: capture)
+    #expect(model.markdown(of: capture) == nil)
+    model.selection = capture.id
+    #expect(!model.addNote("a"))
+    #expect(model.transcriptEdit == edit && model.transcriptDraft == "Fixed.")
+    #expect(model.captures.first?.entries == [final])
+
+    try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder)
+    #expect(model.addNote("a"))
+    #expect(model.transcriptEdit == nil && model.problem == nil)
+    #expect(try await store.captures().first?.entries.contains(corrected) == true)
+  }
+
   @Test func everyCopyOfACaptureHoldsItsEntriesInTimeOrder() async throws {
     let model = model(FakeRecognizer(failingPasses: 1), microphone: FakeMicrophone())
     await model.load()
@@ -358,6 +510,19 @@ struct CaptureModelTests {
 
   private let final = Entry(time: 1, content: .transcript(text: "Final."))
   private let live = Entry(time: 0, content: .transcript(text: "live"))
+  private let corrected = Entry(time: 1, content: .transcript(text: "Fixed."))
+
+  private func correct(_ capture: Capture, in model: CaptureModel, to text: String = "Fixed.") {
+    model.startTranscriptEdit(at: 1, text: "Final.", in: capture)
+    model.transcriptDraft = text
+  }
+
+  private func modelWithTranscript() async throws -> (CaptureModel, Capture) {
+    let model = model(FakeRecognizer(), microphone: FakeMicrophone())
+    await model.load()
+    try await recordCapture(with: model)
+    return (model, try #require(model.selectedCapture))
+  }
 
   @Test func aNewNoteCanBeFoundAtOnceAndClearingShowsEveryCapture() async throws {
     let other = try store.create(startedAt: .now)
