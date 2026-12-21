@@ -211,7 +211,8 @@ final class CaptureModel {
 
   func addFiles(_ files: [URL]) async {
     guard let capture = additionTarget else { return }
-    problem = nil
+    // The failures of a batch that ran alongside one still copying stay in the notice.
+    if case .cannotAddFiles = problem, isCopyingFiles {} else { problem = nil }
     showRecording()
     // Read before copying, which can take a while.
     let time = timeOfNewEntry(in: capture)
@@ -235,8 +236,7 @@ final class CaptureModel {
       }
     }
     if failures.isEmpty { return }
-    // A batch clears the notice when it starts, so failures shown now are from a batch that ran
-    // alongside this one.
+    // Failures of batches that ended before this one started were cleared then.
     if case .cannotAddFiles(let earlier) = problem { failures = earlier + failures }
     problem = .cannotAddFiles(failures)
   }

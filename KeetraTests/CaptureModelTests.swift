@@ -41,6 +41,25 @@ struct CaptureModelTests {
     #expect(reasons.count == 2)
   }
 
+  @Test func aNewBatchKeepsTheFailuresShownWhileAnotherStillCopies() async throws {
+    let model = try await modelWithOpenCapture()
+    let long = Task {
+      await model.addFiles((0..<500).map { URL(filePath: "/missing-\($0).txt") })
+    }
+    await model.addFiles([URL(filePath: "/unreadable.txt")])
+    try #require(model.isCopyingFiles)
+
+    await model.addFiles([URL(filePath: "/third.txt")])
+    try #require(model.isCopyingFiles)
+    await long.value
+
+    guard case .cannotAddFiles(let reasons) = model.problem else {
+      Issue.record("No problem is shown")
+      return
+    }
+    #expect(reasons.count == 502)
+  }
+
   @Test func aFileWhoseEntryCannotBeSavedIsNotKept() async throws {
     let model = try await modelWithOpenCapture()
     let folder = try #require(model.selectedCapture).folder
