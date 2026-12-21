@@ -197,7 +197,8 @@ Both show "Paper stack": a voice note with three level bars, on top of another p
   whose list takes a dropped app. The Microphone list takes none, so it has no helper.
   - A borderless panel, 352 pt wide, on `surface-card`, with a 1 pt `outline` border and `lg`
     corners. It sits 24 pt right of the System Settings window, vertically centred. With no room on
-    the right it goes left, else it centres over that window's lower edge. It is always on screen.
+    the right it goes left, else it centres over that window's lower edge. It is always on screen,
+    above the HUD.
   - It follows that window and hides while System Settings isn't in front.
   - It holds a tile on `surface`: the app icon at 40 pt, Keetra's name in `title`, a grip symbol, and
     a dashed `on-surface-muted` border with `md` corners. The person drags it into the list. The tile
@@ -208,7 +209,8 @@ Both show "Paper stack": a voice note with three level bars, on top of another p
     While dragging: "Now drop it here" over "Then confirm with Touch ID or your password."
   - The tile's tooltip and accessibility label: "Drag Keetra into System Settings".
   - An icon-only Close button (tooltip "Close").
-  - It closes on the grant (bringing Keetra back to the front), on Close, or after 5 minutes.
+  - It closes on the grant (bringing Keetra back to the front), on Close, with the main window, or
+    after 5 minutes.
 - **Settings:** the `Settings` scene, 560 pt wide, with a grouped `Form` on `surface-card`. The form
   draws its own rows, a shade off that colour. A row has a name, at most one line under it, and its
   control at the trailing end. A problem gets its own row below, with a warning triangle and the

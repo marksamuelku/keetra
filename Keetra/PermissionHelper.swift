@@ -14,6 +14,8 @@ final class PermissionHelper {
     current = PermissionHelper()
   }
 
+  static func dismiss() { current?.close() }
+
   /// 24 pt right of the window, else left, else centred over its lower edge; always inside
   /// `visible`. All rectangles in AppKit's bottom-left screen coordinates.
   nonisolated static func panelFrame(size: CGSize, beside window: CGRect, within visible: CGRect)
@@ -102,7 +104,8 @@ final class PermissionHelper {
     panel.contentView = background
     panel.setContentSize(size)
     panel.hidesOnDeactivate = false
-    panel.level = .floating
+    // Above the HUD, which can sit in the same spot and would take the press meant for the tile.
+    panel.level = NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 1)
     panel.isOpaque = false
     panel.backgroundColor = .clear
     panel.hasShadow = false
@@ -287,10 +290,11 @@ private final class DragTile: NSStackView, NSDraggingSource {
     onDragStart()
   }
 
-  // Copy only: a stray drop in Finder must never move the app bundle.
+  // Copy only: a stray drop in Finder must never move the app bundle. Nothing inside Keetra: its own
+  // window would add the whole app to the open capture.
   func draggingSession(
     _ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext
-  ) -> NSDragOperation { .copy }
+  ) -> NSDragOperation { context == .outsideApplication ? .copy : [] }
 
   func draggingSession(
     _ session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation
