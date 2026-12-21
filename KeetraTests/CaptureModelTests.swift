@@ -8,6 +8,16 @@ struct CaptureModelTests {
   private let store = CaptureStore(
     root: .temporaryDirectory.appending(path: "\(UUID().uuidString)/Captures"))
 
+  @Test func aLaunchRemovesACopyThatWasCutOff() async throws {
+    let copying = store.root.appending(path: ".copying")
+    try FileManager.default.createDirectory(
+      at: copying.appending(path: "cut-off"), withIntermediateDirectories: true)
+
+    await model(FakeRecognizer()).load()
+
+    #expect(try FileManager.default.contentsOfDirectory(atPath: copying.path).isEmpty)
+  }
+
   @Test func aFileThatCannotBeCopiedDoesNotStopTheOthers() async throws {
     let model = try await modelWithOpenCapture()
     let file = URL.temporaryDirectory.appending(path: "\(UUID().uuidString).txt")
@@ -24,6 +34,40 @@ struct CaptureModelTests {
       return
     }
     #expect(reasons.count == 1 && reasons[0].contains("missing.txt"))
+  }
+
+  @Test func batchesThatOverlapKeepEachOthersFailures() async throws {
+    let model = try await modelWithOpenCapture()
+
+    let first = Task { await model.addFiles([URL(filePath: "/missing-one.txt")]) }
+    let second = Task { await model.addFiles([URL(filePath: "/missing-two.txt")]) }
+    await first.value
+    await second.value
+
+    guard case .cannotAddFiles(let reasons) = model.problem else {
+      Issue.record("No problem is shown")
+      return
+    }
+    #expect(reasons.count == 2)
+  }
+
+  @Test func aNewBatchKeepsTheFailuresShownWhileAnotherStillCopies() async throws {
+    let model = try await modelWithOpenCapture()
+    let long = Task {
+      await model.addFiles((0..<500).map { URL(filePath: "/missing-\($0).txt") })
+    }
+    await model.addFiles([URL(filePath: "/unreadable.txt")])
+    try #require(model.isCopyingFiles)
+
+    await model.addFiles([URL(filePath: "/third.txt")])
+    try #require(model.isCopyingFiles)
+    await long.value
+
+    guard case .cannotAddFiles(let reasons) = model.problem else {
+      Issue.record("No problem is shown")
+      return
+    }
+    #expect(reasons.count == 502)
   }
 
   @Test func aFileWhoseEntryCannotBeSavedIsNotKept() async throws {

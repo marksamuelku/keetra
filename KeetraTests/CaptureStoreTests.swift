@@ -168,6 +168,115 @@ struct CaptureStoreTests {
     #expect(try filesAdded(to: capture) == ["link.txt", "plan.txt"])
   }
 
+  @Test func aCopyOfProtectedFoldersCanBeDeleted() async throws {
+    let capture = try store.create(startedAt: startedAt)
+    let outside = try source("outside.txt", "one")
+    let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    let inner = folder.appending(path: "inner")
+    try FileManager.default.createDirectory(at: inner, withIntermediateDirectories: true)
+    try FileManager.default.createSymbolicLink(
+      at: inner.appending(path: "link.txt"), withDestinationURL: outside)
+    try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: outside.path)
+    for protected in [inner, folder] { try addRule("everyone deny delete", to: protected) }
+
+    let content = try await store.copyFile(folder, into: capture)
+    #expect(try filesAdded(to: capture) == [folder.lastPathComponent])
+
+    store.removeCopy(content, from: capture)
+    #expect(try filesAdded(to: capture).isEmpty)
+    let attributes = try FileManager.default.attributesOfItem(atPath: outside.path)
+    #expect(attributes[.immutable] as? Bool == true)
+  }
+
+  @Test func aCopyOfAnAppendOnlyFileCanBeDeleted() async throws {
+    let capture = try store.create(startedAt: startedAt)
+    let file = try source("log.txt", "one")
+    try FileManager.default.setAttributes([.appendOnly: true], ofItemAtPath: file.path)
+
+    let content = try await store.copyFile(file.deletingLastPathComponent(), into: capture)
+
+    store.removeCopy(content, from: capture)
+    #expect(try filesAdded(to: capture).isEmpty)
+  }
+
+  @Test func aCopyOfItemsReadableOnlyThroughARuleCanBeOpened() async throws {
+    let capture = try store.create(startedAt: startedAt)
+    let folder = try source("plan.txt", "one").deletingLastPathComponent()
+    let user = NSUserName()
+    for item in [folder.appending(path: "plan.txt"), folder] {
+      try addRule("user:\(user) allow read,execute,readattr,readextattr,readsecurity", to: item)
+      try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: item.path)
+    }
+
+    let content = try await store.copyFile(folder, into: capture)
+    let copy = capture.folder.appending(path: "files/\(folder.lastPathComponent)/plan.txt")
+    #expect(try String(contentsOf: copy, encoding: .utf8) == "one")
+
+    store.removeCopy(content, from: capture)
+    #expect(try filesAdded(to: capture).isEmpty)
+  }
+
+  @Test func anExportKeepsTheRulesOfASharedFolder() async throws {
+    let capture = try store.create(startedAt: startedAt)
+    let directory = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+    try addRule("group:staff allow read,file_inherit,directory_inherit", to: directory)
+
+    try await store.export(capture, to: directory)
+
+    let exported = directory.appending(path: "\(capture.id)/capture.json")
+    let rules = acl_get_file(exported.path, ACL_TYPE_EXTENDED)
+    defer { if let rules { acl_free(UnsafeMutableRawPointer(rules)) } }
+    #expect(rules != nil)
+  }
+
+  @Test(arguments: [["", "inner"], ["inner"]])
+  func aCopyOfReadOnlyFoldersCanBeDeleted(readOnly: [String]) async throws {
+    let capture = try store.create(startedAt: startedAt)
+    let folder = try readOnlyFolder(readOnly)
+
+    let content = try await store.copyFile(folder, into: capture)
+    let copy = capture.folder.appending(path: "files/\(folder.lastPathComponent)/inner/plan.txt")
+    #expect(try String(contentsOf: copy, encoding: .utf8) == "one")
+
+    store.removeCopy(content, from: capture)
+    #expect(try filesAdded(to: capture).isEmpty)
+  }
+
+  @Test func aFailedCopyOfAReadOnlyFolderLeavesNothingBehind() async throws {
+    let capture = try store.create(startedAt: startedAt)
+    let folder = try readOnlyFolder(["inner"])
+    let unreadable = folder.appending(path: "unreadable.txt")
+    try Data().write(to: unreadable)
+    try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: unreadable.path)
+
+    await #expect(throws: CocoaError.self) { try await store.copyFile(folder, into: capture) }
+
+    let copying = store.root.appending(path: ".copying")
+    #expect(try FileManager.default.contentsOfDirectory(atPath: copying.path).isEmpty)
+  }
+
+  @Test func aLaunchRemovesCopiesThatWereCutOff() async throws {
+    let capture = try store.create(startedAt: startedAt)
+    _ = try await store.copyFile(try source("plan.txt", "one"), into: capture)
+    let copying = store.root.appending(path: ".copying")
+    #expect(try FileManager.default.contentsOfDirectory(atPath: copying.path).isEmpty)
+    for name in ["cut-off", "in-use"] {
+      let folder = copying.appending(path: "\(name)/copy")
+      try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+      try addRule("everyone deny delete", to: folder)
+      let readOnly = try readOnlyFolder(["", "inner"])
+      try FileManager.default.copyItem(at: readOnly, to: folder.appending(path: "read-only"))
+    }
+    let lock = try FileHandle.copyingLock(on: copying.appending(path: "in-use"))
+    defer { try? lock.close() }
+
+    await store.removeCutOffCopies()
+
+    #expect(try FileManager.default.contentsOfDirectory(atPath: copying.path) == ["in-use"])
+    #expect(try await store.captures().map(\.id) == [capture.id])
+  }
+
   @Test func aFileThatCannotBeCopiedLeavesNothingBehind() async throws {
     let capture = try store.create(startedAt: startedAt)
     let locked = try source("plan.txt", "one")
@@ -256,6 +365,26 @@ struct CaptureStoreTests {
     let file = folder.appending(path: name)
     try Data(contents.utf8).write(to: file)
     return file
+  }
+
+  /// A folder that holds `inner/plan.txt`. The folders at the given paths in it get mode 555.
+  private func readOnlyFolder(_ paths: [String]) throws -> URL {
+    let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    let inner = folder.appending(path: "inner")
+    try FileManager.default.createDirectory(at: inner, withIntermediateDirectories: true)
+    try Data("one".utf8).write(to: inner.appending(path: "plan.txt"))
+    for path in paths {
+      try FileManager.default.setAttributes(
+        [.posixPermissions: 0o555], ofItemAtPath: folder.appending(path: path).path)
+    }
+    return folder
+  }
+
+  private func addRule(_ rule: String, to item: URL) throws {
+    let chmod = try Process.run(
+      URL(filePath: "/bin/chmod"), arguments: ["+a", rule, item.path])
+    chmod.waitUntilExit()
+    #expect(chmod.terminationStatus == 0)
   }
 
   private func filesAdded(to capture: Capture) throws -> [String] {

@@ -74,8 +74,10 @@ written to disk (`docs/decisions/0008-audio-stays-in-memory.md`). Stop adds the 
 A quit during a recording saves the duration first.
 
 **Adding.** A note or file gets the recording's current time, or the end of a finished capture. A file
-is first copied into `files/` under a hidden name, then renamed, so a copy that is cut off never looks
-complete. Then `capture.md` and, last, `entries.json` are written.
+is first copied into the hidden `.copying/` folder beside the captures, then moved into `files/`, so a
+copy cut off by a quit or a crash never looks complete and never ends up in an export. The next launch
+deletes it once the captures are listed, unless a file lock shows that another copy of the app is
+still copying. Then `capture.md` and, last, `entries.json` are written.
 
 **Live text.** While recording, `Parakeet` reads `RecordedAudio` as it grows and FluidAudio
 transcribes it in 3-second chunks. It starts from the beginning, so speech from before the model was

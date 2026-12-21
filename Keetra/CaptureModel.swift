@@ -156,6 +156,8 @@ final class CaptureModel {
     Task { await MicrophoneRecorder.warmUp() }
     await reload()
     phase = .idle
+    // Not before, because it can take seconds and the person may want to record at once.
+    await store.removeCutOffCopies()
   }
 
   func record() async {
@@ -339,7 +341,9 @@ final class CaptureModel {
 
   func addFiles(_ files: [URL]) async {
     guard let capture = additionTarget else { return }
-    clearProblem()
+    // The failures of a batch that ran alongside one still copying stay in the notice.
+    if case .cannotAddFiles = problem, isCopyingFiles {} else { problem = nil }
+    finishTranscriptEdit()
     showRecording()
     // Read before copying, which can take a while.
     let time = timeOfNewEntry(in: capture)
@@ -362,7 +366,10 @@ final class CaptureModel {
           "“\(file.lastPathComponent)” couldn't be added. \(error.localizedDescription)")
       }
     }
-    if !failures.isEmpty { problem = .cannotAddFiles(failures) }
+    if failures.isEmpty { return }
+    // Failures of batches that ended before this one started were cleared then.
+    if case .cannotAddFiles(let earlier) = problem { failures = earlier + failures }
+    problem = .cannotAddFiles(failures)
   }
 
   /// Lets the person select a region of the screen, and adds it at the time this was called.
