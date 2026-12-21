@@ -33,7 +33,10 @@ Rejected:
 ## Consequences
 
 - Captures have no titles yet. When they get one, it goes into the row with the rest.
-- Deleting the file while Keetra runs has no effect until the next launch: SQLite keeps the open
-  file.
-- Every change to the list compares every capture's text with the index's. Not measured; if it shows
-  while typing or recording, compare `entries.json` change dates instead.
+- Deleting the file while Keetra runs is safe: search goes on with the open file, and the next change
+  to the list makes a new one.
+- The index holds people's words, so SQLite erases a removed row's text from the file instead of only
+  marking its space as free.
+- Every change to the list compares every capture's text with the index's. With 800
+  captures of about 5,000 words, a debug build on a heavily loaded Mac took up to 0.75 s to add a
+  note, nearly all of it here. If that shows in use, compare `entries.json` change dates instead.

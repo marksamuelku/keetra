@@ -55,7 +55,8 @@ The speech model is in `~/Library/Application Support/Keetra/Models`.
 
 The search index is `~/Library/Application Support/Keetra/Search.sqlite`: one FTS5 row per capture,
 holding its transcript text, typed notes and file names. It holds nothing the folders don't, so it
-can be deleted at any time (`docs/decisions/0007-search-index.md`).
+can be deleted at any time (`docs/decisions/0007-search-index.md`). A capture deleted in Finder is
+erased from it the next time Keetra reads the folders.
 
 ## External services
 

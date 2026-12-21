@@ -34,18 +34,20 @@ final class SearchIndex {
   /// The captures that hold every word of the text, each one whole or as the start of a longer word.
   func search(_ text: String) throws -> Set<Capture.ID> {
     // Quoted, so the person's text is never read as FTS5 syntax.
-    let query = text.split(whereSeparator: \.isWhitespace)
+    let query = text.precomposedStringWithCanonicalMapping.split(whereSeparator: \.isWhitespace)
       .map { "\"\($0.replacing("\"", with: "\"\""))\"*" }
       .joined(separator: " ")
     return try repairingOnce {
       let statement = try prepare("SELECT id FROM captures WHERE captures MATCH ?", [query])
       defer { sqlite3_finalize(statement) }
       var ids: Set<Capture.ID> = []
-      while try step(statement) { ids.insert(String(cString: sqlite3_column_text(statement, 0))) }
+      while try step(statement) { ids.insert(try column(0, of: statement)) }
       return ids
     }
   }
 
+  /// Composed, because the path API splits characters such as "ガ" into parts, and FTS5 takes the two
+  /// forms for different words.
   private static func text(of capture: Capture) -> String {
     capture.entries.compactMap { entry in
       switch entry.content {
@@ -55,6 +57,7 @@ final class SearchIndex {
       }
     }
     .joined(separator: "\n")
+    .precomposedStringWithCanonicalMapping
   }
 
   /// A damaged file fails here, and a new one is made and filled. A failure that a new file doesn't
@@ -90,16 +93,18 @@ final class SearchIndex {
       file.path, &database, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, nil)
     guard status == SQLITE_OK else { throw failure(status) }
     // A file that isn't a database opens without an error, and fails here.
+    // Without both secure deletes, a removed capture's words stay readable in the file.
     try execute(
       """
+      PRAGMA secure_delete = ON;
       CREATE VIRTUAL TABLE IF NOT EXISTS captures
-      USING fts5(id UNINDEXED, text, tokenize = 'unicode61 remove_diacritics 2')
+      USING fts5(id UNINDEXED, text, tokenize = 'unicode61 remove_diacritics 2');
+      INSERT INTO captures (captures, rank) VALUES ('secure-delete', 1);
       """)
     let statement = try prepare("SELECT id, text FROM captures", [])
     defer { sqlite3_finalize(statement) }
     while try step(statement) {
-      indexed[String(cString: sqlite3_column_text(statement, 0))] = String(
-        cString: sqlite3_column_text(statement, 1))
+      indexed[try column(0, of: statement)] = try column(1, of: statement)
     }
   }
 
@@ -149,6 +154,12 @@ final class SearchIndex {
     let status = sqlite3_step(statement)
     guard status == SQLITE_ROW || status == SQLITE_DONE else { throw failure(status) }
     return status == SQLITE_ROW
+  }
+
+  /// No value is ever written as NULL, but SQLite reads one from a damaged row without an error.
+  private func column(_ index: Int32, of statement: OpaquePointer?) throws -> String {
+    guard let text = sqlite3_column_text(statement, index) else { throw failure(SQLITE_CORRUPT) }
+    return String(cString: text)
   }
 
   private func failure(_ status: Int32) -> SQLiteError {
