@@ -226,32 +226,43 @@ struct CaptureStore: Sendable {
   /// Lets the owner open, move and delete a copy. A copy keeps the lock that Finder puts on a file,
   /// the rule against deleting that macOS puts on folders such as Desktop, and a read-only mode.
   private func removeProtection(from copy: URL) throws {
-    let noRules = acl_init(0)
-    defer { acl_free(UnsafeMutableRawPointer(noRules)) }
     var item: URL? = copy
-    let contents = FileManager.default.enumerator(
-      at: copy, includingPropertiesForKeys: [.isSymbolicLinkKey, .isDirectoryKey])
-    while let current = item {
-      let values = try current.resourceValues(forKeys: [.isSymbolicLinkKey, .isDirectoryKey])
-      // These calls follow a link, and would change the person's own file.
-      if values.isSymbolicLink != true {
-        try FileManager.default.setAttributes(
-          [.immutable: false, .appendOnly: false], ofItemAtPath: current.path)
-        // Some drives that can hold a home folder have no such rules, and refuse the call.
-        if acl_set_file(current.path, ACL_TYPE_EXTENDED, noRules) != 0, errno != ENOTSUP {
-          throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+    let contents = FileManager.default.enumerator(at: copy, includingPropertiesForKeys: nil)
+    while let path = item?.path {
+      // Most files need no change, and writing one anyway doubles the time to add a large folder.
+      var info = stat()
+      if lstat(path, &info) != 0 { throw lastError() }
+      // The calls below follow a link, and would change the person's own file.
+      if info.st_mode & S_IFMT != S_IFLNK {
+        let locks = UInt32(UF_IMMUTABLE | UF_APPEND)
+        if info.st_flags & locks != 0, chflags(path, info.st_flags & ~locks) != 0 {
+          throw lastError()
         }
+        try removeRules(from: path)
         // One of the removed rules can be all that let the person read the original.
-        let needed = values.isDirectory == true ? 0o700 : 0o400
-        let attributes = try FileManager.default.attributesOfItem(atPath: current.path)
-        if let mode = attributes[.posixPermissions] as? Int, mode & needed != needed {
-          try FileManager.default.setAttributes(
-            [.posixPermissions: mode | needed], ofItemAtPath: current.path)
+        let needed = info.st_mode & S_IFMT == S_IFDIR ? S_IRWXU : S_IRUSR
+        if info.st_mode & needed != needed, chmod(path, info.st_mode & ~S_IFMT | needed) != 0 {
+          throw lastError()
         }
       }
       item = contents?.nextObject() as? URL
     }
   }
+
+  private func removeRules(from path: String) throws {
+    if let rules = acl_get_file(path, ACL_TYPE_EXTENDED) {
+      acl_free(UnsafeMutableRawPointer(rules))
+    } else if errno == ENOENT {
+      // The file has no rules.
+      return
+    }
+    let noRules = acl_init(0)
+    defer { acl_free(UnsafeMutableRawPointer(noRules)) }
+    // Some drives that can hold a home folder have no such rules, and refuse the call.
+    if acl_set_file(path, ACL_TYPE_EXTENDED, noRules) != 0, errno != ENOTSUP { throw lastError() }
+  }
+
+  private func lastError() -> POSIXError { POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
 
   /// Never overwrites: a second `plan.txt` becomes `plan 2.txt`. The copy is made at `partial`, on
   /// the same volume, and then moved, so a copy that is cut off never looks complete. `prepare` runs
