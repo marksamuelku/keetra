@@ -39,7 +39,7 @@ struct MainView: View {
     .environment(\.openScreenshot, $screenshot)
     .overlay {
       if let screenshot {
-        ScreenshotViewer(opening: screenshot) {
+        ScreenshotViewer(model: model, opening: screenshot) {
           self.screenshot = nil
           // In the next update, once the viewer has let go of the focus.
           DispatchQueue.main.async(execute: screenshot.returnFocus)

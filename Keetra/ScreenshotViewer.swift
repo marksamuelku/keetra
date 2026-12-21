@@ -20,6 +20,7 @@ struct ScreenshotViewer: View {
     let returnFocus: @MainActor @Sendable () -> Void
   }
 
+  let model: CaptureModel
   let screenshots: [URL]
   let close: () -> Void
   @State private var index: Int
@@ -33,7 +34,8 @@ struct ScreenshotViewer: View {
   @GestureState private var drag = CGSize.zero
   @FocusState private var isFocused: Bool
 
-  init(opening: Opening, close: @escaping () -> Void) {
+  init(model: CaptureModel, opening: Opening, close: @escaping () -> Void) {
+    self.model = model
     screenshots = opening.screenshots
     self.close = close
     _index = State(initialValue: opening.index)
@@ -78,6 +80,12 @@ struct ScreenshotViewer: View {
       .padding(.horizontal, 24)
       .padding(.vertical, 12)
       Rectangle().fill(Color.outline).frame(height: 1)
+      // The viewer covers the notice in the capture pane.
+      if let problem = model.problem {
+        ProblemNotice(problem: problem, dismiss: model.dismissProblem)
+          .padding([.horizontal, .top], 24)
+          .layoutPriority(1)
+      }
       pictureView
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(24)
