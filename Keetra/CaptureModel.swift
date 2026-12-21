@@ -219,14 +219,15 @@ final class CaptureModel {
     // Or the open capture would hide that the microphone is starting.
     selection = nil
     let pressed = ContinuousClock.now
+    let startedAt = Date.now
     do {
-      let capture = try store.create(startedAt: .now)
-      let recorder: any Recording
+      // Before the folder exists, or a quit while the microphone starts would leave an empty capture.
+      let recorder = try await startRecording()
+      let capture: Capture
       do {
-        recorder = try await startRecording()
+        capture = try store.create(startedAt: startedAt)
       } catch {
-        // Nothing was recorded, so there is nothing to keep.
-        try FileManager.default.removeItem(at: capture.folder)
+        await recorder.stop()
         throw error
       }
       current = (capture, recorder)

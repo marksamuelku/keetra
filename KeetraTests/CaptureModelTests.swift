@@ -163,6 +163,31 @@ struct CaptureModelTests {
     #expect(try await store.captures().isEmpty)
   }
 
+  /// A quit during the start would leave whatever is on disk then.
+  @Test func nothingIsOnDiskWhileTheMicrophoneStarts() async throws {
+    let microphone = try WatchedMicrophone(store: store)
+    let model = model(FakeRecognizer(), microphone: microphone)
+    await model.load()
+
+    try await recordCapture(with: model)
+
+    #expect(await microphone.capturesAtStart == 0)
+    #expect(model.captures.count == 1)
+  }
+
+  @Test func theMicrophoneStopsWhenTheCaptureCannotBeCreated() async throws {
+    let microphone = try WatchedMicrophone(store: store)
+    let model = model(FakeRecognizer(), microphone: microphone)
+    await model.load()
+    try setWritable(false, store.root)
+    defer { try? setWritable(true, store.root) }
+
+    await model.record()
+
+    #expect(model.problem == .cannotStart && model.phase == .idle)
+    #expect(await microphone.recording.isStopped)
+  }
+
   @Test func aNoteThatCannotBeSavedIsReported() async throws {
     let model = try await modelWithOpenCapture()
     #expect(model.addNote("a"))
@@ -1300,6 +1325,7 @@ private struct FakeMicrophone: Microphone {
 private actor ToneRecording: Recording {
   nonisolated let levels: AsyncThrowingStream<Float, any Error>
   nonisolated let audio = RecordedAudio()
+  private(set) var isStopped = false
   private let continuation: AsyncThrowingStream<Float, any Error>.Continuation
 
   init() throws {
@@ -1307,7 +1333,28 @@ private actor ToneRecording: Recording {
     for _ in 0..<10 { continuation.yield(try audio.append(tone(seconds: 0.1))) }
   }
 
-  func stop() { continuation.finish() }
+  func stop() {
+    isStopped = true
+    continuation.finish()
+  }
+}
+
+/// Counts the captures on disk when it is started.
+private actor WatchedMicrophone: Microphone {
+  let recording: ToneRecording
+  private(set) var capturesAtStart: Int?
+  private let store: CaptureStore
+
+  init(store: CaptureStore) throws {
+    self.store = store
+    recording = try ToneRecording()
+  }
+
+  func requestAccess() async -> Bool { true }
+  func start() async throws -> any Recording {
+    capturesAtStart = try await store.captures().count
+    return recording
+  }
 }
 
 /// Starts, then never sends audio.

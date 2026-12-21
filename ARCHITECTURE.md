@@ -90,9 +90,10 @@ the Welcome window doesn't complete it, because macOS can quit and reopen Keetra
 Recording grant. A quit confirmed in the main window's dialog does, because SwiftUI closes the windows
 first. The window wouldn't show again anyway: that quit leaves a capture.
 
-**Recording.** Record creates the folder and `capture.json`, then the microphone's buffers are
-converted to 16 kHz mono and kept in memory (`RecordedAudio`), about 230 MB an hour. No audio is
-written to disk (`docs/decisions/0008-audio-stays-in-memory.md`). Stop adds the duration to
+**Recording.** Record starts the microphone, and creates the folder and `capture.json` once the first
+audio has arrived, so a quit before that leaves nothing. The microphone's buffers are converted to
+16 kHz mono and kept in memory (`RecordedAudio`), about 230 MB an hour. No audio is written to disk
+(`docs/decisions/0008-audio-stays-in-memory.md`). Stop adds the duration to
 `capture.json`, saves the live text again and hands the samples to the final pass. When Stop can't
 save, the final pass saves the duration, and an added entry or a quit before that tries both again.
 
