@@ -93,6 +93,19 @@ struct SearchIndexTests {
     #expect(try index.search("ガイド".decomposedStringWithCanonicalMapping) == ["b"])
   }
 
+  // SQLite ends a text at a NUL, and Swift takes a quotation mark and a joiner for one Character.
+  @Test(arguments: ["\"\u{200D}", "\"\u{301}", "\0"])
+  func findsPastedTextWithOddCharacters(odd: String) throws {
+    let index = SearchIndex(file: file)
+    try index.update([
+      capture("a", .note(text: "say \(odd)hello there")), capture("b", .note(text: "goodbye")),
+    ])
+
+    #expect(try index.search("\(odd)hello") == ["a"])
+    #expect(try index.search("\(odd) OR goodbye") == [])
+    #expect(try index.search("there") == ["a"])
+  }
+
   @Test func theTextOfARemovedCaptureIsErasedFromTheFile() throws {
     let index = SearchIndex(file: file)
     let kept = (0..<50).map { capture("kept \($0)", .note(text: "Kept note \($0)")) }

@@ -34,8 +34,9 @@ final class SearchIndex {
   /// The captures that hold every word of the text, each one whole or as the start of a longer word.
   func search(_ text: String) throws -> Set<Capture.ID> {
     // Quoted, so the person's text is never read as FTS5 syntax.
-    let query = text.precomposedStringWithCanonicalMapping.split(whereSeparator: \.isWhitespace)
-      .map { "\"\($0.replacing("\"", with: "\"\""))\"*" }
+    // Literal, because Swift takes a quotation mark and a joiner after it for one Character.
+    let query = Self.searchable(text).split(whereSeparator: \.isWhitespace)
+      .map { "\"\($0.replacingOccurrences(of: "\"", with: "\"\"", options: .literal))\"*" }
       .joined(separator: " ")
     return try repairingOnce {
       let statement = try prepare("SELECT id FROM captures WHERE captures MATCH ?", [query])
@@ -47,17 +48,21 @@ final class SearchIndex {
   }
 
   /// Composed, because the path API splits characters such as "ガ" into parts, and FTS5 takes the two
-  /// forms for different words.
+  /// forms for different words. Without NULs, because SQLite ends a text at the first one.
+  private static func searchable(_ text: String) -> String {
+    text.replacingOccurrences(of: "\0", with: "", options: .literal)
+      .precomposedStringWithCanonicalMapping
+  }
+
   private static func text(of capture: Capture) -> String {
-    capture.entries.compactMap { entry in
+    let texts = capture.entries.compactMap { entry in
       switch entry.content {
       case .transcript(let text), .note(let text): text
       case .file(let path, _): URL(filePath: path).lastPathComponent
       case .screenshot, .star: nil
       }
     }
-    .joined(separator: "\n")
-    .precomposedStringWithCanonicalMapping
+    return searchable(texts.joined(separator: "\n"))
   }
 
   /// A damaged file fails here, and a new one is made and filled. A failure that a new file doesn't
