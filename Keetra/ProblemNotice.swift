@@ -65,7 +65,6 @@ extension CaptureModel.Problem {
     case .hotkeysTaken([], let byAnotherApp) where byAnotherApp.count == 1:
       "Another app uses \(byAnotherApp[0].label)"
     case .hotkeysTaken: "Keetra's hotkeys are taken"
-    case .cannotSearch: "Search isn't working"
     }
   }
 
@@ -155,8 +154,6 @@ extension CaptureModel.Problem {
       \(Self.hotkeysTaken(byTheMac: byTheMac, byAnotherApp: []).advice)
       \(Self.hotkeysTaken(byTheMac: [], byAnotherApp: byAnotherApp).advice)
       """
-    case .cannotSearch:
-      "Check that your disk has free space, then reopen Keetra. Your captures are unchanged."
     }
   }
 }

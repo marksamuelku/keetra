@@ -1477,7 +1477,7 @@ struct CaptureModelTests {
 
     model.search("lunch")
 
-    #expect(model.matches == [])
+    #expect(try model.matches?.get() == [])
     #expect(!model.hasNoMatches)
   }
 
@@ -1497,29 +1497,28 @@ struct CaptureModelTests {
     #expect(model.listedCaptures.isEmpty)
   }
 
-  @Test func aSearchFailureDoesNotHideACaptureThatIsNotSaved() async throws {
-    try FileManager.default.createDirectory(at: store.root, withIntermediateDirectories: true)
+  @Test func aSearchFailureShowsBesideAnotherNoticeUntilSearchWorks() async throws {
+    _ = try store.create(startedAt: .now)
     let parent = store.root.deletingLastPathComponent().path
     try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: parent)
-    let model = model(FakeRecognizer(), microphone: FakeMicrophone())
-    await model.load()
-    let recording = Task { await model.record() }
-    while model.recordingCapture?.entries != [live] { try await Task.sleep(for: .milliseconds(5)) }
-    let folder = try #require(model.recordingCapture).folder.path
-    try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder)
     defer {
-      for path in [parent, folder] {
-        try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: path)
-      }
+      try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: parent)
     }
+    let model = model(FakeRecognizer(), microphone: FakeMicrophone(isAllowed: false))
+    await model.load()
+    await model.record()
 
-    await model.stop()
-    await recording.value
-
-    #expect(model.problem == .cannotSave(.cannotWrite))
-    model.dismissProblem()
     model.search("lunch")
-    #expect(model.problem == .cannotSearch)
+
+    #expect(throws: SearchIndex.SQLiteError.self) { try model.matches?.get() }
+    #expect(model.listedCaptures.count == 1)
+    #expect(model.problem == .permissionRefused(.microphone))
+
+    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: parent)
+    model.search("lunch a")
+
+    #expect(try model.matches?.get() == [])
+    #expect(model.problem == .permissionRefused(.microphone))
   }
 
   @Test(arguments: [false, true])

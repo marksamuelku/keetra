@@ -15,11 +15,14 @@ final class SearchIndex {
 
   private let file: URL
   private var database: OpaquePointer?
-  /// Each capture's text, from the last update. Kept apart from `indexed`, so a failure never loses
-  /// what still has to be written. Nil before the first update, when the file must stay as it is.
-  private var wanted: [Capture.ID: String]?
+  /// Each capture's text, from the last update, with the entries it was made from. Kept apart from
+  /// `indexed`, so a failure never loses what still has to be written. Nil before the first update,
+  /// when the file must stay as it is.
+  private var wanted: [Capture.ID: (entries: [Entry], text: String)]?
   /// What the open file holds, so only what changed is written.
   private var indexed: [Capture.ID: String] = [:]
+  /// Changes when another copy of Keetra writes to the open file. Nil before `indexed` is read.
+  private var version: String?
 
   init(file: URL) {
     self.file = file
@@ -27,15 +30,29 @@ final class SearchIndex {
 
   /// Makes the index hold exactly these captures.
   func update(_ captures: [Capture]) throws {
-    wanted = Dictionary(uniqueKeysWithValues: captures.map { ($0.id, Self.text(of: $0)) })
+    // Composing text that isn't all ASCII takes 0.4 s for 800 captures of 5,000 words, so only the
+    // changed ones are made again.
+    let last = wanted ?? [:]
+    wanted = Dictionary(
+      uniqueKeysWithValues: captures.map { capture in
+        if let same = last[capture.id], same.entries == capture.entries {
+          return (capture.id, same)
+        }
+        return (capture.id, (capture.entries, Self.text(of: capture)))
+      })
     try repairingOnce {}
   }
 
   /// The captures that hold every word of the text, each one whole or as the start of a longer word.
-  func search(_ text: String) throws -> Set<Capture.ID> {
+  /// Nil for a text without words.
+  func search(_ text: String) throws -> Set<Capture.ID>? {
+    let words = Self.searchable(text).split(whereSeparator: \.isWhitespace)
+    guard !words.isEmpty else { return nil }
     // Quoted, so the person's text is never read as FTS5 syntax.
-    let query = text.precomposedStringWithCanonicalMapping.split(whereSeparator: \.isWhitespace)
-      .map { "\"\($0.replacing("\"", with: "\"\""))\"*" }
+    // Literal, because Swift takes a quotation mark and a joiner after it for one Character.
+    let query =
+      words
+      .map { "\"\($0.replacingOccurrences(of: "\"", with: "\"\"", options: .literal))\"*" }
       .joined(separator: " ")
     return try repairingOnce {
       let statement = try prepare("SELECT id FROM captures WHERE captures MATCH ?", [query])
@@ -47,28 +64,37 @@ final class SearchIndex {
   }
 
   /// Composed, because the path API splits characters such as "ガ" into parts, and FTS5 takes the two
-  /// forms for different words.
+  /// forms for different words. Without NULs, because SQLite ends a text at the first one.
+  private static func searchable(_ text: String) -> String {
+    text.replacingOccurrences(of: "\0", with: "", options: .literal)
+      .precomposedStringWithCanonicalMapping
+  }
+
   private static func text(of capture: Capture) -> String {
-    capture.entries.compactMap { entry in
+    let texts = capture.entries.compactMap { entry in
       switch entry.content {
       case .transcript(let text), .note(let text): text
       case .file(let path, _): URL(filePath: path).lastPathComponent
       case .screenshot, .star: nil
       }
     }
-    .joined(separator: "\n")
-    .precomposedStringWithCanonicalMapping
+    return searchable(texts.joined(separator: "\n"))
   }
 
   /// A damaged file fails here, and a new one is made and filled. A failure that a new file doesn't
-  /// fix, such as a full disk, is thrown, and the next call starts over.
+  /// fix, such as a full disk, is thrown, and the next call starts over. A second copy of Keetra can
+  /// use the same file: one it has locked, or has made again, isn't damaged and stays.
   private func repairingOnce<T>(_ body: () throws -> T) throws -> T {
     do {
       return try inStep(body)
-    } catch {
-      Self.logger.error("Making the search index again: \(error)")
-      for suffix in ["", "-journal"] {
-        try? FileManager.default.removeItem(at: URL(filePath: file.path + suffix))
+    } catch let error as SQLiteError where error.code & 0xff != SQLITE_BUSY {
+      // SQLITE_IOERR_VNODE and SQLITE_READONLY_DBMOVED, which Swift doesn't import: the open file is no
+      // longer at its path.
+      if ![SQLITE_IOERR | (27 << 8), SQLITE_READONLY | (4 << 8)].contains(error.code) {
+        Self.logger.error("Making the search index again: \(error)")
+        for suffix in ["", "-journal"] {
+          try? FileManager.default.removeItem(at: URL(filePath: file.path + suffix))
+        }
       }
       return try inStep(body)
     }
@@ -77,12 +103,13 @@ final class SearchIndex {
   private func inStep<T>(_ body: () throws -> T) throws -> T {
     do {
       try open()
-      if let wanted { try write(wanted) }
+      try readRows()
+      if let wanted { try write(wanted.mapValues(\.text)) }
       return try body()
     } catch {
       sqlite3_close_v2(database)
       database = nil
-      indexed = [:]
+      version = nil
       throw error
     }
   }
@@ -90,8 +117,11 @@ final class SearchIndex {
   private func open() throws {
     guard database == nil else { return }
     let status = sqlite3_open_v2(
-      file.path, &database, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, nil)
+      file.path, &database,
+      SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_EXRESCODE, nil)
     guard status == SQLITE_OK else { throw failure(status) }
+    // Another copy of Keetra usually holds its lock for well under a second.
+    sqlite3_busy_timeout(database, 1000)
     // A file that isn't a database opens without an error, and fails here.
     // Erases a removed row's text. Its words in the full-text index need the merge in `write`.
     try execute(
@@ -100,19 +130,35 @@ final class SearchIndex {
       CREATE VIRTUAL TABLE IF NOT EXISTS captures
       USING fts5(id UNINDEXED, text, tokenize = 'unicode61 remove_diacritics 2')
       """)
+    // Some damage gives no error, and only leaves captures out of the results.
+    try execute("INSERT INTO captures (captures) VALUES ('integrity-check')")
+  }
+
+  /// Another copy of Keetra can have written its own, older list since the last call.
+  private func readRows() throws {
+    let pragma = try prepare("PRAGMA data_version", [])
+    defer { sqlite3_finalize(pragma) }
+    _ = try step(pragma)
+    let current = try column(0, of: pragma)
+    guard current != version else { return }
+    indexed = [:]
     let statement = try prepare("SELECT id, text FROM captures", [])
     defer { sqlite3_finalize(statement) }
     while try step(statement) {
       indexed[try column(0, of: statement)] = try column(1, of: statement)
     }
+    version = current
   }
 
   private func write(_ texts: [Capture.ID: String]) throws {
     guard indexed != texts else { return }
-    let stale = indexed.keys.filter { indexed[$0] != texts[$0] }
-    let new = texts.filter { indexed[$0.key] != $0.value }
-    try execute("BEGIN")
+    // Waits for a lock here. Taken later, inside the transaction, it can fail without waiting.
+    try execute("BEGIN IMMEDIATE")
     do {
+      // Another copy of Keetra can have written during that wait.
+      try readRows()
+      let stale = indexed.keys.filter { indexed[$0] != texts[$0] }
+      let new = texts.filter { indexed[$0.key] != $0.value }
       for id in stale { try run("DELETE FROM captures WHERE id = ?", [id]) }
       for (id, text) in new {
         try run("INSERT INTO captures (id, text) VALUES (?, ?)", [id, text])

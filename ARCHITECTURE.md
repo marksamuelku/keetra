@@ -164,8 +164,10 @@ arrives, such as while the Mac sleeps. The recording timer shows the length of t
 `capture.json`'s `startedAt` is when the person pressed Record, which can be seconds earlier.
 
 **Search.** Every time the list changes, the index is brought in line with it: only the captures
-whose text changed are written. Typing runs a query on each change. A file that fails to open or to
-answer is deleted, made again and filled from the list in memory.
+whose text changed are written. Typing runs a query on each change. SQLite checks the whole file when
+it opens. A damaged one is deleted, made again and filled from the list in memory, but not one that a
+second copy of Keetra has locked or replaced (`docs/decisions/0014-search-index-check.md`). A failed
+search is part of the search result, shown under the search field, not a notice.
 
 **Model memory.** `SpeechModel` loads Parakeet for the first user, a recording or a final pass, and
 unloads it 5 minutes after the last one ends.

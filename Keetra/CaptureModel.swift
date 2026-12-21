@@ -44,7 +44,6 @@ final class CaptureModel {
     case cannotAddScreenshot(SaveFailure)
     case cannotStar(SaveFailure)
     case hotkeysTaken(byTheMac: [KeyCombination], byAnotherApp: [KeyCombination])
-    case cannotSearch
   }
 
   /// What has to happen before a capture has its final transcript.
@@ -112,8 +111,9 @@ final class CaptureModel {
     didSet { indexCaptures() }
   }
   private(set) var query = ""
-  /// Nil while nothing is searched.
-  private(set) var matches: Set<Capture.ID>?
+  /// Nil while nothing is searched. A failure isn't a `Problem`, because another notice would hide it
+  /// and the list would look like the result.
+  private(set) var matches: Result<Set<Capture.ID>, any Error>?
   /// Outlives the notice, so a dismissed one doesn't make the captures look gone.
   private(set) var isListUnreadable = false
   /// The newest level is last.
@@ -165,8 +165,8 @@ final class CaptureModel {
   }
 
   var listedCaptures: [Capture] {
-    guard let matches else { return captures }
-    return captures.filter { matches.contains($0.id) }
+    guard case .success(let ids) = matches else { return captures }
+    return captures.filter { ids.contains($0.id) }
   }
   /// False while the captures aren't read, when nobody can say that none match.
   var hasNoMatches: Bool {
@@ -871,28 +871,21 @@ final class CaptureModel {
     do {
       try index.update(captures)
     } catch {
+      // Searching now would fail the same way, after another wait for a locked file. The next search
+      // tries again.
       logger.error("Couldn't update the search index: \(error)")
-      showSearchFailure()
+      if matches != nil { matches = .failure(error) }
+      return
     }
     findMatches()
   }
 
-  /// Every other notice matters more, such as one about a capture that isn't saved.
-  private func showSearchFailure() {
-    if problem == nil { problem = .cannotSearch }
-  }
-
   private func findMatches() {
-    guard !query.allSatisfy(\.isWhitespace) else {
-      matches = nil
-      return
-    }
     do {
-      matches = try index.search(query)
+      matches = try index.search(query).map { .success($0) }
     } catch {
       logger.error("Couldn't search: \(error)")
-      showSearchFailure()
-      matches = nil
+      matches = .failure(error)
     }
   }
 
