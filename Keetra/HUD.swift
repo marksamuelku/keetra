@@ -201,9 +201,16 @@ private struct ScreenshotButton: View {
     }
     .buttonStyle(CapsuleButtonStyle(kind: .record))
     .disabled(model.additionTarget == nil || model.isTakingScreenshot)
-    .help(
-      model.additionTarget == nil
-        ? "Open a capture or start recording to add a screenshot"
-        : "Take a screenshot (\(Hotkey.screenshot.label))")
+    .help(help)
+  }
+
+  private var help: String {
+    if model.additionTarget != nil {
+      "Take a screenshot (\(Hotkey.screenshot.label))"
+    } else if model.selectedCapture != nil {
+      "This capture is damaged, so nothing can be added to it"
+    } else {
+      "Open a capture or start recording to add a screenshot"
+    }
   }
 }
