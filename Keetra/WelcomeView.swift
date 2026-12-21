@@ -68,7 +68,11 @@ struct WelcomeView: View {
     ) { _ in
       isQuitting = true
     }
-    .onDisappear { if !isQuitting { isCompleted = true } }
+    .onDisappear {
+      // Or the closed window's Permissions screen would go on reading the permissions every second.
+      step = .welcome
+      if !isQuitting { isCompleted = true }
+    }
   }
 
   private func restart() {
