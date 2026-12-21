@@ -115,7 +115,10 @@ final class CaptureModel {
     }
     await reload()
     phase = .idle
+    // Not before, because it can take seconds and the person may want to record at once.
+    async let cleanup: Void = store.removeCutOffCopies()
     await transcribePending()
+    await cleanup
   }
 
   func record() async {

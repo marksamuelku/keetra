@@ -78,8 +78,8 @@ may be about to record into it.
 **Adding.** A note or file gets the recording's current time, or the end of a finished capture. A file
 is first copied into the hidden `.copying/` folder beside the captures, then moved into `files/`, so a
 copy cut off by a quit or a crash never looks complete and never ends up in an export. The next launch
-deletes it, unless a file lock shows that another copy of the app is still copying. Then `capture.md`
-and, last, `entries.json` are written.
+deletes it once the captures are listed, unless a file lock shows that another copy of the app is
+still copying. Then `capture.md` and, last, `entries.json` are written.
 
 **Live text.** While recording, `Parakeet` reads `recording.caf` as it grows and gives it to
 FluidAudio in 3-second chunks. It starts from the beginning of the file, so speech from before the

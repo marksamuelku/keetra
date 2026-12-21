@@ -249,7 +249,7 @@ struct CaptureStoreTests {
     try FileManager.default.createSymbolicLink(
       at: inner.appending(path: "link.txt"), withDestinationURL: outside)
     try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: outside.path)
-    for protected in [inner, folder] { try denyDeleting(protected) }
+    for protected in [inner, folder] { try addRule("everyone deny delete", to: protected) }
 
     let content = try await store.copyFile(folder, into: capture)
     #expect(try filesAdded(to: capture) == [folder.lastPathComponent])
@@ -258,6 +258,48 @@ struct CaptureStoreTests {
     #expect(try filesAdded(to: capture).isEmpty)
     let attributes = try FileManager.default.attributesOfItem(atPath: outside.path)
     #expect(attributes[.immutable] as? Bool == true)
+  }
+
+  @Test func aCopyOfAnAppendOnlyFileCanBeDeleted() async throws {
+    let capture = try store.create(startedAt: startedAt)
+    let file = try source("log.txt", "one")
+    try FileManager.default.setAttributes([.appendOnly: true], ofItemAtPath: file.path)
+
+    let content = try await store.copyFile(file.deletingLastPathComponent(), into: capture)
+
+    store.removeCopy(content, from: capture)
+    #expect(try filesAdded(to: capture).isEmpty)
+  }
+
+  @Test func aCopyOfItemsReadableOnlyThroughARuleCanBeOpened() async throws {
+    let capture = try store.create(startedAt: startedAt)
+    let folder = try source("plan.txt", "one").deletingLastPathComponent()
+    let user = NSUserName()
+    for item in [folder.appending(path: "plan.txt"), folder] {
+      try addRule("user:\(user) allow read,execute,readattr,readextattr,readsecurity", to: item)
+      try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: item.path)
+    }
+
+    let content = try await store.copyFile(folder, into: capture)
+    let copy = capture.folder.appending(path: "files/\(folder.lastPathComponent)/plan.txt")
+    #expect(try String(contentsOf: copy, encoding: .utf8) == "one")
+
+    store.removeCopy(content, from: capture)
+    #expect(try filesAdded(to: capture).isEmpty)
+  }
+
+  @Test func anExportKeepsTheRulesOfASharedFolder() async throws {
+    let capture = try store.create(startedAt: startedAt)
+    let directory = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+    try addRule("group:staff allow read,file_inherit,directory_inherit", to: directory)
+
+    try await store.export(capture, to: directory)
+
+    let exported = directory.appending(path: "\(capture.id)/capture.json")
+    let rules = acl_get_file(exported.path, ACL_TYPE_EXTENDED)
+    defer { if let rules { acl_free(UnsafeMutableRawPointer(rules)) } }
+    #expect(rules != nil)
   }
 
   @Test(arguments: [["", "inner"], ["inner"]])
@@ -294,14 +336,14 @@ struct CaptureStoreTests {
     for name in ["cut-off", "in-use"] {
       let folder = copying.appending(path: "\(name)/copy")
       try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-      try denyDeleting(folder)
+      try addRule("everyone deny delete", to: folder)
       let readOnly = try readOnlyFolder(["", "inner"])
       try FileManager.default.copyItem(at: readOnly, to: folder.appending(path: "read-only"))
     }
     let lock = try FileHandle.recordingLock(on: copying.appending(path: "in-use"))
     defer { try? lock.close() }
 
-    #expect(try await store.recoverInterrupted().isEmpty)
+    await store.removeCutOffCopies()
 
     #expect(try FileManager.default.contentsOfDirectory(atPath: copying.path) == ["in-use"])
     #expect(try await store.captures().map(\.id) == [capture.id])
@@ -410,10 +452,9 @@ struct CaptureStoreTests {
     return folder
   }
 
-  /// The rule macOS puts on the Desktop, Documents and Downloads folders.
-  private func denyDeleting(_ folder: URL) throws {
+  private func addRule(_ rule: String, to item: URL) throws {
     let chmod = try Process.run(
-      URL(filePath: "/bin/chmod"), arguments: ["+a", "everyone deny delete", folder.path])
+      URL(filePath: "/bin/chmod"), arguments: ["+a", rule, item.path])
     chmod.waitUntilExit()
     #expect(chmod.terminationStatus == 0)
   }

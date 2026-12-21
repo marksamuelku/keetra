@@ -104,7 +104,6 @@ struct CaptureStore: Sendable {
   /// Finishes the captures that a quit or crash interrupted. Returns an error for each one that
   /// couldn't be finished; its working audio is kept.
   func recoverInterrupted() async throws -> [any Error] {
-    removeCutOffCopies()
     var failures: [any Error] = []
     for capture in try await captures() where capture.audio == .unfinished {
       do {
@@ -181,21 +180,31 @@ struct CaptureStore: Sendable {
   }
 
   func export(_ capture: Capture, to directory: URL) async throws {
-    _ = try copy(
-      capture.folder, into: directory, by: directory.appending(path: ".\(UUID().uuidString)"))
+    let partial = directory.appending(path: ".\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: partial) }
+    _ = try copy(capture.folder, into: directory, by: partial) {
+      // A folder locked in Finder stays locked when copied, and then can't be moved. The rest stays,
+      // because a shared folder gives its rules to what is put in it.
+      try FileManager.default.setAttributes([.immutable: false], ofItemAtPath: partial.path)
+    }
   }
 
   /// Copies outside the capture first, so a copy cut off by a quit or a crash is never in an export.
   private func copyWhole(_ source: URL, into directory: URL) throws -> URL {
     let staging = copyingFolder.appending(path: UUID().uuidString)
     try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
-    defer { try? FileManager.default.removeItem(at: staging) }
     let lock = try FileHandle.recordingLock(on: staging)
-    defer { try? lock.close() }
-    return try copy(source, into: directory, by: staging.appending(path: source.lastPathComponent))
+    defer {
+      try? removeProtection(from: staging)
+      try? FileManager.default.removeItem(at: staging)
+      try? lock.close()
+    }
+    let partial = staging.appending(path: source.lastPathComponent)
+    return try copy(source, into: directory, by: partial) { try removeProtection(from: partial) }
   }
 
-  private func removeCutOffCopies() {
+  /// Deletes what a quit or crash left of files that were being added. It can take seconds.
+  func removeCutOffCopies() async {
     let folders =
       (try? FileManager.default.contentsOfDirectory(
         at: copyingFolder, includingPropertiesForKeys: nil)) ?? []
@@ -214,8 +223,8 @@ struct CaptureStore: Sendable {
     }
   }
 
-  /// Lets a copy be moved and deleted. A copy keeps the lock that Finder puts on a file, the rule
-  /// against deleting that macOS puts on folders such as Desktop, and a folder's read-only mode.
+  /// Lets the owner open, move and delete a copy. A copy keeps the lock that Finder puts on a file,
+  /// the rule against deleting that macOS puts on folders such as Desktop, and a read-only mode.
   private func removeProtection(from copy: URL) throws {
     let noRules = acl_init(0)
     defer { acl_free(UnsafeMutableRawPointer(noRules)) }
@@ -226,17 +235,18 @@ struct CaptureStore: Sendable {
       let values = try current.resourceValues(forKeys: [.isSymbolicLinkKey, .isDirectoryKey])
       // These calls follow a link, and would change the person's own file.
       if values.isSymbolicLink != true {
-        try FileManager.default.setAttributes([.immutable: false], ofItemAtPath: current.path)
-        // FAT and exFAT drives have no such rules, and refuse the call.
+        try FileManager.default.setAttributes(
+          [.immutable: false, .appendOnly: false], ofItemAtPath: current.path)
+        // Some drives that can hold a home folder have no such rules, and refuse the call.
         if acl_set_file(current.path, ACL_TYPE_EXTENDED, noRules) != 0, errno != ENOTSUP {
           throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
         }
-        if values.isDirectory == true {
-          let attributes = try FileManager.default.attributesOfItem(atPath: current.path)
-          if let mode = attributes[.posixPermissions] as? Int, mode & 0o200 == 0 {
-            try FileManager.default.setAttributes(
-              [.posixPermissions: mode | 0o200], ofItemAtPath: current.path)
-          }
+        // One of the removed rules can be all that let the person read the original.
+        let needed = values.isDirectory == true ? 0o700 : 0o400
+        let attributes = try FileManager.default.attributesOfItem(atPath: current.path)
+        if let mode = attributes[.posixPermissions] as? Int, mode & needed != needed {
+          try FileManager.default.setAttributes(
+            [.posixPermissions: mode | needed], ofItemAtPath: current.path)
         }
       }
       item = contents?.nextObject() as? URL
@@ -244,8 +254,11 @@ struct CaptureStore: Sendable {
   }
 
   /// Never overwrites: a second `plan.txt` becomes `plan 2.txt`. The copy is made at `partial`, on
-  /// the same volume, and then moved, so a copy that is cut off never looks complete.
-  private func copy(_ source: URL, into directory: URL, by partial: URL) throws -> URL {
+  /// the same volume, and then moved, so a copy that is cut off never looks complete. `prepare` runs
+  /// before the move. The caller removes `partial` when this throws.
+  private func copy(
+    _ source: URL, into directory: URL, by partial: URL, prepare: () throws -> Void
+  ) throws -> URL {
     let fileManager = FileManager.default
     // The system's own errors for these two name the hidden copy and blame the destination.
     guard fileManager.fileExists(atPath: source.path) else {
@@ -257,15 +270,8 @@ struct CaptureStore: Sendable {
     guard fileManager.isReadableFile(atPath: original.path) else {
       throw CocoaError(.fileReadNoPermission, userInfo: [NSFilePathErrorKey: source.path])
     }
-    defer {
-      // After the move, nothing is left here.
-      if fileManager.fileExists(atPath: partial.path) {
-        try? removeProtection(from: partial)
-        try? fileManager.removeItem(at: partial)
-      }
-    }
     try fileManager.copyItem(at: original, to: partial)
-    try removeProtection(from: partial)
+    try prepare()
     // Finder names an alias "plan.md alias", which hides the file's type.
     let name = (original.path == linked.path ? source : original).lastPathComponent as NSString
     var copy = directory.appending(path: name as String)

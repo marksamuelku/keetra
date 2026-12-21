@@ -8,6 +8,16 @@ struct CaptureModelTests {
   private let store = CaptureStore(
     root: .temporaryDirectory.appending(path: "\(UUID().uuidString)/Captures"))
 
+  @Test func aLaunchRemovesACopyThatWasCutOff() async throws {
+    let copying = store.root.appending(path: ".copying")
+    try FileManager.default.createDirectory(
+      at: copying.appending(path: "cut-off"), withIntermediateDirectories: true)
+
+    await model(FakeRecognizer()).load()
+
+    #expect(try FileManager.default.contentsOfDirectory(atPath: copying.path).isEmpty)
+  }
+
   @Test func aFileThatCannotBeCopiedDoesNotStopTheOthers() async throws {
     let model = try await modelWithOpenCapture()
     let file = URL.temporaryDirectory.appending(path: "\(UUID().uuidString).txt")
