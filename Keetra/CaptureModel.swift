@@ -16,7 +16,7 @@ final class CaptureModel {
   }
 
   enum Problem: Equatable {
-    case microphoneRefused
+    case permissionRefused(Permission)
     case noMicrophone
     case cannotStart
     case nothingRecorded
@@ -31,8 +31,6 @@ final class CaptureModel {
     /// One message per file. Each names its file.
     case cannotAddFiles([String])
     case cannotExport(String)
-    case screenRecordingAsked
-    case screenRecordingRefused
     case cannotAddScreenshot
     case cannotStar
     case hotkeysTaken(byTheMac: [Hotkey], byAnotherApp: [Hotkey])
@@ -202,7 +200,7 @@ final class CaptureModel {
     phase = .starting
     clearProblem()
     guard await microphone.requestAccess() else {
-      problem = .microphoneRefused
+      problem = .permissionRefused(.microphone)
       phase = .idle
       return
     }
@@ -337,6 +335,11 @@ final class CaptureModel {
   }
 
   func dismissProblem() { problem = nil }
+
+  /// The person can have granted the permission in System Settings since the notice appeared.
+  func clearPermissionProblem(isGranted: (Permission) -> Bool) {
+    if case .permissionRefused(let permission) = problem, isGranted(permission) { problem = nil }
+  }
 
   func search(_ text: String) {
     query = text
@@ -479,19 +482,9 @@ final class CaptureModel {
   func takeScreenshot() async {
     guard let capture = additionTarget, !isTakingScreenshot else { return }
     clearProblem()
-    guard CGPreflightScreenCaptureAccess() else {
-      // macOS asks the person only the first time, and no public API tells that first time from an
-      // earlier refusal: asking returns false at once in both. So the first notice fits both, and
-      // System Settings opens only from the second press, when macOS no longer asks.
-      let hasAsked = UserDefaults.standard.bool(forKey: "hasAskedForScreenRecording")
-      UserDefaults.standard.set(true, forKey: "hasAskedForScreenRecording")
-      CGRequestScreenCaptureAccess()
-      if hasAsked {
-        problem = .screenRecordingRefused
-        NSWorkspace.shared.open(.screenRecordingSettings)
-      } else {
-        problem = .screenRecordingAsked
-      }
+    guard Permission.screenRecording.isGranted else {
+      problem = .permissionRefused(.screenRecording)
+      Permission.screenRecording.openSettings()
       return
     }
     showRecording()

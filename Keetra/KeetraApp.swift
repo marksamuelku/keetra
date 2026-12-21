@@ -96,7 +96,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
       return event
     }
     // Keetra quits with its last window, and only the main window asks before a recording is lost. So
-    // Settings can't stay open without it.
+    // Settings and the permission helper can't stay open without it.
     NotificationCenter.default.addObserver(
       forName: NSWindow.willCloseNotification, object: nil, queue: .main
     ) { notification in
@@ -106,6 +106,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
         for window in NSApp.windows where window != closing && window.canBecomeMain {
           window.close()
         }
+        PermissionHelper.dismiss()
       }
     }
     let hud = HUDPanel(model: model)
@@ -134,6 +135,10 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
     if !usedByTheMac.isEmpty || !heldByAnotherApp.isEmpty {
       model.showTakenHotkeys(byTheMac: usedByTheMac, byAnotherApp: heldByAnotherApp)
     }
+  }
+
+  func applicationDidBecomeActive(_ notification: Notification) {
+    model.clearPermissionProblem(isGranted: \.isGranted)
   }
 
   /// Asking here, before the quit starts, brings the window back with its notice. The quit's own alert
