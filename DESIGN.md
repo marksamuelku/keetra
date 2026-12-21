@@ -181,9 +181,9 @@ Both show "Paper stack": a voice note with three level bars, on top of another p
   of the active display, never vertical.
 - **Capture row:** title, time, and one line of text, with a small thumbnail when there is a
   screenshot. Selected rows get a `primary-container` fill and no coloured left border.
-- **Pending banner:** above the timeline, "Audio saved — will transcribe once Parakeet finishes
-  downloading", with the download's progress. While macOS prepares the downloaded model: "Audio saved
-  — will transcribe once Parakeet is ready".
+- **Pending banner:** above the timeline, "Will transcribe once Parakeet finishes downloading", with
+  the download's progress. While macOS prepares the downloaded model: "Will transcribe once Parakeet
+  is ready".
 - **Typed note:** a bordered card on `surface` with a "Typed note" label.
 - **Transcript text:** click it to edit in place. Hover shows a `surface` fill, and editing shows the
   system focus ring.

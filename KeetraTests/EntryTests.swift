@@ -4,9 +4,9 @@ import Testing
 @testable import Keetra
 
 struct EntryTests {
-  private func capture(audio: Capture.Audio = .missing, entries: [Entry]) -> Capture {
+  private func capture(duration: TimeInterval? = nil, entries: [Entry]) -> Capture {
     Capture(
-      folder: URL(filePath: "/Captures/One"), startedAt: .now, audio: audio, entries: entries)
+      folder: URL(filePath: "/Captures/One"), startedAt: .now, duration: duration, entries: entries)
   }
 
   @Test func markdownHoldsEveryEntryWithItsTime() {
@@ -38,14 +38,11 @@ struct EntryTests {
     #expect(capture.markdown().contains("File: `files/plan 2.txt`"))
   }
 
-  @Test(arguments: [
-    (Capture.Audio.saved(duration: 10), 4.0, 10.0), (.saved(duration: 10), 12, 12),
-    (.saved(duration: nil), 4, 4),
-  ])
+  @Test(arguments: [(10, 4, 10), (10, 12, 12), (nil, 4, 4)])
   func newEntriesGoAtTheEndOfAFinishedCapture(
-    audio: Capture.Audio, lastEntry: TimeInterval, end: TimeInterval
+    duration: TimeInterval?, lastEntry: TimeInterval, end: TimeInterval
   ) {
     let note = Entry(time: lastEntry, content: .note(text: "a"))
-    #expect(capture(audio: audio, entries: [note]).endTime == end)
+    #expect(capture(duration: duration, entries: [note]).endTime == end)
   }
 }

@@ -31,7 +31,7 @@ struct SpeechModelStatus: View {
   }
 }
 
-/// Says why a saved capture has no final transcript yet.
+/// Says why a capture has no final transcript yet.
 struct PendingBanner: View {
   let step: CaptureModel.TranscriptStep
   let modelStatus: SpeechModel.Status
@@ -41,23 +41,23 @@ struct PendingBanner: View {
     VStack(alignment: .leading, spacing: 8) {
       switch step {
       case .waitingForModel where modelStatus == .failed:
-        Text("Audio saved — Parakeet didn't download")
+        Text("Parakeet didn't download")
         Button("Try again", action: retry).buttonStyle(CapsuleButtonStyle(kind: .record))
       case .waitingForModel:
         Text(
           modelStatus == .preparing
-            ? "Audio saved — will transcribe once Parakeet is ready"
-            : "Audio saved — will transcribe once Parakeet finishes downloading")
+            ? "Will transcribe once Parakeet is ready"
+            : "Will transcribe once Parakeet finishes downloading")
         SpeechModelProgress(status: modelStatus)
         Text(modelStatus.progressLabel).font(.mono.monospacedDigit())
       case .waitingForOtherCaptures:
-        Text("Audio saved — will transcribe after your other captures")
+        Text("Will transcribe after your other captures")
       case .transcribing:
         Text("Transcribing the whole recording…")
         ProgressView().progressViewStyle(.linear).tint(Color.pending)
           .accessibilityLabel("Transcribing")
       case .failed:
-        Text("The final transcript didn't finish. The audio file is still in the capture's folder.")
+        Text("The final transcript didn't finish. You can try again until you quit Keetra.")
         Button("Transcribe again", action: retry)
           .buttonStyle(CapsuleButtonStyle(kind: .record))
       }

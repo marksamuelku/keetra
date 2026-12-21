@@ -21,12 +21,12 @@ The sections below say what is planned; the ticket that builds a part moves it i
 | App | `Keetra/KeetraApp.swift`, `Keetra/MainView.swift` and the views it holds | The entry point and the two-pane window |
 | Theme | `Keetra/Theme.swift`, `Keetra/Fonts/` | `DESIGN.md`'s colour and type tokens, button styles, and the bundled Fraunces (OFL) |
 | Capture model | `Keetra/CaptureModel.swift` | What the window shows: the recording's state, the list, the selection and the current problem |
-| Capture store | `Keetra/CaptureStore.swift` | Reading, writing, recovering and exporting capture folders |
+| Capture store | `Keetra/CaptureStore.swift` | Reading, writing and exporting capture folders |
 | Entries | `Keetra/Entry.swift` | What a timeline entry is, and turning a capture into Markdown |
 | File drops | `Keetra/FileDropTarget.swift` | Files dropped anywhere on the window |
 | HUD | `Keetra/HUD.swift` | The floating bar, in a panel that never takes the focus and shows on every Space |
 | Hotkeys | `Keetra/Hotkey.swift` | Registering the global hotkeys through Carbon, and finding clashes with the Mac's own shortcuts |
-| Recorder | `Keetra/MicrophoneRecorder.swift`, `Keetra/AudioWriter.swift` | The microphone, and writing its buffers to disk off the main thread |
+| Recorder | `Keetra/MicrophoneRecorder.swift`, `Keetra/RecordedAudio.swift` | The microphone, and holding its audio in memory |
 | Speech model | `Keetra/SpeechModel.swift`, `Keetra/Parakeet.swift` | When Parakeet is downloaded, loaded and unloaded, and running it through FluidAudio |
 | Transcript | `Keetra/Transcript.swift` | Grouping words into timeline entries |
 | App icon sources | `design/icon/` | The SVGs that `make icon` exports into `Keetra/Assets.xcassets` |
@@ -40,15 +40,15 @@ time. The list is read from these folders; nothing else stores it.
 
 | File | Holds |
 |---|---|
-| `capture.json` | `startedAt`, and `duration` in seconds once the audio is saved |
-| `audio.m4a` | The finished recording |
-| `recording.caf` | The audio while recording. While it exists, `audio.m4a` is missing or may be cut short |
+| `capture.json` | `startedAt`, and `duration` in seconds once the recording has stopped |
 | `entries.json` | The timeline's entries in time order. Missing until the first one is added |
 | `capture.md` | The same entries as Markdown, with paths relative to the folder. Written from `entries.json` and never read back (`docs/decisions/0003-entries-in-json.md`) |
 | `transcript.json` | The raw transcript: the final pass's entries, in the same format. Never changed after it is written |
-| `.transcript-pending` | Empty. The audio is saved, and the final pass hasn't transcribed it yet |
 | `files/` | Copies of the files the person added |
 | `screenshots/` | Region screenshots, as PNG |
+
+Captures from before 2026-12-21 can also hold `audio.m4a`, `recording.caf` or `.transcript-pending`.
+Keetra leaves them as they are and doesn't read them.
 
 The speech model is in `~/Library/Application Support/Keetra/Models`.
 
@@ -65,23 +65,21 @@ Planned: GitHub Releases, for Sparkle's appcast and app downloads.
 ## Flows
 
 **Recording.** Record creates the folder and `capture.json`, then the microphone's buffers are
-written to `recording.caf` as they arrive. CAF stays readable when the app dies; an unclosed `.m4a`
-doesn't. Stop exports `audio.m4a`, adds the duration to `capture.json` and the
-`.transcript-pending` mark, and deletes `recording.caf` last.
+converted to 16 kHz mono and kept in memory (`RecordedAudio`), about 230 MB an hour. No audio is
+written to disk (`docs/decisions/0008-audio-stays-in-memory.md`). Stop adds the duration to
+`capture.json` and hands the samples to the final pass.
 
-**Recovery.** At launch, every folder that still has a `recording.caf` goes through the same export.
-A file lock on `recording.caf` keeps a second copy of the app, such as a debug build, away from a
-capture that is being recorded or saved. When the export fails, `recording.caf` stays and the next
-launch tries again. A folder without any audio is listed and never removed: another copy of the app
-may be about to record into it.
+**After a crash.** `entries.json` holds the live text, notes and files saved so far, and
+`capture.json` has no duration. The next launch lists the capture like any other and repairs nothing.
+A quit during a recording saves the duration first.
 
 **Adding.** A note or file gets the recording's current time, or the end of a finished capture. A file
 is first copied into `files/` under a hidden name, then renamed, so a copy that is cut off never looks
 complete. Then `capture.md` and, last, `entries.json` are written.
 
-**Live text.** While recording, `Parakeet` reads `recording.caf` as it grows and gives it to
-FluidAudio in 3-second chunks. It starts from the beginning of the file, so speech from before the
-model was loaded isn't lost. The chunks are in memory, and are saved in `entries.json` at Stop.
+**Live text.** While recording, `Parakeet` reads `RecordedAudio` as it grows and FluidAudio
+transcribes it in 3-second chunks. It starts from the beginning, so speech from before the model was
+loaded isn't lost. Every update of the chunks is saved in `entries.json`.
 
 **Screenshot.** The time is read when the person asks, before the selection. macOS's
 `screencapture -i` writes the region to a temporary folder; Escape writes nothing, and nothing is
@@ -89,15 +87,16 @@ added. The image is then copied into `screenshots/` like a file. Without Screen 
 permission, the first press asks macOS and shows a notice, and later presses open its System
 Settings page.
 
-**Final pass.** Every capture with a `.transcript-pending` mark is transcribed from `audio.m4a`,
-newest first: at launch, when a recording starts (it loads the model), after Stop, and when a person
-retries. `transcript.json` is written first, then `capture.md` and `entries.json`, where the new
-entries replace the chunks. The mark is removed last. Without a model, or when the pass fails, the
-mark and the chunks stay.
+**Final pass.** `CaptureModel` holds the samples of every stopped recording until they are
+transcribed, newest first: after Stop, when a recording starts (it loads the model), and when a
+person retries. `transcript.json` is written first, then `capture.md` and `entries.json`, where the
+new entries replace the chunks. Then the samples are dropped. Without a model, or when the pass
+fails, the samples and the chunks stay until Keetra quits. While samples wait, closing the window or
+quitting asks first.
 
 **Times.** Every entry counts from the moment the microphone runs. Notes and files take the length
-of the audio saved so far, and transcript text its place in that audio, so both skip the time no
-audio is saved, such as while the Mac sleeps.
+of the audio so far, and transcript text its place in that audio, so both skip the time no audio
+arrives, such as while the Mac sleeps.
 `capture.json`'s `startedAt` is when the person pressed Record, which can be seconds earlier.
 
 **Model memory.** `SpeechModel` loads Parakeet for the first user, a recording or a final pass, and

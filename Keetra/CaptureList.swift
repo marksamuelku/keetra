@@ -65,7 +65,7 @@ private struct CaptureRow: View {
           .foregroundStyle(Color.onSurface)
         HStack(spacing: 8) {
           Text(capture.startedAt, format: .dateTime.hour().minute())
-          Text(capture.audio.summary)
+          Text(capture.duration?.timestamp ?? "Unknown length")
         }
         .font(.mono)
         .foregroundStyle(Color.onSurfaceMuted)
@@ -88,16 +88,5 @@ private struct CaptureRow: View {
     capture.entries.lazy.compactMap { entry in
       if case .screenshot(let path) = entry.content { path } else { nil }
     }.first
-  }
-}
-
-extension Capture.Audio {
-  var summary: String {
-    switch self {
-    case .saved(let duration?): duration.timestamp
-    case .saved(nil): "Unknown length"
-    case .unfinished: "Not finished"
-    case .missing: "No audio"
-    }
   }
 }
