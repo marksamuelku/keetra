@@ -104,6 +104,7 @@ struct CaptureStore: Sendable {
   /// Finishes the captures that a quit or crash interrupted. Returns an error for each one that
   /// couldn't be finished; its working audio is kept.
   func recoverInterrupted() async throws -> [any Error] {
+    removeCutOffCopies()
     var failures: [any Error] = []
     for capture in try await captures() where capture.audio == .unfinished {
       do {
@@ -154,14 +155,14 @@ struct CaptureStore: Sendable {
 
   /// Copies a file into the capture's folder. `add` then puts it in the timeline.
   func copyFile(_ file: URL, into capture: Capture) async throws -> Entry.Content {
-    let copy = try copy(file, into: subfolder(filesFolder(in: capture.folder)))
+    let copy = try copyWhole(file, into: subfolder(filesFolder(in: capture.folder)))
     let size = try copy.resourceValues(forKeys: [.fileSizeKey]).fileSize
     return .file(path: "files/\(copy.lastPathComponent)", size: size.map(Int64.init))
   }
 
   /// Copies an image into the capture's `screenshots/`. `add` then puts it in the timeline.
   func copyScreenshot(_ image: URL, into capture: Capture) throws -> Entry.Content {
-    let copy = try copy(image, into: subfolder(capture.folder.appending(path: "screenshots")))
+    let copy = try copyWhole(image, into: subfolder(capture.folder.appending(path: "screenshots")))
     return .screenshot(path: "screenshots/\(copy.lastPathComponent)")
   }
 
@@ -180,13 +181,65 @@ struct CaptureStore: Sendable {
   }
 
   func export(_ capture: Capture, to directory: URL) async throws {
-    _ = try copy(capture.folder, into: directory)
+    _ = try copy(
+      capture.folder, into: directory, by: directory.appending(path: ".\(UUID().uuidString)"))
   }
 
-  /// Never overwrites: a second `plan.txt` becomes `plan 2.txt`.
-  private func copy(_ source: URL, into directory: URL) throws -> URL {
+  /// Copies outside the capture first, so a copy cut off by a quit or a crash is never in an export.
+  private func copyWhole(_ source: URL, into directory: URL) throws -> URL {
+    let staging = copyingFolder.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: staging) }
+    let lock = try FileHandle.recordingLock(on: staging)
+    defer { try? lock.close() }
+    return try copy(source, into: directory, by: staging.appending(path: "copy"))
+  }
+
+  private func removeCutOffCopies() {
+    let folders =
+      (try? FileManager.default.contentsOfDirectory(
+        at: copyingFolder, includingPropertiesForKeys: nil)) ?? []
+    for folder in folders {
+      do {
+        let lock = try FileHandle.recordingLock(on: folder)
+        defer { try? lock.close() }
+        try removeProtection(from: folder)
+        try FileManager.default.removeItem(at: folder)
+      } catch let error as POSIXError where error.code == .EAGAIN {
+        // Another copy of Keetra is still copying into it.
+        continue
+      } catch {
+        Self.logger.error("Couldn't remove a copy that was cut off: \(error)")
+      }
+    }
+  }
+
+  /// Lets a copy be moved and deleted. Files locked in Finder stay locked when copied. So does the
+  /// rule against deleting that macOS puts on folders such as Desktop.
+  private func removeProtection(from copy: URL) throws {
+    let noRules = acl_init(0)
+    defer { acl_free(UnsafeMutableRawPointer(noRules)) }
+    var item: URL? = copy
+    let contents = FileManager.default.enumerator(
+      at: copy, includingPropertiesForKeys: [.isSymbolicLinkKey])
+    while let current = item {
+      // Both calls follow a link, and would change the person's own file.
+      if try current.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink != true {
+        try FileManager.default.setAttributes([.immutable: false], ofItemAtPath: current.path)
+        // FAT and exFAT drives have no such rules, and refuse the call.
+        if acl_set_file(current.path, ACL_TYPE_EXTENDED, noRules) != 0, errno != ENOTSUP {
+          throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        }
+      }
+      item = contents?.nextObject() as? URL
+    }
+  }
+
+  /// Never overwrites: a second `plan.txt` becomes `plan 2.txt`. The copy is made at `partial`, on
+  /// the same volume, and then moved, so a copy that is cut off never looks complete.
+  private func copy(_ source: URL, into directory: URL, by partial: URL) throws -> URL {
     let fileManager = FileManager.default
-    // The system's own errors for these two name the temporary copy and blame the destination.
+    // The system's own errors for these two name the hidden copy and blame the destination.
     guard fileManager.fileExists(atPath: source.path) else {
       throw CocoaError(.fileReadNoSuchFile, userInfo: [NSFilePathErrorKey: source.path])
     }
@@ -196,24 +249,11 @@ struct CaptureStore: Sendable {
     guard fileManager.isReadableFile(atPath: original.path) else {
       throw CocoaError(.fileReadNoPermission, userInfo: [NSFilePathErrorKey: source.path])
     }
-    // In the system's temporary items on the same volume first, so a copy cut off by a quit or a
-    // crash never looks complete, and is never left in a capture for an export to take along.
-    let staging = try fileManager.url(
-      for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: directory, create: true)
-    defer { try? fileManager.removeItem(at: staging) }
+    defer { try? fileManager.removeItem(at: partial) }
+    try fileManager.copyItem(at: original, to: partial)
+    try removeProtection(from: partial)
     // Finder names an alias "plan.md alias", which hides the file's type.
     let name = (original.path == linked.path ? source : original).lastPathComponent as NSString
-    let partial = staging.appending(path: name as String)
-    try fileManager.copyItem(at: original, to: partial)
-    // A file locked in Finder stays locked when copied, and then can't be moved.
-    try fileManager.setAttributes([.immutable: false], ofItemAtPath: partial.path)
-    // macOS keeps the Desktop, Documents and Downloads folders from being deleted, the copy keeps
-    // that rule, and it blocks the move too.
-    let noRules = acl_init(0)
-    defer { acl_free(UnsafeMutableRawPointer(noRules)) }
-    if acl_set_file(partial.path, ACL_TYPE_EXTENDED, noRules) != 0 {
-      throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
-    }
     var copy = directory.appending(path: name as String)
     var number = 1
     while true {
@@ -272,6 +312,8 @@ struct CaptureStore: Sendable {
     try encoder.encode(metadata).write(to: metadataFile(in: folder), options: .atomic)
   }
 
+  /// Hidden, so it isn't listed as a capture.
+  private var copyingFolder: URL { root.appending(path: ".copying") }
   private func metadataFile(in folder: URL) -> URL { folder.appending(path: "capture.json") }
   private func entriesFile(in folder: URL) -> URL { folder.appending(path: "entries.json") }
   private func pendingMark(in folder: URL) -> URL { folder.appending(path: ".transcript-pending") }
@@ -279,9 +321,9 @@ struct CaptureStore: Sendable {
 }
 
 extension FileHandle {
-  /// Marks a file as being recorded into, across processes, until the handle closes. The system
-  /// closes it when the process ends, so a crash never leaves a lock behind. Throws `EAGAIN` when
-  /// another handle holds the lock.
+  /// Marks a file as being recorded into, or a folder as being copied into, across processes, until
+  /// the handle closes. The system closes it when the process ends, so a crash never leaves a lock
+  /// behind. Throws `EAGAIN` when another handle holds the lock.
   static func recordingLock(on file: URL) throws -> FileHandle {
     let descriptor = open(file.path, O_RDONLY | O_EXLOCK | O_NONBLOCK | O_CLOEXEC)
     if descriptor < 0 { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
