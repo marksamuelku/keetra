@@ -28,8 +28,9 @@ struct FileDropTarget: NSViewRepresentable {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
     override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
-      target.isTargeted = target.isEnabled
-      return target.isEnabled ? .copy : []
+      let isAccepted = target.isEnabled && sender.draggingSourceOperationMask.contains(.copy)
+      target.isTargeted = isAccepted
+      return isAccepted ? .copy : []
     }
 
     override func draggingExited(_ sender: (any NSDraggingInfo)?) { target.isTargeted = false }

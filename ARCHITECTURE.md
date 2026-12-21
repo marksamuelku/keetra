@@ -26,6 +26,7 @@ The sections below say what is planned; the ticket that builds a part moves it i
 | Entries | `Keetra/Entry.swift` | What a timeline entry is, and turning a capture into Markdown |
 | File drops | `Keetra/FileDropTarget.swift` | Files dropped anywhere on the window |
 | HUD | `Keetra/HUD.swift` | The floating bar, in a panel that never takes the focus and shows on every Space |
+| Permissions | `Keetra/Permission.swift`, `Keetra/PermissionHelper.swift` | Reading the Microphone and Screen Recording permissions, opening their System Settings pages, and the panel the person drags Keetra from |
 | Hotkeys | `Keetra/GlobalHotkeys.swift`, `Keetra/Hotkey.swift` | Registering the global hotkeys through Carbon, changing and saving them, and finding clashes with other apps and the Mac's own shortcuts |
 | Settings | `Keetra/SettingsView.swift`, `Keetra/HotkeySettings.swift` | The Settings window: launch at login through `SMAppService`, whose state is read from the system and not stored, and the hotkey recorder |
 | Recorder | `Keetra/MicrophoneRecorder.swift`, `Keetra/RecordedAudio.swift` | The microphone, and holding its audio in memory |
@@ -101,8 +102,11 @@ loaded isn't lost. Every update of the chunks is saved in `entries.json`.
 **Screenshot.** The time is read when the person asks, before the selection. macOS's
 `screencapture -i` writes the region to a temporary folder; Escape writes nothing, and nothing is
 added. The image is then copied into `screenshots/` like a file. Without Screen Recording
-permission, the first press asks macOS and shows a notice, and later presses open its System
-Settings page.
+permission, a press shows a notice and opens its System Settings page, with the permission helper
+beside it.
+
+**Permissions.** Keetra reads a refused permission again each time it becomes active, and drops the
+notice once the permission is granted. The permission helper reads it every second while it is open.
 
 **Final pass.** `CaptureModel` holds the samples of every stopped recording until they are
 transcribed, newest first: after Stop, when a recording starts (it loads the model), and when a
