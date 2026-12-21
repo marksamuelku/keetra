@@ -58,7 +58,7 @@ final class CaptureModel {
     let duration: TimeInterval
     let samples: [Float]
     /// Whether the live text and the length are on disk.
-    let isSaved: Bool
+    var isSaved: Bool
     var hasFailed = false
   }
 
@@ -222,6 +222,8 @@ final class CaptureModel {
     selection = nil
     await recorder.stop()
     following?.cancel()
+    // Before the save, so what is read here can't replace a capture that Stop couldn't save.
+    if isListUnreadable { await reload() }
     let duration = recorder.audio.duration
     var isSaved = false
     do {
@@ -235,8 +237,10 @@ final class CaptureModel {
     pending.append(
       PendingTranscript(
         capture: capture, duration: duration, samples: recorder.audio.samples, isSaved: isSaved))
+    isSavingChunksFailing = false
+    clearSaveNotice()
     // Reading the others again could bring back text from before a final pass that ends meanwhile.
-    if isListUnreadable { await reload() } else { captures.append(capture) }
+    captures = captures.filter { $0.id != capture.id } + [capture]
     // The person may have opened another capture during the save, and be writing a note in it.
     if selection == nil { selection = capture.id }
     phase = .idle
@@ -423,6 +427,12 @@ final class CaptureModel {
   }
 
   private func add(_ entry: Entry, to capture: Capture) throws {
+    // Or the entries on disk, which the list takes below, would miss the live text.
+    if let index = pending.firstIndex(where: { $0.capture.id == capture.id && !$0.isSaved }) {
+      _ = try saveRecording(pending[index].capture, duration: pending[index].duration)
+      pending[index].isSaved = true
+      clearSaveNotice()
+    }
     let entries = try store.add(entry, to: capture)
     if capture.id == current?.capture.id {
       current?.capture.entries = entries
@@ -437,6 +447,14 @@ final class CaptureModel {
     return try store.saveChunks(capture.entries.filter(\.isTranscript), to: capture)
   }
 
+  /// Takes the notice away once every recording is on disk.
+  private func clearSaveNotice() {
+    guard problem == .cannotSave, !isSavingChunksFailing, pending.allSatisfy(\.isSaved) else {
+      return
+    }
+    problem = nil
+  }
+
   /// Saves the live text as it changes, because it is all that a crash leaves of the recording.
   private func followSpeech(in capture: Capture, audio: RecordedAudio) async {
     do {
@@ -447,6 +465,7 @@ final class CaptureModel {
           try store.saveChunks(chunks, to: capture)
           hasSavedChunks = !chunks.isEmpty
           isSavingChunksFailing = false
+          clearSaveNotice()
         } catch {
           // The next update saves them all again, so only the first failure shows a notice.
           logger.error("Couldn't save the live chunks: \(error)")
@@ -484,6 +503,7 @@ final class CaptureModel {
           captures[index].entries = entries
         }
         pending.removeAll { $0.capture.id == capture.id }
+        clearSaveNotice()
       } catch is SpeechModel.LoadFailure {
         return
       } catch is CancellationError {

@@ -72,7 +72,7 @@ Planned: GitHub Releases, for Sparkle's appcast and app downloads.
 converted to 16 kHz mono and kept in memory (`RecordedAudio`), about 230 MB an hour. No audio is
 written to disk (`docs/decisions/0008-audio-stays-in-memory.md`). Stop adds the duration to
 `capture.json`, saves the live text again and hands the samples to the final pass. When Stop can't
-save, the final pass saves the duration, and a quit before that tries both again.
+save, the final pass saves the duration, and an added entry or a quit before that tries both again.
 
 **After a crash.** `entries.json` holds the live text, notes and files saved so far, and
 `capture.json` has no duration. The next launch lists the capture like any other. The only thing it

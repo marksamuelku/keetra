@@ -233,11 +233,14 @@ struct CaptureModelTests {
     await recording.value
 
     #expect(try await store.captures().map(\.entries) == [[live]])
+    #expect(model.problem == nil)
   }
 
   @Test func theFinalPassSavesALengthThatStopCouldNot() async throws {
-    let model = model(FakeRecognizer(), microphone: FakeMicrophone())
-    let folder = try await recordCaptureThatStopCannotSave(with: model)
+    let recognizer = FakeRecognizer(holdsLiveText: true)
+    let model = model(recognizer, microphone: FakeMicrophone())
+    await model.load()
+    let folder = try await recordCaptureThatStopCannotSave(with: model, recognizer)
     #expect(model.problem == .cannotSave)
     #expect(try await store.captures().map(\.duration) == [nil])
 
@@ -247,11 +250,50 @@ struct CaptureModelTests {
     #expect(saved.folder.lastPathComponent == folder.lastPathComponent)
     #expect(try #require(saved.duration) > 0.9)
     #expect(saved.entries == [final])
+    #expect(model.problem == nil)
+  }
+
+  @Test func aNoteKeepsTheLiveTextThatStopCouldNotSave() async throws {
+    let recognizer = FakeRecognizer(failingPasses: 1, holdsLiveText: true)
+    let model = model(recognizer, microphone: FakeMicrophone())
+    await model.load()
+    _ = try await recordCaptureThatStopCannotSave(with: model, recognizer)
+
+    #expect(model.addNote("a"))
+
+    let entries = try #require(model.selectedCapture).entries
+    #expect(entries.map(\.content) == [live.content, .note(text: "a")])
+    let saved = try #require(try await store.captures().first)
+    #expect(saved.entries == entries)
+    #expect(try #require(saved.duration) > 0.9)
+  }
+
+  @Test func aCaptureThatStopCannotSaveIsShownWholeAfterAnUnreadableList() async throws {
+    try FileManager.default.createDirectory(
+      at: store.root.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try Data().write(to: store.root)
+    let recognizer = FakeRecognizer(holdsLiveText: true)
+    let model = model(recognizer, microphone: FakeMicrophone())
+    await model.load()
+    #expect(model.isListUnreadable)
+    try FileManager.default.removeItem(at: store.root)
+    let other = try store.create(startedAt: .now)
+
+    let folder = try await recordCaptureThatStopCannotSave(with: model, recognizer)
+
+    #expect(Set(model.captures.map(\.id)) == [other.id, folder.lastPathComponent])
+    #expect(model.selectedCapture?.entries == [live])
+    #expect(try #require(model.selectedCapture?.duration) > 0.9)
+    await model.retryTranscripts()
+    #expect(model.selectedCapture?.entries == [final])
+    #expect(try #require(model.selectedCapture?.duration) > 0.9)
   }
 
   @Test func quittingSavesTheLengthThatStopCouldNot() async throws {
-    let model = model(FakeRecognizer(failingPasses: 1), microphone: FakeMicrophone())
-    _ = try await recordCaptureThatStopCannotSave(with: model)
+    let recognizer = FakeRecognizer(failingPasses: 1, holdsLiveText: true)
+    let model = model(recognizer, microphone: FakeMicrophone())
+    await model.load()
+    _ = try await recordCaptureThatStopCannotSave(with: model, recognizer)
 
     model.saveBeforeQuit()
 
@@ -520,13 +562,17 @@ struct CaptureModelTests {
     await recording.value
   }
 
-  /// Returns the capture's folder, which can be written to again.
-  private func recordCaptureThatStopCannotSave(with model: CaptureModel) async throws -> URL {
-    await model.load()
+  /// The recognizer must hold its live text, so none is saved. Returns the capture's folder, which
+  /// can be written to again.
+  private func recordCaptureThatStopCannotSave(
+    with model: CaptureModel, _ recognizer: FakeRecognizer
+  ) async throws -> URL {
     let recording = Task { await model.record() }
-    while model.recordingCapture?.entries != [live] { try await Task.sleep(for: .milliseconds(5)) }
+    while !model.isRecording { try await Task.sleep(for: .milliseconds(5)) }
     let folder = try #require(model.recordingCapture).folder
     try setWritable(false, folder)
+    await recognizer.releaseLiveText()
+    while model.recordingCapture?.entries != [live] { try await Task.sleep(for: .milliseconds(5)) }
     await model.stop()
     await recording.value
     try setWritable(true, folder)
