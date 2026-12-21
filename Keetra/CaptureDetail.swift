@@ -291,7 +291,7 @@ private struct EntryRow: View {
 
   private var thumbnail: ScreenshotThumbnail? {
     screenshotIndex.map {
-      ScreenshotThumbnail(screenshots: screenshots, index: $0)
+      ScreenshotThumbnail(capture: capture.id, screenshots: screenshots, index: $0)
     }
   }
 }

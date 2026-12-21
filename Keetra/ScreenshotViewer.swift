@@ -3,6 +3,8 @@ import SwiftUI
 extension EnvironmentValues {
   /// The screenshot open over the whole window.
   @Entry var openScreenshot: Binding<ScreenshotViewer.Opening?> = .constant(nil)
+  /// The screenshot whose thumbnail has the focus.
+  @Entry var focusedScreenshot: FocusState<ScreenshotViewer.Opening?>.Binding?
 }
 
 struct ScreenshotViewer: View {
@@ -12,17 +14,16 @@ struct ScreenshotViewer: View {
     case unreadable
   }
 
-  struct Opening {
-    /// Every screenshot of the capture, in timeline order.
-    let screenshots: [URL]
+  struct Opening: Hashable {
+    let capture: Capture.ID
+    /// Its place among the capture's screenshots.
     let index: Int
-    /// Runs after the viewer closes, to give the focus back to the thumbnail that opened it.
-    let returnFocus: @MainActor @Sendable () -> Void
   }
 
   let model: CaptureModel
-  let screenshots: [URL]
+  let capture: Capture.ID
   let close: () -> Void
+  @State private var screenshots: [URL]
   @State private var index: Int
   @State private var picture = Picture.loading
   @State private var zoom: CGFloat = 1
@@ -36,8 +37,9 @@ struct ScreenshotViewer: View {
 
   init(model: CaptureModel, opening: Opening, close: @escaping () -> Void) {
     self.model = model
-    screenshots = opening.screenshots
+    capture = opening.capture
     self.close = close
+    _screenshots = State(initialValue: model.capture(opening.capture)?.screenshots ?? [])
     _index = State(initialValue: opening.index)
   }
 
@@ -121,6 +123,11 @@ struct ScreenshotViewer: View {
     // hidden ones. The toolbar's buttons all have their own shortcuts.
     .onKeyPress(keys: [.tab, KeyEquivalent("\u{19}")]) { _ in .handled }
     .onAppear { isFocused = true }
+    .onChange(of: model.capture(capture)?.screenshots ?? []) { _, current in
+      // The capture is gone while Stop saves it, and a restored backup can hold fewer. The open
+      // picture must stay in the list.
+      if current.count >= screenshots.count { screenshots = current }
+    }
     .task(id: index) {
       picture = .loading
       let file = screenshots[index]
@@ -230,18 +237,26 @@ private struct IconButtonStyle: ButtonStyle {
 
 /// A timeline thumbnail that opens the screenshot viewer.
 struct ScreenshotThumbnail: View {
+  let capture: Capture.ID
   let screenshots: [URL]
   let index: Int
   @Environment(\.openScreenshot) private var openScreenshot
-  @FocusState private var isFocused: Bool
+  @Environment(\.focusedScreenshot) private var focusedScreenshot
 
   var body: some View {
+    if let focusedScreenshot {
+      thumbnail.focused(focusedScreenshot, equals: opening)
+    } else {
+      thumbnail
+    }
+  }
+
+  private var thumbnail: some View {
     Thumbnail(image: screenshots[index], width: 56)
       // A very wide screenshot's thumbnail is only a few points high.
       .frame(minHeight: 24)
       .contentShape(.rect)
       .focusable()
-      .focused($isFocused)
       .onTapGesture(perform: open)
       .onKeyPress(keys: [.space, .return]) { _ in
         open()
@@ -252,9 +267,7 @@ struct ScreenshotThumbnail: View {
       }
   }
 
-  private func open() {
-    openScreenshot.wrappedValue = .init(screenshots: screenshots, index: index) {
-      isFocused = true
-    }
-  }
+  private var opening: ScreenshotViewer.Opening { .init(capture: capture, index: index) }
+
+  private func open() { openScreenshot.wrappedValue = opening }
 }

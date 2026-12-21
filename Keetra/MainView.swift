@@ -4,6 +4,8 @@ struct MainView: View {
   let model: CaptureModel
   @State private var isDropTargeted = false
   @State private var screenshot: ScreenshotViewer.Opening?
+  /// By name, because the timeline and its thumbnails are built again when a recording stops.
+  @FocusState private var focusedScreenshot: ScreenshotViewer.Opening?
   @State private var quitAnswer: Timer?
 
   var body: some View {
@@ -23,12 +25,13 @@ struct MainView: View {
     .foregroundStyle(Color.onSurface)
     .tint(Color.accent)
     .environment(\.openScreenshot, $screenshot)
+    .environment(\.focusedScreenshot, $focusedScreenshot)
     .overlay {
       if let screenshot {
         ScreenshotViewer(model: model, opening: screenshot) {
           self.screenshot = nil
           // In the next update, once the viewer has let go of the focus.
-          DispatchQueue.main.async(execute: screenshot.returnFocus)
+          DispatchQueue.main.async { focusedScreenshot = screenshot }
         }
       }
     }
