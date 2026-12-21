@@ -677,6 +677,31 @@ struct CaptureModelTests {
     #expect(try #require(model.selectedCapture?.duration) > 0.9)
   }
 
+  @Test func anExportHoldsTheLiveTextThatStopCouldNotSave() async throws {
+    let recognizer = FakeRecognizer(failingPasses: 1, holdsLiveText: true)
+    let model = model(recognizer, microphone: FakeMicrophone())
+    await model.load()
+    let folder = try await recordCaptureThatStopCannotSave(with: model, recognizer)
+    let capture = try #require(model.captures.first)
+    let directory = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+
+    try setWritable(false, folder)
+    #expect(await !model.export(capture, to: directory))
+    try setWritable(true, folder)
+    guard case .cannotExport = model.problem else {
+      Issue.record("No problem is shown")
+      return
+    }
+    #expect(try contents(of: directory).isEmpty)
+
+    #expect(await model.export(capture, to: directory))
+    let exported = try #require(try await CaptureStore(root: directory).captures().first)
+    #expect(exported.entries == [live])
+    #expect(try #require(exported.duration) > 0.9)
+    #expect(model.quitRisk == .finalTranscript)
+  }
+
   @Test func quittingSavesTheLengthThatStopCouldNot() async throws {
     let recognizer = FakeRecognizer(failingPasses: 1, holdsLiveText: true)
     let model = model(recognizer, microphone: FakeMicrophone())

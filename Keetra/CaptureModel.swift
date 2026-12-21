@@ -569,6 +569,10 @@ final class CaptureModel {
     runningExports += 1
     defer { runningExports -= 1 }
     do {
+      // Or the copy would miss live text that is on screen.
+      if let waiting = pending.firstIndex(where: { $0.capture.id == capture.id && !$0.isSaved }) {
+        _ = try savePending(at: waiting)
+      }
       try await store.export(capture, to: directory)
       return true
     } catch {
