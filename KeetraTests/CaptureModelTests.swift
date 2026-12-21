@@ -985,6 +985,45 @@ struct CaptureModelTests {
     #expect(try await store.captures().first?.entries.contains(corrected) == true)
   }
 
+  @Test func aRetriedCorrectionKeepsAnotherNoticeUntilItIsDismissed() async throws {
+    let (model, capture) = try await modelWithTranscript()
+    try setWritable(false, capture.folder)
+    defer { try? setWritable(true, capture.folder) }
+    let hotkeys = CaptureModel.Problem.hotkeysTaken(
+      byTheMac: [], byAnotherApp: [Hotkey.star.defaultKeys])
+    let unsaved = CaptureModel.Problem.cannotEditTranscript(
+      time: 1, startedAt: capture.startedAt, .cannotWrite)
+    correct(capture, in: model)
+    model.showTakenHotkeys(byTheMac: [], byAnotherApp: [Hotkey.star.defaultKeys])
+
+    #expect(!model.finishTranscriptEdit())
+    model.selection = nil
+    #expect(model.problem == hotkeys)
+    model.dismissProblem()
+    #expect(model.problem == unsaved)
+    model.dismissProblem()
+    #expect(model.problem == nil)
+  }
+
+  @Test(arguments: [0, 1, 2])
+  func whatAnUnsavedCorrectionStopsSaysWhereItIs(action: Int) async throws {
+    let (model, capture) = try await modelWithTranscript()
+    try setWritable(false, capture.folder)
+    defer { try? setWritable(true, capture.folder) }
+    correct(capture, in: model)
+    model.showTakenHotkeys(byTheMac: [], byAnotherApp: [Hotkey.star.defaultKeys])
+
+    switch action {
+    case 0: model.startTranscriptEdit(at: 5, text: "Other.", in: capture)
+    case 1: #expect(model.markdown(of: capture) == nil)
+    default: model.submitTranscriptEdit()
+    }
+
+    #expect(
+      model.problem
+        == .cannotEditTranscript(time: 1, startedAt: capture.startedAt, .cannotWrite))
+  }
+
   @Test func aCancelledQuitKeepsKeetraOpenOnceTheCorrectionCanBeSaved() async throws {
     let (model, capture) = try await modelWithTranscript()
     correct(capture, in: model)

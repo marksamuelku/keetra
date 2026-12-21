@@ -316,7 +316,7 @@ private struct TranscriptText: View {
         .accessibilityLabel("Transcript text")
         .font(.bodyText)
         .focused($isFocused)
-        .onSubmit(finish)
+        .onSubmit(submit)
         // Return and the keypad's Enter. Left to AppKit, they select all of the text, and after a
         // failed save the next key would replace it.
         .onKeyPress(keys: [.return, "\u{3}"]) { press in
@@ -324,7 +324,7 @@ private struct TranscriptText: View {
           guard !press.modifiers.contains(.option), editor.textView?.hasMarkedText() != true else {
             return .ignored
           }
-          finish()
+          submit()
           return .handled
         }
         .onExitCommand { model.cancelTranscriptEdit() }
@@ -387,6 +387,10 @@ private struct TranscriptText: View {
     DispatchQueue.main.async {
       isFocused = true
     }
+  }
+
+  private func submit() {
+    if isEditing { model.submitTranscriptEdit() }
   }
 
   private func finish() {

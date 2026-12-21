@@ -89,7 +89,15 @@ final class CaptureModel {
   static let levelCount = 32
 
   private(set) var phase = Phase.loading
-  private(set) var problem: Problem?
+  /// The notice on screen. One about an open correction waits behind any other: each click outside its
+  /// field tries to save it again, and would hide a notice the person hasn't read.
+  private(set) var problem: Problem? {
+    get { otherProblem ?? correctionProblem }
+    set { otherProblem = newValue }
+  }
+  private var otherProblem: Problem?
+  /// Why the open correction couldn't be saved.
+  private var correctionProblem: Problem?
   private(set) var captures: [Capture] = [] {
     didSet { indexCaptures() }
   }
@@ -351,7 +359,9 @@ final class CaptureModel {
     await transcribePending()
   }
 
-  func dismissProblem() { problem = nil }
+  func dismissProblem() {
+    if otherProblem == nil { correctionProblem = nil } else { otherProblem = nil }
+  }
 
   /// The person can have granted the permission in System Settings since the notice appeared.
   func clearPermissionProblem(isGranted: (Permission) -> Bool) {
@@ -393,13 +403,15 @@ final class CaptureModel {
   /// Opens a transcript entry for correction. An open correction is saved first, and stays open when
   /// that fails.
   func startTranscriptEdit(at time: TimeInterval, text: String, in capture: Capture) {
-    guard finishTranscriptEdit() else { return }
+    guard submitTranscriptEdit() else { return }
     transcriptDraft = text
     transcriptEdit = TranscriptEdit(capture: capture.id, time: time)
   }
 
   func cancelTranscriptEdit() {
     transcriptEdit = nil
+    correctionProblem = nil
+    // One about raw text that couldn't be put back.
     if case .cannotEditTranscript = problem { problem = nil }
   }
 
@@ -409,12 +421,22 @@ final class CaptureModel {
   func finishTranscriptEdit() -> Bool {
     guard let edit = transcriptEdit else { return true }
     if let capture = captureToCorrect,
-      !saveTranscriptText(transcriptDraft, at: edit.time, in: capture)
+      let failure = saveTranscriptText(transcriptDraft, at: edit.time, in: capture)
     {
+      correctionProblem = failure
       return false
     }
     cancelTranscriptEdit()
     return true
+  }
+
+  /// Saves the open correction for something the person asked for that can't happen without it. A
+  /// failure shows its notice in place of any other, or nothing would say why nothing happened.
+  @discardableResult
+  func submitTranscriptEdit() -> Bool {
+    if finishTranscriptEdit() { return true }
+    problem = nil
+    return false
   }
 
   /// The capture whose text the open correction changes. Nil when there is nothing to save.
@@ -429,29 +451,32 @@ final class CaptureModel {
   func restoreRawText(at time: TimeInterval, in capture: Capture) {
     guard let raw = rawText(at: time, in: capture) else { return }
     clearProblem()
-    _ = saveTranscriptText(raw, at: time, in: capture)
+    if let failure = saveTranscriptText(raw, at: time, in: capture) { problem = failure }
   }
 
   /// Nil when the capture has a correction that can't be saved, because the copy would miss it.
   func markdown(of capture: Capture) -> String? {
-    guard finishTranscriptEdit() || transcriptEdit?.capture != capture.id else { return nil }
+    guard finishTranscriptEdit() || transcriptEdit?.capture != capture.id else {
+      problem = nil
+      return nil
+    }
     return captures.first { $0.id == capture.id }?.markdown(root: capture.folder)
   }
 
+  /// Returns what went wrong, or nil once the text is saved.
   private func saveTranscriptText(_ text: String, at time: TimeInterval, in capture: Capture)
-    -> Bool
+    -> Problem?
   {
     do {
       let entries = try store.editTranscript(at: time, to: text, in: capture)
       if let index = captures.firstIndex(where: { $0.id == capture.id }) {
         captures[index].entries = entries
       }
-      return true
+      return nil
     } catch {
       logger.error("Couldn't save corrected transcript text: \(error)")
-      problem = .cannotEditTranscript(
+      return .cannotEditTranscript(
         time: time, startedAt: capture.startedAt, SaveFailure(error))
-      return false
     }
   }
 
