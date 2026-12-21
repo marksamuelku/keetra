@@ -58,9 +58,9 @@ final class PermissionHelper {
   private var tasks: [Task<Void, Never>] = []
 
   private init() {
-    title.font = .systemFont(ofSize: 14, weight: .semibold)
+    title.font = NSFont(name: "Geist-SemiBold", size: 14)
     title.textColor = NSColor(.onSurface)
-    subtitle.font = .systemFont(ofSize: 13)
+    subtitle.font = NSFont(name: "Geist-Regular", size: 13)
     subtitle.textColor = NSColor(.onSurfaceMuted)
     let closeButton = NSHostingView(
       rootView: Button { [unowned self] in
@@ -98,7 +98,7 @@ final class PermissionHelper {
     background.fillColor = NSColor(.surfaceCard)
     background.borderColor = NSColor(.outline)
     background.borderWidth = 1
-    background.cornerRadius = 12
+    background.cornerRadius = Radius.large
     background.contentViewMargins = .zero
     background.contentView = content
     panel.contentView = background
@@ -242,7 +242,7 @@ private final class DragTile: NSStackView, NSDraggingSource {
   init() {
     super.init(frame: .zero)
     let name = NSTextField(labelWithString: "Keetra")
-    name.font = .systemFont(ofSize: 14, weight: .semibold)
+    name.font = NSFont(name: "Geist-SemiBold", size: 14)
     name.textColor = NSColor(.onSurface)
     let grip = NSImageView(
       image: NSImage(systemSymbolName: "line.3.horizontal", accessibilityDescription: nil)!)
@@ -267,7 +267,8 @@ private final class DragTile: NSStackView, NSDraggingSource {
   required init?(coder: NSCoder) { fatalError("not used from a nib") }
 
   override func draw(_ dirtyRect: NSRect) {
-    let border = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 8, yRadius: 8)
+    let border = NSBezierPath(
+      roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: Radius.medium, yRadius: Radius.medium)
     NSColor(.surface).setFill()
     border.fill()
     border.setLineDash([4, 3], count: 2, phase: 0)

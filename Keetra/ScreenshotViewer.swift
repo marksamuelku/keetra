@@ -81,7 +81,7 @@ struct ScreenshotViewer: View {
           .help("Fit to window (⌘0)")
         Button("Close", action: close)
           .keyboardShortcut(.cancelAction)
-          .buttonStyle(CapsuleButtonStyle(kind: .record))
+          .buttonStyle(ControlButtonStyle(kind: .secondary))
       }
       .buttonStyle(IconButtonStyle())
       .padding(.horizontal, 24)
@@ -152,7 +152,7 @@ struct ScreenshotViewer: View {
         .accessibilityLabel("Screenshot \(index + 1) of \(screenshots.count)")
     case .unreadable:
       VStack(spacing: 8) {
-        Text("This screenshot can't be shown").font(.headlineMedium)
+        Text("This screenshot can't be shown").font(.titleText)
         Text("Its file was moved, deleted or damaged.")
           .font(.bodyText)
           .foregroundStyle(Color.onSurfaceMuted)

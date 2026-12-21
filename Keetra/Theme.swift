@@ -4,26 +4,40 @@ import SwiftUI
 /// The colour tokens in `DESIGN.md`, under the same names. `accent` is its `primary`, which SwiftUI
 /// already uses for text.
 extension Color {
-  static let accent = token(light: 0x2F6B4F, dark: 0x58A680)
-  static let onAccent = token(light: 0xFFFFFF, dark: 0x12231A)
-  static let accentContainer = token(light: 0xE2EFE7, dark: 0x21382C)
-  static let onAccentContainer = token(light: 0x1E4A35, dark: 0xC5E8D5)
-  static let surface = token(light: 0xF6F1E8, dark: 0x1E1C19)
-  static let surfaceCard = token(light: 0xFFFDF9, dark: 0x26231F)
-  static let surfaceSidebar = token(light: 0xEFE8DB, dark: 0x181613)
-  static let onSurface = token(light: 0x23201B, dark: 0xF2EDE4)
-  static let onSurfaceMuted = token(light: 0x6E675C, dark: 0xA8A093)
-  static let outline = token(light: 0xE3DACB, dark: 0x3A352E)
-  static let outlineStrong = token(light: 0xCFC4B2, dark: 0x4E473E)
-  static let pending = token(light: 0xC9912B, dark: 0xC9912B)
-  static let pendingContainer = token(light: 0xFAF1DE, dark: 0xFAF1DE)
-  static let onPendingContainer = token(light: 0x78520E, dark: 0x78520E)
-  static let recording = token(light: 0xD9623B, dark: 0xD9623B)
+  static let accent = token(light: 0x00685F, dark: 0x68DCC6)
+  static let onAccent = token(light: 0xFFFFFF, dark: 0x141416)
+  static let accentContainer = token(light: 0xCFE9E3, dark: 0x1E4442)
+  static let onAccentContainer = token(light: 0x00685F, dark: 0x68DCC6)
+  static let surface = token(light: 0xF3F8F7, dark: 0x27272A)
+  static let surfaceCard = token(light: 0xFCFEFD, dark: 0x1C1C1E)
+  static let surfaceSidebar = token(light: 0xECF4F2, dark: 0x141416)
+  static let surfaceNote = token(light: 0xE6F5F1, dark: 0x203433)
+  static let onSurface = token(light: 0x162B2A, dark: 0xF4F4F5)
+  static let onSurfaceMuted = token(light: 0x485F5E, dark: 0xB8B8BF)
+  /// With Increase Contrast on, it is as strong as `outlineStrong`.
+  static let outline = token(
+    light: 0xD3E2DF, dark: 0x363639, lightIncreased: 0x708884, darkIncreased: 0x77777F)
+  static let outlineStrong = token(light: 0x708884, dark: 0x77777F)
+  static let pending = token(light: 0x5259AE, dark: 0xB7B4FF)
+  static let pendingContainer = token(light: 0xEEF0FF, dark: 0x2B2944)
+  static let onPendingContainer = token(light: 0x353D85, dark: 0xE0DFFF)
+  static let recording = token(light: 0xC12159, dark: 0xFF749F)
 
-  private static func token(light: Int, dark: Int) -> Color {
+  private static func token(
+    light: Int, dark: Int, lightIncreased: Int? = nil, darkIncreased: Int? = nil
+  ) -> Color {
     Color(
       nsColor: NSColor(name: nil) { appearance in
-        let hex = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light
+        let match = appearance.bestMatch(from: [
+          .aqua, .darkAqua, .accessibilityHighContrastAqua, .accessibilityHighContrastDarkAqua,
+        ])
+        let hex =
+          switch match {
+          case .darkAqua: dark
+          case .accessibilityHighContrastAqua: lightIncreased ?? light
+          case .accessibilityHighContrastDarkAqua: darkIncreased ?? dark
+          default: light
+          }
         return NSColor(
           srgbRed: Double(hex >> 16 & 0xFF) / 255, green: Double(hex >> 8 & 0xFF) / 255,
           blue: Double(hex & 0xFF) / 255, alpha: 1)
@@ -33,53 +47,128 @@ extension Color {
 
 /// The type tokens in `DESIGN.md`.
 extension Font {
-  static let headlineLarge = Font.custom("Fraunces-SemiBold", fixedSize: 22)
-  static let headlineMedium = Font.custom("Fraunces-SemiBold", fixedSize: 17)
-  static let titleText = Font.system(size: 14, weight: .semibold)
-  static let bodyText = Font.system(size: 14)
-  static let bodySmall = Font.system(size: 13)
-  static let labelText = Font.system(size: 12, weight: .medium)
-  static let mono = Font.system(size: 12, design: .monospaced)
+  static let headlineLarge = Font.custom("Geist-SemiBold", fixedSize: 25)
+  static let wordmark = Font.custom("Geist-SemiBold", fixedSize: 22)
+  static let titleText = Font.custom("Geist-SemiBold", fixedSize: 14)
+  static let bodyText = Font.custom("Geist-Regular", fixedSize: 15)
+  static let bodySmall = Font.custom("Geist-Regular", fixedSize: 13)
+  static let actionText = Font.custom("Geist-Medium", fixedSize: 13)
+  static let labelText = Font.custom("Geist-Medium", fixedSize: 12)
+  static let mono = Font.custom("GeistMono-Regular", fixedSize: 12)
+  /// Geist has no glyphs for ⌃, ⌥ and ⌘.
+  static let keys = Font.system(size: 12, design: .monospaced)
 
-  static func registerFraunces() {
-    guard let url = Bundle.main.url(forResource: "Fraunces", withExtension: "ttf") else {
-      preconditionFailure("Fraunces.ttf is missing from the app bundle")
+  /// The PostScript names, which are also the names of the bundled files.
+  static let geistFaces = [
+    "Geist-Regular", "Geist-Medium", "Geist-SemiBold", "GeistMono-Regular",
+  ]
+
+  static func registerGeist() {
+    for face in geistFaces {
+      guard let url = Bundle.main.url(forResource: face, withExtension: "ttf") else {
+        preconditionFailure("\(face).ttf is missing from the app bundle")
+      }
+      CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
     }
-    CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
   }
 }
 
-struct CapsuleButtonStyle: ButtonStyle {
-  enum Kind { case primary, record }
+/// The corner radii in `DESIGN.md`.
+enum Radius {
+  static let small: CGFloat = 4
+  static let medium: CGFloat = 8
+  static let control: CGFloat = 10
+  static let large: CGFloat = 14
+  /// Half of any control's height at most, so its ends are round.
+  static let full: CGFloat = 9999
+}
+
+extension View {
+  /// The space that brings Geist's lines to the 22 pt of `body` in `DESIGN.md`.
+  func bodyLineSpacing() -> some View { lineSpacing(2.5) }
+}
+
+struct ControlButtonStyle: ButtonStyle {
+  enum Kind {
+    case primary, secondary
+    /// Without a fill or a border, for actions in a row.
+    case toolbar
+    /// A capsule on the HUD or the recording bar.
+    case inset
+    case hotkeyRecorder
+    case microphone
+
+    fileprivate var foreground: Color {
+      switch self {
+      case .primary: .onAccent
+      case .secondary, .toolbar, .inset, .hotkeyRecorder: .onSurface
+      case .microphone: .accent
+      }
+    }
+
+    fileprivate var background: Color {
+      switch self {
+      case .primary: .accent
+      case .secondary, .hotkeyRecorder: .surfaceCard
+      case .toolbar: .clear
+      case .inset: .surface
+      case .microphone: .surfaceNote
+      }
+    }
+
+    fileprivate var border: Color {
+      switch self {
+      case .primary, .toolbar: .clear
+      case .secondary, .inset, .microphone: .outline
+      case .hotkeyRecorder: .outlineStrong
+      }
+    }
+
+    fileprivate var radius: CGFloat {
+      switch self {
+      case .primary, .secondary, .toolbar: Radius.control
+      case .inset, .hotkeyRecorder, .microphone: Radius.full
+      }
+    }
+
+    fileprivate var padding: CGSize {
+      switch self {
+      case .primary: CGSize(width: 14, height: 8)
+      case .secondary: CGSize(width: 15, height: 10)
+      case .toolbar: CGSize(width: 8, height: 7)
+      case .inset, .hotkeyRecorder: CGSize(width: 12, height: 7)
+      case .microphone: .zero
+      }
+    }
+  }
 
   let kind: Kind
 
   func makeBody(configuration: Configuration) -> some View {
-    CapsuleButton(kind: kind, configuration: configuration)
+    ControlButton(kind: kind, configuration: configuration)
   }
 
-  private struct CapsuleButton: View {
+  private struct ControlButton: View {
     let kind: Kind
     let configuration: Configuration
     @Environment(\.isEnabled) private var isEnabled
     @State private var isHovered = false
 
     var body: some View {
+      let shape = RoundedRectangle(cornerRadius: kind.radius)
       configuration.label
-        .font(.titleText)
-        .foregroundStyle(kind == .primary ? Color.onAccent : Color.onSurface)
-        .padding(.horizontal, kind == .primary ? 12 : 16)
-        .padding(.vertical, kind == .primary ? 6 : 8)
-        .background(kind == .primary ? Color.accent : Color.surfaceCard, in: .capsule)
+        .font(.actionText)
+        .foregroundStyle(kind.foreground)
+        .padding(.horizontal, kind.padding.width)
+        .padding(.vertical, kind.padding.height)
+        .background(kind.background, in: shape)
         .overlay {
-          Capsule().fill(
+          shape.fill(
             Color.onSurface.opacity(configuration.isPressed ? 0.12 : isHovered ? 0.06 : 0))
         }
-        .overlay {
-          if kind == .record { Capsule().strokeBorder(Color.outlineStrong) }
-        }
+        .overlay { shape.strokeBorder(kind.border) }
         .opacity(isEnabled ? 1 : 0.5)
-        .contentShape([.interaction, .focusEffect], .capsule)
+        .contentShape([.interaction, .focusEffect], shape)
         .onHover { isHovered = $0 && isEnabled }
     }
   }

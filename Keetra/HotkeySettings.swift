@@ -44,7 +44,7 @@ struct HotkeySettings: View {
             Spacer(minLength: 0)
             if case .refused(.usedByTheMac, _) = problem {
               Button("Open Keyboard Settings") { openURL(Self.keyboardSettings) }
-                .buttonStyle(CapsuleButtonStyle(kind: .primary))
+                .buttonStyle(ControlButtonStyle(kind: .primary))
                 .fixedSize()
             }
           }
@@ -94,7 +94,7 @@ struct HotkeySettings: View {
         }
         .frame(minWidth: 88)
       }
-      .buttonStyle(CapsuleButtonStyle(kind: .record))
+      .buttonStyle(ControlButtonStyle(kind: .hotkeyRecorder))
       .overlay {
         if recording == hotkey { Capsule().strokeBorder(Color.accent, lineWidth: 2) }
       }

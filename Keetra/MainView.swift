@@ -40,8 +40,10 @@ struct MainView: View {
         Text("Drop to add to \(model.recordingCapture == nil ? "this capture" : "the recording")")
           .font(.titleText)
           .padding(16)
-          .background(Color.surfaceCard, in: .rect(cornerRadius: 12))
-          .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Color.accent, lineWidth: 2) }
+          .background(Color.surfaceCard, in: .rect(cornerRadius: Radius.large))
+          .overlay {
+            RoundedRectangle(cornerRadius: Radius.large).strokeBorder(Color.accent, lineWidth: 2)
+          }
       }
     }
     .overlay {

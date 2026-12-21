@@ -21,7 +21,7 @@ struct SpeechModelStatus: View {
         Text(status == .failed ? "Parakeet didn't download" : status.progressLabel).font(.mono)
         if status == .failed {
           Text("Check your internet connection and free disk space.").font(.bodySmall)
-          Button("Try again", action: retry).buttonStyle(CapsuleButtonStyle(kind: .record))
+          Button("Try again", action: retry).buttonStyle(ControlButtonStyle(kind: .secondary))
         } else {
           SpeechModelProgress(status: status)
         }
@@ -42,7 +42,7 @@ struct PendingBanner: View {
       switch step {
       case .waitingForModel where modelStatus == .failed:
         Text("Parakeet didn't download")
-        Button("Try again", action: retry).buttonStyle(CapsuleButtonStyle(kind: .record))
+        Button("Try again", action: retry).buttonStyle(ControlButtonStyle(kind: .secondary))
       case .waitingForModel:
         Text(
           modelStatus == .preparing
@@ -59,7 +59,7 @@ struct PendingBanner: View {
       case .failed:
         Text("The final transcript didn't finish. You can try again until you quit Keetra.")
         Button("Transcribe again", action: retry)
-          .buttonStyle(CapsuleButtonStyle(kind: .record))
+          .buttonStyle(ControlButtonStyle(kind: .secondary))
       }
     }
     .font(.bodyText)
@@ -100,8 +100,6 @@ extension View {
     foregroundStyle(Color.onPendingContainer)
       .padding(12)
       .frame(maxWidth: .infinity, alignment: .leading)
-      .background(Color.pendingContainer, in: .rect(cornerRadius: 8))
-      // The card is light in both appearances, so the controls on it must be too.
-      .environment(\.colorScheme, .light)
+      .background(Color.pendingContainer, in: .rect(cornerRadius: Radius.large))
   }
 }

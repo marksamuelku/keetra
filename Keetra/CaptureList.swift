@@ -6,7 +6,7 @@ struct CaptureList: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       Text("Keetra")
-        .font(.headlineLarge)
+        .font(.wordmark)
         .accessibilityAddTraits(.isHeader)
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
@@ -52,7 +52,7 @@ struct CaptureList: View {
         }
         .frame(maxWidth: .infinity)
       }
-      .buttonStyle(CapsuleButtonStyle(kind: .record))
+      .buttonStyle(ControlButtonStyle(kind: .secondary))
       .disabled(model.phase != .idle)
       .padding(16)
     }
@@ -101,9 +101,9 @@ private struct SearchField: View {
       }
     }
     .padding(8)
-    .background(Color.surface, in: .rect(cornerRadius: 8))
+    .background(Color.surface, in: .rect(cornerRadius: Radius.medium))
     .overlay {
-      RoundedRectangle(cornerRadius: 8).strokeBorder(
+      RoundedRectangle(cornerRadius: Radius.medium).strokeBorder(
         isFocused ? Color(nsColor: .keyboardFocusIndicatorColor) : Color.outline,
         lineWidth: isFocused ? 3 : 1)
     }
@@ -134,7 +134,7 @@ private struct CaptureRow: View {
     HStack(spacing: 8) {
       VStack(alignment: .leading, spacing: 4) {
         Text("Untitled capture")
-          .font(.headlineMedium)
+          .font(.titleText)
           .foregroundStyle(Color.onSurface)
         HStack(spacing: 8) {
           Text(capture.startedAt, format: .dateTime.hour().minute())
@@ -158,8 +158,10 @@ private struct CaptureRow: View {
     .accessibilityElement(children: .combine)
     .listRowSeparator(.hidden)
     .listRowBackground(
-      RoundedRectangle(cornerRadius: 8).fill(isSelected ? Color.accentContainer : .clear)
-        .padding(.horizontal, 8))
+      RoundedRectangle(cornerRadius: Radius.medium).fill(
+        isSelected ? Color.accentContainer : .clear
+      )
+      .padding(.horizontal, 8))
   }
 
   private var screenshot: String? {

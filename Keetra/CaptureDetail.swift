@@ -120,14 +120,14 @@ private struct DamageNotice: View {
           // Not the file, which can be missing.
           NSWorkspace.shared.open(folder)
         }
-        .buttonStyle(CapsuleButtonStyle(kind: .record))
+        .buttonStyle(ControlButtonStyle(kind: .secondary))
         .padding(.top, 8)
       }
     }
     .padding(16)
     .frame(maxWidth: .infinity, alignment: .leading)
-    .background(Color.surface, in: .rect(cornerRadius: 12))
-    .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Color.outlineStrong) }
+    .background(Color.surface, in: .rect(cornerRadius: Radius.large))
+    .overlay { RoundedRectangle(cornerRadius: Radius.large).strokeBorder(Color.outlineStrong) }
   }
 
   private var title: String {
@@ -175,7 +175,7 @@ private struct CaptureActions: View {
   var body: some View {
     HStack(spacing: 8) {
       Button(finished == .exported ? "Exported" : "Export folder") { isChoosingFolder = true }
-        .buttonStyle(CapsuleButtonStyle(kind: .record))
+        .buttonStyle(ControlButtonStyle(kind: .secondary))
         .disabled(model.isCopyingFiles)
       Button(finished == .copied ? "Copied" : "Copy as Markdown") {
         guard let markdown = model.markdown(of: capture) else { return }
@@ -183,7 +183,7 @@ private struct CaptureActions: View {
         NSPasteboard.general.setString(markdown, forType: .string)
         show(.copied, announcement: "Copied")
       }
-      .buttonStyle(CapsuleButtonStyle(kind: .primary))
+      .buttonStyle(ControlButtonStyle(kind: .primary))
       .disabled(capture.entries.isEmpty)
     }
     .fixedSize()
@@ -240,8 +240,8 @@ struct Thumbnail: View {
       Color.surface.aspectRatio(4 / 3, contentMode: .fit)
     }
     .frame(width: width)
-    .clipShape(.rect(cornerRadius: 4))
-    .overlay { RoundedRectangle(cornerRadius: 4).strokeBorder(Color.outline) }
+    .clipShape(.rect(cornerRadius: Radius.small))
+    .overlay { RoundedRectangle(cornerRadius: Radius.small).strokeBorder(Color.outline) }
     .accessibilityHidden(true)
   }
 }
@@ -271,8 +271,8 @@ private struct EntryRow: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.surface, in: .rect(cornerRadius: 8))
-        .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Color.outline) }
+        .background(Color.surface, in: .rect(cornerRadius: Radius.medium))
+        .overlay { RoundedRectangle(cornerRadius: Radius.medium).strokeBorder(Color.outline) }
       case .file(let path, let size):
         FileChip(
           symbol: "doc", name: URL(filePath: path).lastPathComponent,
@@ -336,7 +336,7 @@ private struct TranscriptText: View {
         }
         // Outside the text's frame, so the text doesn't move when editing starts.
         .overlay {
-          RoundedRectangle(cornerRadius: 4)
+          RoundedRectangle(cornerRadius: Radius.small)
             .strokeBorder(
               isFocused ? Color(nsColor: .keyboardFocusIndicatorColor) : Color.outlineStrong,
               lineWidth: isFocused ? 3 : 1
@@ -348,7 +348,7 @@ private struct TranscriptText: View {
         Text(text).font(.bodyText).foregroundStyle(Color.onSurface)
           .frame(maxWidth: .infinity, alignment: .leading)
           .background {
-            if isHovered { Color.surface.clipShape(.rect(cornerRadius: 4)).padding(-4) }
+            if isHovered { Color.surface.clipShape(.rect(cornerRadius: Radius.small)).padding(-4) }
           }
           .contentShape(.rect)
       }
@@ -430,7 +430,7 @@ private struct FileChip: View {
       Image(systemName: symbol)
     }
     .padding(8)
-    .background(Color.surface, in: .rect(cornerRadius: 8))
-    .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Color.outline) }
+    .background(Color.surface, in: .rect(cornerRadius: Radius.medium))
+    .overlay { RoundedRectangle(cornerRadius: Radius.medium).strokeBorder(Color.outline) }
   }
 }

@@ -31,7 +31,7 @@ struct RecordingControls: View {
           RoundedRectangle(cornerRadius: 2).fill(Color.recording).frame(width: 10, height: 10)
         }
       }
-      .buttonStyle(CapsuleButtonStyle(kind: .record))
+      .buttonStyle(ControlButtonStyle(kind: .secondary))
       HStack(spacing: 2) {
         ForEach(0..<CaptureModel.levelCount, id: \.self) { index in
           let missing = CaptureModel.levelCount - levels.count

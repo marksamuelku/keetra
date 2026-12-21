@@ -37,7 +37,7 @@ struct Composer: View {
           Text("Copying files…").font(.bodySmall).foregroundStyle(Color.onSurfaceMuted)
         }
       }
-      .buttonStyle(CapsuleButtonStyle(kind: .record))
+      .buttonStyle(ControlButtonStyle(kind: .secondary))
       if isRecording {
         if isWritingWhileRecording {
           field
@@ -85,12 +85,12 @@ struct Composer: View {
         } label: {
           Image(systemName: "mic").accessibilityLabel("Record a new capture")
         }
-        .buttonStyle(CapsuleButtonStyle(kind: .record))
+        .buttonStyle(ControlButtonStyle(kind: .secondary))
         .help("Record a new capture")
         .disabled(model.phase != .idle)
       } else {
         Button("Add note", action: addNote)
-          .buttonStyle(CapsuleButtonStyle(kind: .primary))
+          .buttonStyle(ControlButtonStyle(kind: .primary))
           .disabled(isDraftBlank)
           .padding(.vertical, 2)
       }

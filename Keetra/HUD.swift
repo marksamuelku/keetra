@@ -93,7 +93,7 @@ private struct HUD: View {
               Circle().fill(Color.recording).frame(width: 10, height: 10)
             }
           }
-          .buttonStyle(CapsuleButtonStyle(kind: .record))
+          .buttonStyle(ControlButtonStyle(kind: .secondary))
           .disabled(model.phase != .idle)
           ScreenshotButton(model: model)
         }
@@ -123,7 +123,7 @@ private struct ProblemLine: View {
         // macOS can turn activation down. Ordering the window front still puts the notice in view.
         window?.orderFrontRegardless()
       }
-      .buttonStyle(CapsuleButtonStyle(kind: .primary))
+      .buttonStyle(ControlButtonStyle(kind: .primary))
       .help("Show what to do in the Keetra window")
       Button(action: model.dismissProblem) {
         Image(systemName: "xmark")
@@ -172,7 +172,7 @@ private struct RecordingHUD: View {
             .foregroundStyle(hasJustStarred ? Color.accent : Color.onSurface)
             .accessibilityLabel("Star this moment")
         }
-        .buttonStyle(CapsuleButtonStyle(kind: .record))
+        .buttonStyle(ControlButtonStyle(kind: .secondary))
         .help(hotkeys.tooltip("Star this moment", for: .star))
         ScreenshotButton(model: model)
       }
@@ -207,7 +207,7 @@ private struct ScreenshotButton: View {
     } label: {
       Image(systemName: "camera.viewfinder").accessibilityLabel("Take a screenshot")
     }
-    .buttonStyle(CapsuleButtonStyle(kind: .record))
+    .buttonStyle(ControlButtonStyle(kind: .secondary))
     .disabled(model.additionTarget == nil || model.isTakingScreenshot)
     .help(help)
   }
