@@ -85,15 +85,16 @@ func runLive(
     config: SlidingWindowAsrConfig(
       chunkSeconds: chunk, leftContextSeconds: left, rightContextSeconds: right))
   try await manager.loadModels(AsrModels.load(from: directory))
-  let updates = await manager.transcriptionUpdates
+  // Unlike transcriptionUpdates, this stream fails when a window fails, instead of only logging it.
+  let updates = await manager.tokenUpdates
   try await manager.startStreaming()
 
   let start = Date()
   let delays = Task {
     var delays: [Double] = []
-    for await update in updates {
-      let shown = update.timestamp.timeIntervalSince(start)
-      delays += update.tokenTimings.map { shown - $0.endTime }
+    for try await update in updates {
+      let shown = Date().timeIntervalSince(start)
+      delays += update.tokens.map { shown - $0.endTime }
     }
     return delays.sorted()
   }
@@ -109,7 +110,13 @@ func runLive(
   let text = await [manager.confirmedTranscript, manager.volatileTranscript].joined(separator: " ")
   let peak = Memory().peak
   await manager.cleanup()
-  let sorted = await delays.value
+  let sorted: [Double]
+  do {
+    sorted = try await delays.value
+  } catch {
+    print("A window failed, so its words would count as lost: \(error)")
+    exit(1)
+  }
   guard !sorted.isEmpty else {
     print("No words recognised in this audio")
     exit(1)
