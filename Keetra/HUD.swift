@@ -78,13 +78,14 @@ private struct HUD: View {
             .resizable()
             .frame(width: 18, height: 18)
             .padding(.horizontal, 8)
+            .foregroundStyle(Color.accent)
             .accessibilityLabel("Keetra")
           Button {
             Task { await model.record() }
           } label: {
             Label {
               HStack(spacing: 8) {
-                Text("Record")
+                Text("Record").font(.titleText)
                 if let keys = hotkeys.keys[.record] {
                   keys.text.foregroundStyle(Color.onSurfaceMuted)
                 }
@@ -93,16 +94,18 @@ private struct HUD: View {
               Circle().fill(Color.recording).frame(width: 10, height: 10)
             }
           }
-          .buttonStyle(ControlButtonStyle(kind: .secondary))
+          .buttonStyle(ControlButtonStyle(kind: .inset))
           .disabled(model.phase != .idle)
           ScreenshotButton(model: model)
         }
       }
     }
+    .imageScale(.large)
     .padding(8)
-    .background(Color.surfaceCard, in: .capsule)
+    .background {
+      Capsule().fill(Color.surfaceCard).shadow(color: .black.opacity(0.18), radius: 12, y: 4)
+    }
     .overlay { Capsule().strokeBorder(Color.outline) }
-    .shadow(color: .black.opacity(0.18), radius: 12, y: 4)
   }
 }
 
@@ -137,9 +140,10 @@ private struct ProblemLine: View {
     .padding(.leading, 16)
     .padding(.trailing, 4)
     .padding(.vertical, 8)
-    .background(Color.surfaceCard, in: .capsule)
+    .background {
+      Capsule().fill(Color.surfaceCard).shadow(color: .black.opacity(0.18), radius: 12, y: 4)
+    }
     .overlay { Capsule().strokeBorder(Color.outlineStrong) }
-    .shadow(color: .black.opacity(0.18), radius: 12, y: 4)
   }
 }
 
@@ -150,9 +154,8 @@ private struct RecordingHUD: View {
 
   var body: some View {
     HStack(spacing: 16) {
-      RecordingControls(time: model.recordedTime, levels: model.levels) {
-        Task { await model.stop() }
-      }
+      RecordingControls(model: model)
+      Rectangle().fill(Color.outline).frame(width: 1, height: 18)
       Group {
         if let text = latestText {
           Text(text).foregroundStyle(Color.onSurface)
@@ -160,10 +163,10 @@ private struct RecordingHUD: View {
           Text("Listening…").foregroundStyle(Color.onSurfaceMuted)
         }
       }
-      .font(.bodyText)
+      .font(.bodySmall)
       .lineLimit(1)
       .truncationMode(.head)
-      .frame(width: 280, alignment: .leading)
+      .frame(width: 246, alignment: .leading)
       HStack(spacing: 8) {
         Button {
           model.star()
@@ -172,7 +175,7 @@ private struct RecordingHUD: View {
             .foregroundStyle(hasJustStarred ? Color.accent : Color.onSurface)
             .accessibilityLabel("Star this moment")
         }
-        .buttonStyle(ControlButtonStyle(kind: .secondary))
+        .buttonStyle(IconButtonStyle())
         .help(hotkeys.tooltip("Star this moment", for: .star))
         ScreenshotButton(model: model)
       }
@@ -207,7 +210,7 @@ private struct ScreenshotButton: View {
     } label: {
       Image(systemName: "camera.viewfinder").accessibilityLabel("Take a screenshot")
     }
-    .buttonStyle(ControlButtonStyle(kind: .secondary))
+    .buttonStyle(IconButtonStyle())
     .disabled(model.additionTarget == nil || model.isTakingScreenshot)
     .help(help)
   }

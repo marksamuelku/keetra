@@ -209,34 +209,6 @@ struct ScreenshotViewer: View {
   }
 }
 
-private struct IconButtonStyle: ButtonStyle {
-  func makeBody(configuration: Configuration) -> some View {
-    IconButton(configuration: configuration)
-  }
-
-  private struct IconButton: View {
-    let configuration: Configuration
-    @Environment(\.isEnabled) private var isEnabled
-    @State private var isHovered = false
-
-    var body: some View {
-      configuration.label
-        .labelStyle(.iconOnly)
-        .foregroundStyle(Color.onSurface)
-        .frame(width: 28, height: 28)
-        .background(
-          Color.onSurface.opacity(
-            configuration.isPressed ? 0.12 : isHovered && isEnabled ? 0.06 : 0),
-          in: .circle
-        )
-        .opacity(isEnabled ? 1 : 0.5)
-        .contentShape(.interaction, .rect)
-        .contentShape(.focusEffect, .circle)
-        .onHover { isHovered = $0 }
-    }
-  }
-}
-
 /// A timeline thumbnail that opens the screenshot viewer.
 struct ScreenshotThumbnail: View {
   let capture: Capture.ID

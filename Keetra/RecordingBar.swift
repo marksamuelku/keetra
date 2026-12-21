@@ -1,50 +1,36 @@
 import SwiftUI
 
-struct RecordingBar: View {
-  let time: TimeInterval
-  let levels: [Float]
-  let stop: () -> Void
-
-  var body: some View {
-    HStack(spacing: 16) {
-      RecordingControls(time: time, levels: levels, stop: stop)
-      Spacer(minLength: 0)
-    }
-    .padding(8)
-    .background(Color.surface, in: .rect(cornerRadius: 12))
-    .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Color.outline) }
-  }
-}
-
-/// Stop, the level bars and the timer.
+/// Stop, the level bars and the timer. It reads the levels and the time itself, because they change
+/// many times a second and the views around it don't.
 struct RecordingControls: View {
-  let time: TimeInterval
-  let levels: [Float]
-  let stop: () -> Void
+  let model: CaptureModel
 
   var body: some View {
-    HStack(spacing: 16) {
-      Button(action: stop) {
+    HStack(spacing: 14) {
+      Button {
+        Task { await model.stop() }
+      } label: {
         Label {
-          Text("Stop")
+          Text("Stop").font(.titleText)
         } icon: {
           RoundedRectangle(cornerRadius: 2).fill(Color.recording).frame(width: 10, height: 10)
         }
       }
-      .buttonStyle(ControlButtonStyle(kind: .secondary))
+      .buttonStyle(ControlButtonStyle(kind: .inset))
       HStack(spacing: 2) {
         ForEach(0..<CaptureModel.levelCount, id: \.self) { index in
-          let missing = CaptureModel.levelCount - levels.count
-          let level = index < missing ? 0 : levels[index - missing]
+          let missing = CaptureModel.levelCount - model.levels.count
+          let level = index < missing ? 0 : model.levels[index - missing]
           Capsule().fill(Color.recording).frame(width: 3, height: 3 + 21 * CGFloat(level))
         }
       }
       .frame(height: 24)
       .accessibilityHidden(true)
-      Text(time.timestamp)
-        .font(.mono.monospacedDigit())
+      Text(model.recordedTime.timestamp)
+        .font(.timer)
         .accessibilityLabel("Recording time")
-        .accessibilityValue(time.timestamp)
+        .accessibilityValue(model.recordedTime.timestamp)
     }
+    .fixedSize()
   }
 }

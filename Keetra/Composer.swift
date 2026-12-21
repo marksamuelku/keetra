@@ -12,43 +12,45 @@ struct Composer: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
-      HStack(spacing: 8) {
-        Button("Screenshot", systemImage: "camera.viewfinder") {
-          Task { await model.takeScreenshot() }
-        }
-        .disabled(model.isTakingScreenshot)
-        .help(hotkeys.tooltip("Take a screenshot", for: .screenshot))
-        Button("Add files", systemImage: "paperclip") { isChoosingFiles = true }
-        Button("Text", systemImage: "text.alignleft") {
-          isWritingWhileRecording = isRecording
-          // In the next update: asked for while the field is being added, SwiftUI gives the focus to
-          // the capture list.
-          DispatchQueue.main.async {
-            isFieldFocused = true
-            // One update later still, because taking the focus selects the whole draft, and the next
-            // key would replace it.
-            DispatchQueue.main.async {
-              selection = TextSelection(insertionPoint: draft.endIndex)
-            }
-          }
-        }
-        if model.isCopyingFiles {
+      if model.isCopyingFiles {
+        HStack(spacing: 8) {
           ProgressView().controlSize(.small)
           Text("Copying files…").font(.bodySmall).foregroundStyle(Color.onSurfaceMuted)
         }
+        .padding(.horizontal, 8)
       }
-      .buttonStyle(ControlButtonStyle(kind: .secondary))
+      if !isRecording || isWritingWhileRecording { field }
       if isRecording {
-        if isWritingWhileRecording {
-          field
-            .onExitCommand { isWritingWhileRecording = false }
+        ViewThatFits(in: .horizontal) {
+          HStack(spacing: 16) {
+            RecordingControls(model: model)
+            Spacer(minLength: 0)
+            actions
+          }
+          VStack(alignment: .leading, spacing: 8) {
+            RecordingControls(model: model)
+            // In line with Stop, not with its label.
+            actions.padding(.leading, -8)
+          }
         }
-        RecordingBar(time: model.recordedTime, levels: model.levels) {
-          Task { await model.stop() }
-        }
+        .padding(.leading, 8)
       } else {
-        field
+        HStack(spacing: 8) {
+          actions
+          Spacer(minLength: 0)
+          if isDraftBlank { microphoneButton } else { addButton }
+        }
+        // Add note is higher than the microphone, and the first typed letter puts it there.
+        .frame(height: 34)
       }
+    }
+    .padding(.horizontal, 8)
+    .padding(.vertical, 10)
+    .background(Color.surface, in: .rect(cornerRadius: Radius.large))
+    .overlay {
+      RoundedRectangle(cornerRadius: Radius.large).strokeBorder(
+        isFieldFocused ? Color(nsColor: .keyboardFocusIndicatorColor) : Color.outline,
+        lineWidth: isFieldFocused ? 3 : 1)
     }
     .fileImporter(
       isPresented: $isChoosingFiles, allowedContentTypes: [.item], allowsMultipleSelection: true
@@ -66,6 +68,43 @@ struct Composer: View {
     draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
   }
 
+  private var actions: some View {
+    HStack(spacing: 4) {
+      if isRecording {
+        Button("Star", systemImage: "star") { model.star() }
+          .help(hotkeys.tooltip("Star this moment", for: .star))
+      }
+      Button("Screenshot", systemImage: "camera.viewfinder") {
+        Task { await model.takeScreenshot() }
+      }
+      .disabled(model.isTakingScreenshot)
+      .help(hotkeys.tooltip("Take a screenshot", for: .screenshot))
+      Button("Add files", systemImage: "paperclip") { isChoosingFiles = true }
+      if isRecording { Button("Text", systemImage: "text.alignleft", action: write) }
+    }
+    .buttonStyle(ControlButtonStyle(kind: .toolbar))
+    .fixedSize()
+  }
+
+  private var microphoneButton: some View {
+    Button {
+      Task { await model.record() }
+    } label: {
+      Image(systemName: "mic")
+        .accessibilityLabel("Record a new capture")
+        .frame(width: 30, height: 30)
+    }
+    .buttonStyle(ControlButtonStyle(kind: .microphone))
+    .help("Record a new capture")
+    .disabled(model.phase != .idle)
+  }
+
+  private var addButton: some View {
+    Button("Add note", action: addNote)
+      .buttonStyle(ControlButtonStyle(kind: .primary))
+      .disabled(isDraftBlank)
+  }
+
   private var field: some View {
     HStack(alignment: .bottom, spacing: 8) {
       TextField(
@@ -78,29 +117,25 @@ struct Composer: View {
       .lineLimit(1...8)
       .focused($isFieldFocused)
       .onSubmit(addNote)
-      .padding(8)
-      if isDraftBlank && !isRecording {
-        Button {
-          Task { await model.record() }
-        } label: {
-          Image(systemName: "mic").accessibilityLabel("Record a new capture")
-        }
-        .buttonStyle(ControlButtonStyle(kind: .secondary))
-        .help("Record a new capture")
-        .disabled(model.phase != .idle)
-      } else {
-        Button("Add note", action: addNote)
-          .buttonStyle(ControlButtonStyle(kind: .primary))
-          .disabled(isDraftBlank)
-          .padding(.vertical, 2)
-      }
+      .onExitCommand(perform: isRecording ? { isWritingWhileRecording = false } : nil)
+      // In recording, as high as Add note beside it.
+      .padding(.vertical, isRecording ? 7 : 4)
+      if isRecording { addButton }
     }
-    .padding(8)
-    .background(Color.surface, in: .rect(cornerRadius: 8))
-    .overlay {
-      RoundedRectangle(cornerRadius: 8).strokeBorder(
-        isFieldFocused ? Color(nsColor: .keyboardFocusIndicatorColor) : Color.outline,
-        lineWidth: isFieldFocused ? 3 : 1)
+    .padding(.horizontal, 8)
+  }
+
+  private func write() {
+    isWritingWhileRecording = true
+    // In the next update: asked for while the field is being added, SwiftUI gives the focus to
+    // the capture list.
+    DispatchQueue.main.async {
+      isFieldFocused = true
+      // One update later still, because taking the focus selects the whole draft, and the next
+      // key would replace it.
+      DispatchQueue.main.async {
+        selection = TextSelection(insertionPoint: draft.endIndex)
+      }
     }
   }
 

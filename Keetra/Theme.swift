@@ -55,6 +55,7 @@ extension Font {
   static let actionText = Font.custom("Geist-Medium", fixedSize: 13)
   static let labelText = Font.custom("Geist-Medium", fixedSize: 12)
   static let mono = Font.custom("GeistMono-Regular", fixedSize: 12)
+  static let timer = Font.custom("GeistMono-Regular", fixedSize: 13)
   /// Geist has no glyphs for ⌃, ⌥ and ⌘.
   static let keys = Font.system(size: 12, design: .monospaced)
 
@@ -168,6 +169,35 @@ struct ControlButtonStyle: ButtonStyle {
         .opacity(isEnabled ? 1 : 0.5)
         .contentShape([.interaction, .focusEffect], shape)
         .onHover { isHovered = $0 && isEnabled }
+    }
+  }
+}
+
+/// A round button without a fill or a border. Its label needs an accessible name.
+struct IconButtonStyle: ButtonStyle {
+  func makeBody(configuration: Configuration) -> some View {
+    IconButton(configuration: configuration)
+  }
+
+  private struct IconButton: View {
+    let configuration: Configuration
+    @Environment(\.isEnabled) private var isEnabled
+    @State private var isHovered = false
+
+    var body: some View {
+      configuration.label
+        .labelStyle(.iconOnly)
+        .foregroundStyle(Color.onSurface)
+        .frame(width: 28, height: 28)
+        .background(
+          Color.onSurface.opacity(
+            configuration.isPressed ? 0.12 : isHovered && isEnabled ? 0.06 : 0),
+          in: .circle
+        )
+        .opacity(isEnabled ? 1 : 0.5)
+        .contentShape(.interaction, .rect)
+        .contentShape(.focusEffect, .circle)
+        .onHover { isHovered = $0 }
     }
   }
 }
