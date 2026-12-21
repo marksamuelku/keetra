@@ -41,7 +41,16 @@ struct CaptureStore: Sendable {
             Metadata.self, from: Data(contentsOf: metadataFile(in: folder)))
           var capture = Capture(folder: folder, startedAt: metadata.startedAt)
           capture.entries = try entries(in: folder)
+          // Before the raw transcript is read, because this puts it in place.
           capture.entries = finishSavingTranscript(of: capture)
+          do {
+            capture.rawTranscript = try JSONDecoder().decode(
+              [Entry].self, from: Data(contentsOf: rawTranscriptFile(in: folder)))
+          } catch CocoaError.fileReadNoSuchFile {
+            // The final pass hasn't run yet.
+          } catch {
+            Self.logger.error("Couldn't read a raw transcript: \(error)")
+          }
           // Any tool can edit the file, and formatting an absurd duration traps. 1e9 s is 31 years.
           capture.duration = metadata.duration.flatMap { (0..<1e9).contains($0) ? $0 : nil }
           return capture
@@ -85,8 +94,23 @@ struct CaptureStore: Sendable {
     try encode(transcript).write(to: unfinished, options: .atomic)
     try write(entries, to: capture)
     // Last, because the hidden name tells `captures()` that the timeline can miss the transcript.
-    try FileManager.default.moveItem(
-      at: unfinished, to: capture.folder.appending(path: "transcript.json"))
+    if rename(unfinished.path, rawTranscriptFile(in: capture.folder).path) != 0 {
+      throw lastError()
+    }
+    return entries
+  }
+
+  /// Puts the person's text in the transcript entry at `time` and returns all of the capture's
+  /// entries. The raw transcript doesn't change. Like `add`, it must not run twice at once for one
+  /// capture.
+  func editTranscript(at time: TimeInterval, to text: String, in capture: Capture) throws
+    -> [Entry]
+  {
+    let entries = try entries(in: capture.folder).map { entry in
+      entry.isTranscript && entry.time == time
+        ? Entry(time: time, content: .transcript(text: text)) : entry
+    }
+    try write(entries, to: capture)
     return entries
   }
 
@@ -302,6 +326,9 @@ struct CaptureStore: Sendable {
   private func entriesFile(in folder: URL) -> URL { folder.appending(path: "entries.json") }
   private func unfinishedTranscriptFile(in folder: URL) -> URL {
     folder.appending(path: ".transcript.json")
+  }
+  private func rawTranscriptFile(in folder: URL) -> URL {
+    folder.appending(path: "transcript.json")
   }
   private func filesFolder(in folder: URL) -> URL { folder.appending(path: "files") }
 }

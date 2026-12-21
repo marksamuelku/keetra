@@ -24,6 +24,8 @@ final class CaptureModel {
     case cannotSave
     case cannotReadCaptures
     case cannotAddNote
+    /// Says where the text is, because it can be in another capture than the one on screen.
+    case cannotEditTranscript(time: TimeInterval, startedAt: Date)
     /// One message per file. Each names its file.
     case cannotAddFiles([String])
     case cannotExport(String)
@@ -65,6 +67,12 @@ final class CaptureModel {
   /// The microphone started but sent no audio.
   private struct NoAudio: Error {}
 
+  /// The transcript entry the person is correcting.
+  struct TranscriptEdit: Equatable {
+    let capture: Capture.ID
+    let time: TimeInterval
+  }
+
   static let levelCount = 32
 
   private(set) var phase = Phase.loading
@@ -81,7 +89,14 @@ final class CaptureModel {
   private(set) var levels: [Float] = []
   /// The length of the current recording's audio, which is the time a new entry gets.
   private(set) var recordedTime: TimeInterval = 0
-  var selection: Capture.ID?
+  var selection: Capture.ID? {
+    didSet { if selection != oldValue { finishTranscriptEdit() } }
+  }
+  /// Here and not in the view, because the view goes away when another capture opens or the app quits.
+  private(set) var transcriptEdit: TranscriptEdit?
+  /// The text of the open correction. Apart from `transcriptEdit`, which every line reads: together,
+  /// each typed key would redraw them all.
+  var transcriptDraft = ""
   let speech: SpeechModel
 
   /// The live chunks of the current recording.
@@ -157,7 +172,9 @@ final class CaptureModel {
   /// Whether a quit during a recording also loses the audio of recordings before it.
   var quitLosesEarlierRecordings: Bool { isRecording && !pending.isEmpty }
 
+  /// Does nothing after the first time, because a window that is opened again asks for it again.
   func load() async {
+    guard phase == .loading else { return }
     if case .downloading = speech.status { Task { try? await speech.use { _ in } } }
     Task { await MicrophoneRecorder.warmUp() }
     await reload()
@@ -169,7 +186,7 @@ final class CaptureModel {
   func record() async {
     guard phase == .idle else { return }
     phase = .starting
-    problem = nil
+    clearProblem()
     guard await microphone.requestAccess() else {
       problem = .microphoneRefused
       phase = .idle
@@ -281,7 +298,7 @@ final class CaptureModel {
   /// Returns false when the note couldn't be saved, so the person's text isn't cleared.
   func addNote(_ text: String) -> Bool {
     guard let capture = additionTarget else { return false }
-    problem = nil
+    clearProblem()
     showRecording()
     do {
       try add(Entry(time: timeOfNewEntry(in: capture), content: .note(text: text)), to: capture)
@@ -293,10 +310,85 @@ final class CaptureModel {
     }
   }
 
+  /// The final pass's text of the transcript entry at `time`. Nil while the pass can still replace the
+  /// text, and so a correction. Reading the folders can finish a pass that was saved only halfway.
+  func rawText(at time: TimeInterval, in capture: Capture) -> String? {
+    guard !pending.contains(where: { $0.capture.id == capture.id }) else { return nil }
+    return capture.rawTranscript.first { $0.time == time }.flatMap {
+      if case .transcript(let text) = $0.content { text } else { nil }
+    }
+  }
+
+  /// Opens a transcript entry for correction. An open correction is saved first, and stays open when
+  /// that fails.
+  func startTranscriptEdit(at time: TimeInterval, text: String, in capture: Capture) {
+    guard finishTranscriptEdit() else { return }
+    transcriptDraft = text
+    transcriptEdit = TranscriptEdit(capture: capture.id, time: time)
+  }
+
+  func cancelTranscriptEdit() {
+    transcriptEdit = nil
+    if case .cannotEditTranscript = problem { problem = nil }
+  }
+
+  /// Saves the open correction. Returns false when that fails, and keeps it open so the person's text
+  /// isn't lost. Blank text is dropped: an empty entry would leave nothing to click.
+  @discardableResult
+  func finishTranscriptEdit() -> Bool {
+    guard let edit = transcriptEdit else { return true }
+    if let capture = captures.first(where: { $0.id == edit.capture }),
+      !transcriptDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+      !capture.entries.contains(
+        Entry(time: edit.time, content: .transcript(text: transcriptDraft))),
+      !saveTranscriptText(transcriptDraft, at: edit.time, in: capture)
+    {
+      return false
+    }
+    cancelTranscriptEdit()
+    return true
+  }
+
+  func restoreRawText(at time: TimeInterval, in capture: Capture) {
+    guard let raw = rawText(at: time, in: capture) else { return }
+    clearProblem()
+    _ = saveTranscriptText(raw, at: time, in: capture)
+  }
+
+  /// Nil when the capture has a correction that can't be saved, because the copy would miss it.
+  func markdown(of capture: Capture) -> String? {
+    guard finishTranscriptEdit() || transcriptEdit?.capture != capture.id else { return nil }
+    return captures.first { $0.id == capture.id }?.markdown(root: capture.folder)
+  }
+
+  private func saveTranscriptText(_ text: String, at time: TimeInterval, in capture: Capture)
+    -> Bool
+  {
+    do {
+      let entries = try store.editTranscript(at: time, to: text, in: capture)
+      if let index = captures.firstIndex(where: { $0.id == capture.id }) {
+        captures[index].entries = entries
+      }
+      return true
+    } catch {
+      logger.error("Couldn't save corrected transcript text: \(error)")
+      problem = .cannotEditTranscript(time: time, startedAt: capture.startedAt)
+      return false
+    }
+  }
+
+  /// Called when the person starts something new. A correction that couldn't be saved is tried again,
+  /// so its notice only goes away once it is saved.
+  private func clearProblem() {
+    problem = nil
+    finishTranscriptEdit()
+  }
+
   func addFiles(_ files: [URL]) async {
     guard let capture = additionTarget else { return }
     // The failures of a batch that ran alongside one still copying stay in the notice.
     if case .cannotAddFiles = problem, isCopyingFiles {} else { problem = nil }
+    finishTranscriptEdit()
     showRecording()
     // Read before copying, which can take a while.
     let time = timeOfNewEntry(in: capture)
@@ -329,7 +421,7 @@ final class CaptureModel {
   /// Cancelling the selection adds nothing.
   func takeScreenshot() async {
     guard let capture = additionTarget, !isTakingScreenshot else { return }
-    problem = nil
+    clearProblem()
     guard CGPreflightScreenCaptureAccess() else {
       // macOS asks the person only the first time, and no public API tells that first time from an
       // earlier refusal: asking returns false at once in both. So the first notice fits both, and
@@ -386,6 +478,7 @@ final class CaptureModel {
 
   func export(_ capture: Capture, to directory: URL) async -> Bool {
     problem = nil
+    guard finishTranscriptEdit() || transcriptEdit?.capture != capture.id else { return false }
     runningExports += 1
     defer { runningExports -= 1 }
     do {
@@ -498,9 +591,11 @@ final class CaptureModel {
           return words
         }
         if !next.isSaved { try store.finish(capture, duration: next.duration) }
-        let entries = try store.saveTranscript(.transcript(from: words), to: capture)
+        let transcript = [Entry].transcript(from: words)
+        let entries = try store.saveTranscript(transcript, to: capture)
         if let index = captures.firstIndex(where: { $0.id == capture.id }) {
           captures[index].entries = entries
+          captures[index].rawTranscript = transcript
         }
         pending.removeAll { $0.capture.id == capture.id }
         clearSaveNotice()

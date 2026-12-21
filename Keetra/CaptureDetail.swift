@@ -42,7 +42,7 @@ struct CaptureDetail: View {
           }
           ForEach(TimelineItem.items(of: capture.entries)) { item in
             EntryRow(
-              entry: item.entry, folder: capture.folder, screenshots: screenshots,
+              model: model, capture: capture, entry: item.entry, screenshots: screenshots,
               hasJustArrived: isRecording && item.index == newestTranscript)
           }
         }
@@ -113,8 +113,9 @@ private struct CaptureActions: View {
         .buttonStyle(CapsuleButtonStyle(kind: .record))
         .disabled(model.isCopyingFiles)
       Button(finished == .copied ? "Copied" : "Copy as Markdown") {
+        guard let markdown = model.markdown(of: capture) else { return }
         NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(capture.markdown(root: capture.folder), forType: .string)
+        NSPasteboard.general.setString(markdown, forType: .string)
         show(.copied, announcement: "Copied")
       }
       .buttonStyle(CapsuleButtonStyle(kind: .primary))
@@ -183,8 +184,9 @@ struct Thumbnail: View {
 }
 
 private struct EntryRow: View {
+  let model: CaptureModel
+  let capture: Capture
   let entry: Entry
-  let folder: URL
   let screenshots: [URL]
   let hasJustArrived: Bool
 
@@ -192,8 +194,12 @@ private struct EntryRow: View {
     TimelineRow(time: entry.time, thumbnail: thumbnail) {
       switch entry.content {
       case .transcript(let text):
-        Text(text).font(.bodyText)
-          .foregroundStyle(hasJustArrived ? Color.accent : Color.onSurface)
+        if model.rawText(at: entry.time, in: capture) != nil {
+          TranscriptText(model: model, capture: capture, time: entry.time, text: text)
+        } else {
+          Text(text).font(.bodyText)
+            .foregroundStyle(hasJustArrived ? Color.accent : Color.onSurface)
+        }
       case .note(let text):
         VStack(alignment: .leading, spacing: 4) {
           Text("Typed note").font(.labelText).foregroundStyle(Color.onSurfaceMuted)
@@ -221,9 +227,93 @@ private struct EntryRow: View {
 
   private var thumbnail: (screenshots: [URL], index: Int)? {
     guard case .screenshot(let path) = entry.content,
-      let index = screenshots.firstIndex(of: folder.appending(path: path))
+      let index = screenshots.firstIndex(of: capture.folder.appending(path: path))
     else { return nil }
     return (screenshots, index)
+  }
+}
+
+private struct TranscriptText: View {
+  let model: CaptureModel
+  let capture: Capture
+  let time: TimeInterval
+  let text: String
+  @State private var selection: TextSelection?
+  @State private var isHovered = false
+  @FocusState private var isFocused: Bool
+
+  var body: some View {
+    if isEditing {
+      TextField("Transcript text", text: draft, selection: $selection, axis: .vertical)
+        .textFieldStyle(.plain)
+        .accessibilityLabel("Transcript text")
+        .font(.bodyText)
+        .focused($isFocused)
+        .onSubmit(finish)
+        .onKeyPress(keys: [.return]) { press in
+          guard press.modifiers.contains(.command) else { return .ignored }
+          finish()
+          return .handled
+        }
+        .onExitCommand { model.cancelTranscriptEdit() }
+        .onChange(of: isFocused) { if !isFocused { finish() } }
+        // Outside the text's frame, so the text doesn't move when editing starts.
+        .overlay {
+          RoundedRectangle(cornerRadius: 4)
+            .strokeBorder(
+              isFocused ? Color(nsColor: .keyboardFocusIndicatorColor) : Color.outlineStrong,
+              lineWidth: isFocused ? 3 : 1
+            )
+            .padding(-4)
+        }
+    } else {
+      Button(action: edit) {
+        Text(text).font(.bodyText).foregroundStyle(Color.onSurface)
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .background {
+            if isHovered { Color.surface.clipShape(.rect(cornerRadius: 4)).padding(-4) }
+          }
+          .contentShape(.rect)
+      }
+      .buttonStyle(.plain)
+      .onHover { isHovered = $0 }
+      .accessibilityHint("Edits the text")
+      .contextMenu {
+        if text != model.rawText(at: time, in: capture) {
+          Button("Restore Raw Text") { model.restoreRawText(at: time, in: capture) }
+        }
+      }
+    }
+  }
+
+  private var isEditing: Bool {
+    model.transcriptEdit?.capture == capture.id && model.transcriptEdit?.time == time
+  }
+
+  private var draft: Binding<String> {
+    Binding {
+      model.transcriptDraft
+    } set: {
+      // A field can still write as it goes away, when another line is already being edited.
+      if isEditing { model.transcriptDraft = $0 }
+    }
+  }
+
+  private func edit() {
+    model.startTranscriptEdit(at: time, text: text, in: capture)
+    // In the next update: asked for while the field is being added, SwiftUI drops the focus.
+    DispatchQueue.main.async {
+      isFocused = true
+      // One update later still, because taking the focus selects all of the text, and the next key
+      // would replace it.
+      DispatchQueue.main.async {
+        selection = TextSelection(insertionPoint: text.endIndex)
+      }
+    }
+  }
+
+  private func finish() {
+    if isEditing { model.finishTranscriptEdit() }
   }
 }
 
