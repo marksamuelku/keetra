@@ -57,6 +57,7 @@ extension CaptureModel.Problem {
     case .cannotAddFiles(let reasons):
       reasons.count == 1 ? "A file wasn't added" : "\(reasons.count) files weren't added"
     case .cannotExport: "The folder wasn't exported"
+    case .cannotMoveToTrash: "The capture wasn't moved to the Trash"
     case .permissionRefused(.screenRecording): "Keetra can't take screenshots"
     case .cannotAddScreenshot: "Your screenshot wasn't added"
     case .cannotStar: "The star wasn't added"
@@ -118,6 +119,7 @@ extension CaptureModel.Problem {
     case .cannotAddFiles(let reasons):
       (reasons + ["The rest of the capture is kept."]).joined(separator: "\n")
     case .cannotExport(let reason): "\(reason) The capture itself is unchanged."
+    case .cannotMoveToTrash(let reason): "\(reason) It is still in your list."
     case .permissionRefused(.screenRecording):
       """
       Turn on Keetra in Screen & System Audio Recording settings. If this message is still here \

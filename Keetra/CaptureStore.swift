@@ -120,6 +120,13 @@ struct CaptureStore: Sendable {
     try FileManager.default.attributesOfItem(atPath: folder.path)[.systemFileNumber] as? Int
   }
 
+  /// Returns where the capture's folder is now.
+  func moveToTrash(_ capture: Capture) throws -> URL? {
+    var trashed: NSURL?
+    try FileManager.default.trashItem(at: capture.folder, resultingItemURL: &trashed)
+    return trashed as URL?
+  }
+
   /// Saves the length of a recording that has stopped.
   func finish(_ capture: Capture, duration: TimeInterval) throws {
     try write(Metadata(startedAt: capture.startedAt, duration: duration), to: capture.folder)

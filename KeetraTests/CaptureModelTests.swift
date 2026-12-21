@@ -1427,6 +1427,103 @@ struct CaptureModelTests {
     #expect(try contents(of: copy).contains("transcript.json") == (copied == [final]))
   }
 
+  @Test func aCaptureMovedToTheTrashLeavesTheListAndTheSearch() async throws {
+    let model = try await modelWithOpenCapture()
+    let capture = try #require(model.selectedCapture)
+    #expect(model.addNote("needle"))
+    model.search("needle")
+    try #require(model.listedCaptures.count == 1)
+
+    let trashed = try #require(await model.moveToTrash(capture.id))
+    defer { try? FileManager.default.removeItem(at: trashed) }
+
+    #expect(try contents(of: trashed) == ["capture.json", "capture.md", "entries.json"])
+    #expect(try contents(of: store.root).isEmpty)
+    #expect(model.captures.isEmpty && model.selection == nil && model.hasNoMatches)
+  }
+
+  @Test func aCaptureThatCannotBeMovedToTheTrashStays() async throws {
+    let model = try await modelWithOpenCapture()
+    let capture = try #require(model.selectedCapture)
+    try setWritable(false, store.root)
+    defer { try? setWritable(true, store.root) }
+
+    #expect(await model.moveToTrash(capture.id) == nil)
+
+    #expect(model.selectedCapture?.id == capture.id)
+    guard case .cannotMoveToTrash = model.problem else {
+      Issue.record("No problem is shown")
+      return
+    }
+  }
+
+  @Test func aCaptureDeletedBeforeItsFinalPassIsLetGo() async throws {
+    let model = model(FakeRecognizer(failingPasses: 1), microphone: FakeMicrophone())
+    await model.load()
+    try await recordCapture(with: model)
+    let capture = try #require(model.captures.first)
+    try #require(model.quitRisk == .finalTranscript)
+
+    let trashed = try #require(await model.moveToTrash(capture.id))
+    defer { try? FileManager.default.removeItem(at: trashed) }
+    await model.retryTranscripts()
+
+    #expect(model.quitRisk == nil && model.problem == nil && model.captures.isEmpty)
+    #expect(try contents(of: store.root).isEmpty)
+  }
+
+  @Test func aCaptureDeletedDuringItsFinalPassDoesNotComeBack() async throws {
+    let recognizer = FakeRecognizer(failingPasses: 1)
+    let model = model(recognizer, microphone: FakeMicrophone())
+    await model.load()
+    try await recordCapture(with: model)
+    let capture = try #require(model.captures.first)
+    await recognizer.holdPasses()
+    let retry = Task { await model.retryTranscripts() }
+    while model.transcriptStep(of: capture) != .transcribing {
+      try await Task.sleep(for: .milliseconds(5))
+    }
+
+    let trashed = try #require(await model.moveToTrash(capture.id))
+    defer { try? FileManager.default.removeItem(at: trashed) }
+    await recognizer.releasePasses()
+    await retry.value
+
+    #expect(model.captures.isEmpty && model.problem == nil && model.quitRisk == nil)
+    #expect(try contents(of: store.root).isEmpty)
+    #expect(try !contents(of: trashed).contains("transcript.json"))
+  }
+
+  @Test func deletingACaptureDropsItsOpenCorrectionWithoutANotice() async throws {
+    let (model, capture) = try await modelWithTranscript()
+    correct(capture, in: model)
+
+    let trashed = try #require(await model.moveToTrash(capture.id))
+    defer { try? FileManager.default.removeItem(at: trashed) }
+
+    #expect(model.transcriptEdit == nil && model.problem == nil)
+    #expect(try contents(of: store.root).isEmpty)
+  }
+
+  @Test func deletingACaptureWaitsForItsExport() async throws {
+    let model = try await modelWithOpenCapture()
+    let capture = try #require(model.selectedCapture)
+    let files = capture.folder.appending(path: "files")
+    try FileManager.default.createDirectory(at: files, withIntermediateDirectories: false)
+    for number in 0..<2000 { try Data().write(to: files.appending(path: "\(number)")) }
+    let directory = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+
+    async let isExported = model.export(capture, to: directory)
+    await Task.yield()
+    let trashed = try #require(await model.moveToTrash(capture.id))
+    defer { try? FileManager.default.removeItem(at: trashed) }
+
+    #expect(await isExported)
+    #expect(try contents(of: directory.appending(path: "\(capture.id)/files")).count == 2000)
+    #expect(try contents(of: store.root).isEmpty)
+  }
+
   private let final = Entry(time: 1, content: .transcript(text: "Final."))
   private let live = Entry(time: 0, content: .transcript(text: "live"))
   private let corrected = Entry(time: 1, content: .transcript(text: "Fixed."))

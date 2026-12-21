@@ -70,8 +70,8 @@ defaults hold `welcomeCompleted`.
 
 The search index is `~/Library/Application Support/Keetra/Search.sqlite`: one FTS5 row per capture,
 holding its transcript text, typed notes and file names. It holds nothing the folders don't, so it
-can be deleted at any time (`docs/decisions/0007-search-index.md`). A capture deleted in Finder is
-erased from it when the next recording stops, or at the next launch.
+can be deleted at any time (`docs/decisions/0007-search-index.md`). A capture deleted in
+Keetra is erased from it at once, and one deleted in Finder when the next recording stops, or at the next launch.
 
 ## External services
 
@@ -157,6 +157,11 @@ corrected until it is saved or cancelled. Its notice waits behind any other one.
 something the person asked for, such as a copy, a quit or another correction, its notice comes to the
 front and the other one waits. When the list
 changes and its capture is damaged or gone, it is closed without saving, with a notice.
+
+**Deleting.** The capture's folder is moved to the Trash in one step, once no export or file copy runs,
+because a folder that moves would cut the copy off. Then its open correction is dropped without saving,
+the samples it still has for a final pass are let go, and it leaves the list and the search index. A
+pass that is running ends without saving. When the move fails, nothing else changes.
 
 **Times.** Every entry counts from the moment the microphone runs. Notes and files take the length
 of the audio so far, and transcript text its place in that audio, so both skip the time no audio

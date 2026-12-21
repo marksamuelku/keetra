@@ -41,6 +41,7 @@ final class CaptureModel {
     /// One message per file. Each names its file.
     case cannotAddFiles([String])
     case cannotExport(String)
+    case cannotMoveToTrash(String)
     case cannotAddScreenshot(SaveFailure)
     case cannotStar(SaveFailure)
     case hotkeysTaken(byTheMac: [KeyCombination], byAnotherApp: [KeyCombination])
@@ -652,6 +653,31 @@ final class CaptureModel {
     }
   }
 
+  /// Moves the capture's whole folder to the Trash, and lets go of the audio of one that waits for its
+  /// final pass. Returns where the folder is now, or nil when it stays.
+  @discardableResult
+  func moveToTrash(_ id: Capture.ID) async -> URL? {
+    problem = nil
+    // A folder that moves during a copy cuts that copy off.
+    while runningExports > 0 || isCopyingFiles { try? await Task.sleep(for: .milliseconds(100)) }
+    guard let capture = captures.first(where: { $0.id == id }) else { return nil }
+    let trashed: URL?
+    do {
+      trashed = try store.moveToTrash(capture)
+    } catch {
+      logger.error("Couldn't move a capture to the Trash: \(error)")
+      problem = .cannotMoveToTrash(error.localizedDescription)
+      return nil
+    }
+    // Before the selection changes, which would try to save it.
+    if transcriptEdit?.capture == id { cancelTranscriptEdit() }
+    pending.removeAll { $0.capture.id == id }
+    clearSaveNotice()
+    captures.removeAll { $0.id == id }
+    if selection == id { selection = nil }
+    return trashed
+  }
+
   /// Called when the person adds something, so they see where it goes. A copy that ends later must
   /// not take them away from what they opened since.
   private func showRecording() {
@@ -759,22 +785,24 @@ final class CaptureModel {
     guard !isWorkingThroughPending else { return }
     isWorkingThroughPending = true
     defer { isWorkingThroughPending = false }
-    while let next = pending.last(where: { !$0.hasFailed }) {
-      let capture = next.capture
+    while let capture = pending.last(where: { !$0.hasFailed })?.capture {
       do {
-        let words = try await speech.use { recognizer in
+        let transcript: [Entry]? = try await speech.use { recognizer in
+          // Read here, or a capture deleted while the model loads would keep its audio in memory.
+          guard let samples = pending.first(where: { $0.capture.id == capture.id })?.samples
+          else { return nil }
           transcribing = capture.id
           defer { transcribing = nil }
-          let words = try await recognizer.transcribe(next.samples)
+          let words = try await recognizer.transcribe(samples)
           // Files that change during an export's copy can make it fail.
           while runningExports > 0 { try await Task.sleep(for: .milliseconds(100)) }
-          return words
+          return .transcript(from: words)
         }
-        if !next.isSaved { try store.finish(capture, duration: next.duration) }
-        let transcript = [Entry].transcript(from: words)
-        // Not `capture`, which misses what was added during the pass.
-        let latest = pending.first { $0.capture.id == capture.id }?.capture ?? capture
-        let entries = try store.saveTranscript(transcript, to: latest)
+        // Not `capture`, which misses what was added during the pass. Nil once the capture is deleted.
+        guard let transcript, let waiting = pending.first(where: { $0.capture.id == capture.id })
+        else { continue }
+        if !waiting.isSaved { try store.finish(waiting.capture, duration: waiting.duration) }
+        let entries = try store.saveTranscript(transcript, to: waiting.capture)
         if let index = captures.firstIndex(where: { $0.id == capture.id }) {
           captures[index].entries = entries
           captures[index].rawTranscript = transcript

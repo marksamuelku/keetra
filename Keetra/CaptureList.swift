@@ -50,7 +50,13 @@ struct CaptureList: View {
         ForEach(day.captures) { capture in
           CaptureRow(
             capture: capture, isSelected: capture.id == model.selectedRow,
-            recorder: capture.id == model.recordingCapture?.id ? model : nil)
+            recorder: capture.id == model.recordingCapture?.id ? model : nil
+          )
+          .contextMenu {
+            if capture.id != model.recordingCapture?.id {
+              Button("Move to Trash…") { askToMoveToTrash(capture) }
+            }
+          }
         }
       }
       if model.hasNoMatches {
@@ -89,6 +95,23 @@ struct CaptureList: View {
     }
     .buttonStyle(ControlButtonStyle(kind: .secondary))
     .disabled(model.phase != .idle)
+  }
+
+  /// Not SwiftUI's alert: while its sheet closes, `MainView` would take it for the quit dialog.
+  private func askToMoveToTrash(_ capture: Capture) {
+    let alert = NSAlert()
+    alert.messageText = "Move “\(capture.excerpt.heading)” to the Trash?"
+    alert.informativeText = "Its transcript, notes, screenshots and files go with it."
+    if model.transcriptStep(of: capture) != nil {
+      alert.informativeText += """
+         Its final transcript isn't done and won't be made. Keetra doesn't save audio, so the \
+        recording itself is lost.
+        """
+    }
+    alert.addButton(withTitle: "Move to Trash")
+    alert.addButton(withTitle: "Cancel")
+    guard alert.runModal() == .alertFirstButtonReturn else { return }
+    Task { await model.moveToTrash(capture.id) }
   }
 
   private static let noMatches = "no matches"

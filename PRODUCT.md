@@ -30,8 +30,7 @@ The v1 scope. Nothing here is built yet unless `ARCHITECTURE.md` lists it.
   Help › Welcome to Keetra opens it again.
 - Start and stop a capture from any app with a global hotkey, or from a floating bar (the HUD).
 - Ask before closing the window or quitting loses audio that isn't transcribed yet: during a
-  recording, and after it until its final pass is done or its folder is deleted from the captures
-  folder. The text so far is kept either way.
+  recording, and after it until its final pass is done or the capture is deleted. The text so far is kept either way.
 - Record the microphone and transcribe it on the Mac with Parakeet. While recording, text appears
   in short chunks, a little behind the voice. When recording stops, a final pass over the whole
   recording replaces the chunks with a cleaner transcript.
@@ -46,6 +45,8 @@ The v1 scope. Nothing here is built yet unless `ARCHITECTURE.md` lists it.
   the list. Notes, files, screenshots and stars still go to the recording.
 - Show a capture with a damaged file in the list, say what is wrong with it, and change nothing
   in it.
+- Delete a capture from its row's menu. After a confirmation its whole folder goes to the macOS Trash.
+  Nothing is erased directly, and the capture being recorded can't be deleted.
 - Search past captures from the list.
 - Correct transcript text in place. The raw transcript is kept.
 - Open a screenshot at full size and zoom in.
