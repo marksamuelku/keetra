@@ -12,6 +12,9 @@ struct CaptureList: View {
         .padding(.vertical, 8)
       SearchField(text: Binding(get: { model.query }, set: { model.search($0) }))
         .padding([.horizontal, .bottom], 16)
+      if case .failure = model.matches {
+        SearchFailure().padding([.horizontal, .bottom], 16)
+      }
       List(selection: $model.selection) {
         ForEach(CaptureDay.grouping(model.listedCaptures)) { day in
           Section {
@@ -103,6 +106,20 @@ private struct SearchField: View {
       RoundedRectangle(cornerRadius: 8).strokeBorder(
         isFocused ? Color(nsColor: .keyboardFocusIndicatorColor) : Color.outline,
         lineWidth: isFocused ? 3 : 1)
+    }
+  }
+}
+
+private struct SearchFailure: View {
+  var body: some View {
+    HStack(alignment: .top, spacing: 8) {
+      Image(systemName: "exclamationmark.triangle").accessibilityHidden(true)
+      VStack(alignment: .leading, spacing: 4) {
+        Text("Search isn't working").font(.titleText)
+        Text("Check that your disk has free space, then reopen Keetra. Every capture is listed.")
+          .font(.bodySmall)
+          .foregroundStyle(Color.onSurfaceMuted)
+      }
     }
   }
 }

@@ -185,6 +185,8 @@ Both show "Paper stack": a voice note with three level bars, on top of another p
 - **Damaged capture:** its row says "Damaged" with a warning triangle in place of the length. Opened,
   a bordered `lg` card on `surface` above the timeline says which file can't be read and what to do,
   with "Show in Finder". There is no composer, and the transcript text can't be edited.
+- **Search failure:** under the search field, a warning triangle, "Search isn't working" and what to do.
+  The list then shows every capture. It goes away once a search works.
 - **Pending banner:** above the timeline, "Will transcribe once Parakeet finishes downloading", with
   the download's progress. While macOS prepares the downloaded model: "Will transcribe once Parakeet
   is ready".
