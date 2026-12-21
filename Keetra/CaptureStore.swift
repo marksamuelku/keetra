@@ -15,6 +15,13 @@ struct CaptureStore: Sendable {
     var errorDescription: String? { "The capture's entries.json is missing, damaged or locked." }
   }
 
+  /// The file numbers of the captures folder and of a capture's folder in it. They stay the same when
+  /// a folder is renamed or moved, and differ for a new one made in its place.
+  struct Place {
+    fileprivate let root: Int?
+    fileprivate let folder: Int?
+  }
+
   private static let logger = Logger(subsystem: "dev.marksamuelku.Keetra", category: "captures")
 
   let root: URL
@@ -96,10 +103,21 @@ struct CaptureStore: Sendable {
     try Set(FileManager.default.contentsOfDirectory(atPath: root.path))
   }
 
-  /// Differs for a new captures folder made while the old one is moved away, and stays the same when
-  /// the old one is put back.
-  func rootNumber() throws -> Int? {
-    try FileManager.default.attributesOfItem(atPath: root.path)[.systemFileNumber] as? Int
+  func place(of capture: Capture) throws -> Place {
+    try Place(root: fileNumber(of: root), folder: fileNumber(of: capture.folder))
+  }
+
+  /// Whether the capture's folder left the captures folder it was in at `place`. False when it was only
+  /// renamed, or when that captures folder itself is away. Throws when the captures folder can't be
+  /// read, such as on a drive that is ejected.
+  func isDeleted(_ capture: Capture, lastAt place: Place) throws -> Bool {
+    let names = try folderNames()
+    guard !names.contains(capture.id), try fileNumber(of: root) == place.root else { return false }
+    return try !names.contains { try fileNumber(of: root.appending(path: $0)) == place.folder }
+  }
+
+  private func fileNumber(of folder: URL) throws -> Int? {
+    try FileManager.default.attributesOfItem(atPath: folder.path)[.systemFileNumber] as? Int
   }
 
   /// Saves the length of a recording that has stopped.

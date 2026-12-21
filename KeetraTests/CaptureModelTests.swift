@@ -741,6 +741,41 @@ struct CaptureModelTests {
     #expect(model.quitRisk == nil)
   }
 
+  @Test func aRecordingWhoseFolderIsRenamedStaysPending() async throws {
+    let model = model(FakeRecognizer(failingPasses: 1), microphone: FakeMicrophone())
+    await model.load()
+    try await recordCapture(with: model)
+    let waiting = try #require(model.captures.first)
+    let renamed = store.root.appending(path: "Interview")
+    try FileManager.default.moveItem(at: waiting.folder, to: renamed)
+
+    model.checkPendingFiles()
+    #expect(model.quitRisk == .finalTranscript)
+    try await recordCapture(with: model)
+    #expect(model.quitRisk == .finalTranscript)
+    #expect(model.captures.contains { $0.id == waiting.id })
+
+    try FileManager.default.moveItem(at: renamed, to: waiting.folder)
+    await model.retryTranscripts()
+    #expect(model.captures.first { $0.id == waiting.id }?.entries == [final])
+    #expect(model.quitRisk == nil)
+  }
+
+  @Test func aQuitDoesNotAskAboutARenamedFolderOnceItIsDeleted() async throws {
+    let model = model(FakeRecognizer(failingPasses: 1), microphone: FakeMicrophone())
+    await model.load()
+    try await recordCapture(with: model)
+    let renamed = store.root.appending(path: "Interview")
+    try FileManager.default.moveItem(at: try #require(model.captures.first).folder, to: renamed)
+    model.checkPendingFiles()
+    #expect(model.quitRisk == .finalTranscript)
+    try FileManager.default.removeItem(at: renamed)
+
+    model.checkPendingFiles()
+
+    #expect(model.quitRisk == nil)
+  }
+
   @Test func aNoteKeepsTheLiveTextThatStopCouldNotSave() async throws {
     let recognizer = FakeRecognizer(failingPasses: 1, holdsLiveText: true)
     let model = model(recognizer, microphone: FakeMicrophone())
