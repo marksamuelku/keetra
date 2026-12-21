@@ -122,7 +122,19 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
         let field = event.window?.firstResponder as? NSTextView
         let isInField =
           field.map { $0.bounds.contains($0.convert(event.locationInWindow, from: nil)) } ?? false
-        if !isInField { model.finishTranscriptEdit() }
+        guard !isInField, let edit = model.transcriptEdit else { return }
+        Task {
+          // Saving can show or remove the notice above the timeline. While the button is down, that
+          // moves what was clicked away from the pointer, and the click is lost.
+          // The event too: the button is up a little before Keetra handles its release.
+          while NSEvent.pressedMouseButtons != 0
+            || [.leftMouseDown, .leftMouseDragged, .pressure].contains(NSApp.currentEvent?.type)
+          {
+            try? await Task.sleep(for: .milliseconds(20))
+          }
+          // The click can have opened another line.
+          if model.transcriptEdit == edit { model.finishTranscriptEdit() }
+        }
       }
       return event
     }
