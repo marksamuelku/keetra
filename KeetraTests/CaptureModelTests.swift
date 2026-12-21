@@ -985,6 +985,101 @@ struct CaptureModelTests {
     #expect(try await store.captures().first?.entries.contains(corrected) == true)
   }
 
+  @Test func aRetriedCorrectionKeepsAnotherNoticeUntilItIsDismissed() async throws {
+    let (model, capture) = try await modelWithTranscript()
+    try setWritable(false, capture.folder)
+    defer { try? setWritable(true, capture.folder) }
+    let hotkeys = CaptureModel.Problem.hotkeysTaken(
+      byTheMac: [], byAnotherApp: [Hotkey.star.defaultKeys])
+    let unsaved = CaptureModel.Problem.cannotEditTranscript(
+      time: 1, startedAt: capture.startedAt, .cannotWrite)
+    correct(capture, in: model)
+    model.showTakenHotkeys(byTheMac: [], byAnotherApp: [Hotkey.star.defaultKeys])
+
+    #expect(!model.finishTranscriptEdit())
+    model.selection = nil
+    #expect(model.problem == hotkeys)
+    model.dismissProblem()
+    #expect(model.problem == unsaved)
+    model.dismissProblem()
+    #expect(model.problem == nil)
+  }
+
+  @Test(arguments: [0, 1, 2, 3])
+  func whatAnUnsavedCorrectionStopsSaysWhereItIs(action: Int) async throws {
+    let (model, capture) = try await modelWithTranscript()
+    try setWritable(false, capture.folder)
+    defer { try? setWritable(true, capture.folder) }
+    correct(capture, in: model)
+    model.showTakenHotkeys(byTheMac: [], byAnotherApp: [Hotkey.star.defaultKeys])
+
+    switch action {
+    case 0: model.startTranscriptEdit(at: 5, text: "Other.", in: capture)
+    case 1: #expect(model.markdown(of: capture) == nil)
+    case 2: #expect(!model.quitsAfterWindowClosed())
+    default: model.submitTranscriptEdit()
+    }
+
+    #expect(
+      model.problem
+        == .cannotEditTranscript(time: 1, startedAt: capture.startedAt, .cannotWrite))
+    model.dismissProblem()
+    #expect(
+      model.problem == .hotkeysTaken(byTheMac: [], byAnotherApp: [Hotkey.star.defaultKeys]))
+  }
+
+  @Test func aNoticeThatWaitsBehindTheCorrectionsStillClears() async throws {
+    let (model, capture) = try await modelWithTranscript()
+    try setWritable(false, capture.folder)
+    defer { try? setWritable(true, capture.folder) }
+    correct(capture, in: model)
+    model.showTakenHotkeys(byTheMac: [], byAnotherApp: [Hotkey.star.defaultKeys])
+    #expect(!model.submitTranscriptEdit())
+
+    model.updateTakenHotkeys(byTheMac: [], byAnotherApp: [])
+    model.dismissProblem()
+
+    #expect(model.problem == nil)
+  }
+
+  @Test func dismissingAFailedRestoreShowsThatAnotherCorrectionIsNotSaved() async throws {
+    let (model, restored) = try await modelWithTranscript()
+    try await recordCapture(with: model)
+    let other = try #require(model.captures.first { $0.id != restored.id })
+    for folder in [restored.folder, other.folder] { try setWritable(false, folder) }
+    defer { for folder in [restored.folder, other.folder] { try? setWritable(true, folder) } }
+    model.restoreRawText(at: 1, in: restored)
+    correct(other, in: model)
+    let edit = try #require(model.transcriptEdit)
+    let pressed = model.problem
+    #expect(
+      pressed == .cannotEditTranscript(time: 1, startedAt: restored.startedAt, .cannotWrite))
+
+    model.dismissProblem()
+    model.finishTranscriptEdit(edit, afterClickOver: pressed)
+
+    #expect(
+      model.problem == .cannotEditTranscript(time: 1, startedAt: other.startedAt, .cannotWrite))
+  }
+
+  @Test(arguments: [false, true])
+  func aClickOnDismissClosesTheNoticeAndStillTriesToSave(isWritable: Bool) async throws {
+    let (model, capture) = try await modelWithTranscript()
+    try setWritable(false, capture.folder)
+    defer { try? setWritable(true, capture.folder) }
+    correct(capture, in: model)
+    let edit = try #require(model.transcriptEdit)
+    #expect(!model.finishTranscriptEdit())
+    let pressed = model.problem
+    try setWritable(isWritable, capture.folder)
+
+    model.dismissProblem()
+    model.finishTranscriptEdit(edit, afterClickOver: pressed)
+
+    #expect(model.problem == nil)
+    #expect((model.transcriptEdit == nil) == isWritable)
+  }
+
   @Test func aCancelledQuitKeepsKeetraOpenOnceTheCorrectionCanBeSaved() async throws {
     let (model, capture) = try await modelWithTranscript()
     correct(capture, in: model)

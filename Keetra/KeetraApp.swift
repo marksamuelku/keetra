@@ -75,7 +75,7 @@ extension CaptureModel {
   /// Asks before a correction that can't be saved is lost. Returns false when the person cancels the
   /// quit, and keeps the correction open.
   func finishTranscriptEditBeforeQuit() -> Bool {
-    if finishTranscriptEdit() { return true }
+    if submitTranscriptEdit() { return true }
     let alert = NSAlert()
     alert.messageText = "Quit without saving your correction?"
     alert.informativeText =
@@ -91,7 +91,7 @@ extension CaptureModel {
   /// Whether Keetra quits now that its window has closed. Saves the open correction either way.
   func quitsAfterWindowClosed() -> Bool {
     defer { isQuitCancelled = false }
-    return finishTranscriptEdit() && !isQuitCancelled
+    return submitTranscriptEdit() && !isQuitCancelled
   }
 }
 
@@ -122,7 +122,19 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
         let field = event.window?.firstResponder as? NSTextView
         let isInField =
           field.map { $0.bounds.contains($0.convert(event.locationInWindow, from: nil)) } ?? false
-        if !isInField { model.finishTranscriptEdit() }
+        guard !isInField, let edit = model.transcriptEdit else { return }
+        let notice = model.problem
+        Task {
+          // Saving can show or remove the notice above the timeline. While the button is down, that
+          // moves what was clicked away from the pointer, and the click is lost.
+          // The event too: the button is up a little before Keetra handles its release.
+          while NSEvent.pressedMouseButtons != 0
+            || [.leftMouseDown, .leftMouseDragged, .pressure].contains(NSApp.currentEvent?.type)
+          {
+            try? await Task.sleep(for: .milliseconds(20))
+          }
+          model.finishTranscriptEdit(edit, afterClickOver: notice)
+        }
       }
       return event
     }
@@ -187,20 +199,20 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
     return false
   }
 
-  /// SwiftUI skips the window's quit dialog while the app is hidden, so the quit starts again once
-  /// the window is back.
+  /// SwiftUI skips the window's quit dialog while the app is hidden, so a quit with something to ask
+  /// starts again once the window is back. That has to come before the question about a correction:
+  /// its alert shows the app again, but SwiftUI still skips the dialog of the quit that opened it.
   func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
     if sender.isQuittingForSystem {
       model.finishTranscriptEdit()
-    } else if !model.finishTranscriptEditBeforeQuit() {
-      return .terminateCancel
-    }
-    guard model.quitRisk != nil, sender.isHidden, !sender.isQuittingForSystem else {
       return .terminateNow
     }
-    quitsOnUnhide = true
-    sender.unhide(nil)
-    return .terminateCancel
+    if sender.isHidden, !model.finishTranscriptEdit() || model.quitRisk != nil {
+      quitsOnUnhide = true
+      sender.unhide(nil)
+      return .terminateCancel
+    }
+    return model.finishTranscriptEditBeforeQuit() ? .terminateNow : .terminateCancel
   }
 
   func applicationWillTerminate(_ notification: Notification) { model.saveBeforeQuit() }

@@ -89,7 +89,23 @@ final class CaptureModel {
   static let levelCount = 32
 
   private(set) var phase = Phase.loading
-  private(set) var problem: Problem?
+  /// The notice on screen. One about an open correction waits behind any other: each click outside its
+  /// field tries to save it again, and would hide a notice the person hasn't read.
+  private(set) var problem: Problem? {
+    get { isCorrectionProblemShown ? correctionProblem : otherProblem }
+    set {
+      otherProblem = newValue
+      if newValue != nil { isCorrectionProblemFirst = false }
+    }
+  }
+  private var otherProblem: Problem?
+  /// Why the open correction couldn't be saved.
+  private var correctionProblem: Problem?
+  /// Whether the correction stopped something the person asked for. The other notice then waits.
+  private var isCorrectionProblemFirst = false
+  private var isCorrectionProblemShown: Bool {
+    correctionProblem != nil && (isCorrectionProblemFirst || otherProblem == nil)
+  }
   private(set) var captures: [Capture] = [] {
     didSet { indexCaptures() }
   }
@@ -351,11 +367,20 @@ final class CaptureModel {
     await transcribePending()
   }
 
-  func dismissProblem() { problem = nil }
+  func dismissProblem() {
+    if isCorrectionProblemShown { clearCorrectionProblem() } else { otherProblem = nil }
+  }
+
+  private func clearCorrectionProblem() {
+    correctionProblem = nil
+    isCorrectionProblemFirst = false
+  }
 
   /// The person can have granted the permission in System Settings since the notice appeared.
   func clearPermissionProblem(isGranted: (Permission) -> Bool) {
-    if case .permissionRefused(let permission) = problem, isGranted(permission) { problem = nil }
+    if case .permissionRefused(let permission) = otherProblem, isGranted(permission) {
+      otherProblem = nil
+    }
   }
 
   func search(_ text: String) {
@@ -393,14 +418,16 @@ final class CaptureModel {
   /// Opens a transcript entry for correction. An open correction is saved first, and stays open when
   /// that fails.
   func startTranscriptEdit(at time: TimeInterval, text: String, in capture: Capture) {
-    guard finishTranscriptEdit() else { return }
+    guard submitTranscriptEdit() else { return }
     transcriptDraft = text
     transcriptEdit = TranscriptEdit(capture: capture.id, time: time)
   }
 
   func cancelTranscriptEdit() {
     transcriptEdit = nil
-    if case .cannotEditTranscript = problem { problem = nil }
+    clearCorrectionProblem()
+    // One about raw text that couldn't be put back.
+    if case .cannotEditTranscript = otherProblem { otherProblem = nil }
   }
 
   /// Saves the open correction. Returns false when that fails, and keeps it open so the person's text
@@ -409,12 +436,33 @@ final class CaptureModel {
   func finishTranscriptEdit() -> Bool {
     guard let edit = transcriptEdit else { return true }
     if let capture = captureToCorrect,
-      !saveTranscriptText(transcriptDraft, at: edit.time, in: capture)
+      let failure = saveTranscriptText(transcriptDraft, at: edit.time, in: capture)
     {
+      correctionProblem = failure
       return false
     }
     cancelTranscriptEdit()
     return true
+  }
+
+  /// Saves the open correction for something the person asked for that can't happen without it. A
+  /// failure shows its notice in front of any other, or nothing would say why nothing happened.
+  @discardableResult
+  func submitTranscriptEdit() -> Bool {
+    if finishTranscriptEdit() { return true }
+    isCorrectionProblemFirst = true
+    return false
+  }
+
+  /// Saves the correction that was open when a click outside its field began, with `notice` on screen.
+  func finishTranscriptEdit(_ edit: TranscriptEdit, afterClickOver notice: Problem?) {
+    // The click can have opened another line.
+    guard transcriptEdit == edit else { return }
+    let isDismissed = correctionProblem == nil
+    // Or the notice that the click dismissed would come back at once.
+    if !finishTranscriptEdit(), isDismissed, correctionProblem == notice {
+      clearCorrectionProblem()
+    }
   }
 
   /// The capture whose text the open correction changes. Nil when there is nothing to save.
@@ -429,29 +477,32 @@ final class CaptureModel {
   func restoreRawText(at time: TimeInterval, in capture: Capture) {
     guard let raw = rawText(at: time, in: capture) else { return }
     clearProblem()
-    _ = saveTranscriptText(raw, at: time, in: capture)
+    if let failure = saveTranscriptText(raw, at: time, in: capture) { problem = failure }
   }
 
   /// Nil when the capture has a correction that can't be saved, because the copy would miss it.
   func markdown(of capture: Capture) -> String? {
-    guard finishTranscriptEdit() || transcriptEdit?.capture != capture.id else { return nil }
+    guard finishTranscriptEdit() || transcriptEdit?.capture != capture.id else {
+      isCorrectionProblemFirst = true
+      return nil
+    }
     return captures.first { $0.id == capture.id }?.markdown(root: capture.folder)
   }
 
+  /// Returns what went wrong, or nil once the text is saved.
   private func saveTranscriptText(_ text: String, at time: TimeInterval, in capture: Capture)
-    -> Bool
+    -> Problem?
   {
     do {
       let entries = try store.editTranscript(at: time, to: text, in: capture)
       if let index = captures.firstIndex(where: { $0.id == capture.id }) {
         captures[index].entries = entries
       }
-      return true
+      return nil
     } catch {
       logger.error("Couldn't save corrected transcript text: \(error)")
-      problem = .cannotEditTranscript(
+      return .cannotEditTranscript(
         time: time, startedAt: capture.startedAt, SaveFailure(error))
-      return false
     }
   }
 
@@ -465,7 +516,7 @@ final class CaptureModel {
   func addFiles(_ files: [URL]) async {
     guard let capture = additionTarget else { return }
     // The failures of a batch that ran alongside one still copying stay in the notice.
-    if case .cannotAddFiles = problem, isCopyingFiles {} else { problem = nil }
+    if case .cannotAddFiles = otherProblem, isCopyingFiles {} else { problem = nil }
     finishTranscriptEdit()
     showRecording()
     // Read before copying, which can take a while.
@@ -491,7 +542,7 @@ final class CaptureModel {
     }
     if failures.isEmpty { return }
     // Failures of batches that ended before this one started were cleared then.
-    if case .cannotAddFiles(let earlier) = problem { failures = earlier + failures }
+    if case .cannotAddFiles(let earlier) = otherProblem { failures = earlier + failures }
     problem = .cannotAddFiles(failures)
   }
 
@@ -554,12 +605,10 @@ final class CaptureModel {
 
   /// Changes only a notice that is still shown: a dismissed one doesn't come back.
   func updateTakenHotkeys(byTheMac: [KeyCombination], byAnotherApp: [KeyCombination]) {
-    guard case .hotkeysTaken = problem else { return }
-    if byTheMac.isEmpty, byAnotherApp.isEmpty {
-      problem = nil
-    } else {
-      showTakenHotkeys(byTheMac: byTheMac, byAnotherApp: byAnotherApp)
-    }
+    guard case .hotkeysTaken = otherProblem else { return }
+    otherProblem =
+      byTheMac.isEmpty && byAnotherApp.isEmpty
+      ? nil : .hotkeysTaken(byTheMac: byTheMac, byAnotherApp: byAnotherApp)
   }
 
   func export(_ capture: Capture, to directory: URL) async -> Bool {
@@ -642,7 +691,9 @@ final class CaptureModel {
 
   /// Takes the notice away once every recording is on disk.
   private func clearSaveNotice() {
-    if case .cannotSave = problem, !isSavingChunksFailing, !hasUnsavedText { problem = nil }
+    if case .cannotSave = otherProblem, !isSavingChunksFailing, !hasUnsavedText {
+      otherProblem = nil
+    }
   }
 
   /// Saves the live text of the current recording, and what was added to it.
