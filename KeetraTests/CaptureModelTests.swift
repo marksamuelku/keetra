@@ -206,6 +206,19 @@ struct CaptureModelTests {
 
   private let final = Entry(time: 1, content: .transcript(text: "Final."))
 
+  @Test func aNewNoteCanBeFoundAtOnceAndClearingShowsEveryCapture() async throws {
+    let other = try store.create(startedAt: .now)
+    let model = try await modelWithOpenCapture()
+    model.search("lunch")
+    #expect(model.listedCaptures.isEmpty)
+
+    #expect(model.addNote("Lunch at noon"))
+
+    #expect(model.listedCaptures.map(\.id) == [model.selection])
+    model.search("")
+    #expect(Set(model.listedCaptures.map(\.id)) == [other.id, model.selection])
+  }
+
   private func model(_ recognizer: FakeRecognizer) -> CaptureModel {
     CaptureModel(
       store: store, speech: SpeechModel(recognizer: recognizer, idleTime: .seconds(60)))

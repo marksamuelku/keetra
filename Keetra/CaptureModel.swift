@@ -35,6 +35,7 @@ final class CaptureModel {
     case cannotAddScreenshot
     case cannotStar
     case hotkeysTaken([Hotkey])
+    case cannotSearch
   }
 
   /// What has to happen before a capture has its final transcript.
@@ -49,7 +50,12 @@ final class CaptureModel {
 
   private(set) var phase = Phase.loading
   private(set) var problem: Problem?
-  private(set) var captures: [Capture] = []
+  private(set) var captures: [Capture] = [] {
+    didSet { indexCaptures() }
+  }
+  private(set) var query = ""
+  /// Nil while nothing is searched.
+  private(set) var matches: Set<Capture.ID>?
   /// Outlives the notice, so a dismissed one doesn't make the captures look gone.
   private(set) var isListUnreadable = false
   /// The newest level is last.
@@ -68,13 +74,20 @@ final class CaptureModel {
   @ObservationIgnored private var runningExports = 0
   private var current: (capture: Capture, recorder: MicrophoneRecorder)?
   private let store: CaptureStore
+  private let index: SearchIndex
   private let logger = Logger(subsystem: "dev.marksamuelku.Keetra", category: "recording")
 
   init(store: CaptureStore, speech: SpeechModel) {
     self.store = store
     self.speech = speech
+    index = SearchIndex(
+      file: store.root.deletingLastPathComponent().appending(path: "Search.sqlite"))
   }
 
+  var listedCaptures: [Capture] {
+    guard let matches else { return captures }
+    return captures.filter { matches.contains($0.id) }
+  }
   var selectedCapture: Capture? { captures.first { $0.id == selection } }
   var recordingCapture: Capture? {
     guard var capture = current?.capture else { return nil }
@@ -193,6 +206,11 @@ final class CaptureModel {
   }
 
   func dismissProblem() { problem = nil }
+
+  func search(_ text: String) {
+    query = text
+    findMatches()
+  }
 
   /// Returns false when the note couldn't be saved, so the person's text isn't cleared.
   func addNote(_ text: String) -> Bool {
@@ -404,6 +422,30 @@ final class CaptureModel {
       logger.error("Recording was interrupted: \(error)")
       problem = .recordingInterrupted
       await stop()
+    }
+  }
+
+  private func indexCaptures() {
+    do {
+      try index.update(captures)
+    } catch {
+      logger.error("Couldn't update the search index: \(error)")
+      problem = .cannotSearch
+    }
+    findMatches()
+  }
+
+  private func findMatches() {
+    guard !query.allSatisfy(\.isWhitespace) else {
+      matches = nil
+      return
+    }
+    do {
+      matches = try index.search(query)
+    } catch {
+      logger.error("Couldn't search: \(error)")
+      problem = .cannotSearch
+      matches = nil
     }
   }
 
