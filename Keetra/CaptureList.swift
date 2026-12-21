@@ -10,7 +10,7 @@ struct CaptureList: View {
         .accessibilityAddTraits(.isHeader)
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
-      SearchField(text: Binding(get: { model.query }, set: model.search))
+      SearchField(text: Binding(get: { model.query }, set: { model.search($0) }))
         .padding([.horizontal, .bottom], 16)
       List(selection: $model.selection) {
         ForEach(CaptureDay.grouping(model.listedCaptures)) { day in
