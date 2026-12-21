@@ -5,41 +5,37 @@ import AVFoundation
 protocol Microphone: Sendable {
   func requestAccess() async -> Bool
   /// Returns once the input runs. The audio follows on the recording's levels.
-  func start(recordingInto file: URL) async throws -> any Recording
+  func start() async throws -> any Recording
 }
 
 protocol Recording: Actor {
   /// One level per buffer, from 0 to 1. Throws when recording can't go on; what was recorded until
-  /// then is in the file.
+  /// then is in the audio.
   nonisolated var levels: AsyncThrowingStream<Float, any Error> { get }
-  /// The length of the audio saved so far.
-  nonisolated var duration: TimeInterval { get }
+  nonisolated var audio: RecordedAudio { get }
   func stop()
 }
 
 struct SystemMicrophone: Microphone {
   func requestAccess() async -> Bool { await AVCaptureDevice.requestAccess(for: .audio) }
 
-  func start(recordingInto file: URL) async throws -> any Recording {
-    try await MicrophoneRecorder(file: file)
-  }
+  func start() async throws -> any Recording { try await MicrophoneRecorder() }
 }
 
-/// Records the default microphone into a file, and keeps going when the person switches microphones.
+/// Records the default microphone into memory, and keeps going when the person switches microphones.
 /// An actor because macOS can take seconds to start the microphone the first time, which would
 /// freeze the window on the main actor.
 actor MicrophoneRecorder: Recording {
   struct NoMicrophone: Error {}
 
   nonisolated let levels: AsyncThrowingStream<Float, any Error>
+  nonisolated let audio = RecordedAudio()
 
   private let engine = AVAudioEngine()
-  private let writer: AudioWriter
   private let continuation: AsyncThrowingStream<Float, any Error>.Continuation
   private var deviceChanges: Task<Void, Never>?
 
-  init(file: URL) async throws {
-    writer = try AudioWriter(file: file)
+  init() async throws {
     (levels, continuation) = AsyncThrowingStream.makeStream(bufferingPolicy: .bufferingNewest(1))
     // Subscribed before the engine starts, because a change during the start would be missed.
     let changes = NotificationCenter.default
@@ -62,8 +58,6 @@ actor MicrophoneRecorder: Recording {
     }
   }
 
-  nonisolated var duration: TimeInterval { writer.duration }
-
   /// Loads the audio components ahead of the first recording. Skipped until the person allows the
   /// microphone, so it never asks for it.
   static func warmUp() async {
@@ -75,7 +69,6 @@ actor MicrophoneRecorder: Recording {
     deviceChanges?.cancel()
     engine.inputNode.removeTap(onBus: 0)
     engine.stop()
-    writer.close()
     continuation.finish()
   }
 
@@ -87,9 +80,9 @@ actor MicrophoneRecorder: Recording {
     guard format.sampleRate > 0, format.channelCount > 0 else { throw NoMicrophone() }
     // Without @Sendable the closure would inherit the actor and trap on the audio thread.
     input.installTap(onBus: 0, bufferSize: 4096, format: format) {
-      @Sendable [writer, continuation] buffer, _ in
+      @Sendable [audio, continuation] buffer, _ in
       do {
-        continuation.yield(try writer.append(buffer))
+        continuation.yield(try audio.append(buffer))
       } catch {
         continuation.finish(throwing: error)
       }

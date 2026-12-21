@@ -102,44 +102,122 @@ struct CaptureModelTests {
     #expect(model.selectedCapture?.entries.count == 1)
   }
 
-  @Test func aPendingCaptureIsTranscribedAfterARestart() async throws {
-    let capture = try await pendingCapture()
-    let model = model(FakeRecognizer())
-
+  @Test func theFinalPassRunsFromMemoryAndNoAudioIsWritten() async throws {
+    let model = model(FakeRecognizer(), microphone: FakeMicrophone())
     await model.load()
+    let recording = Task { await model.record() }
+    while model.recordingCapture?.entries != [live] { try await Task.sleep(for: .milliseconds(5)) }
+    let folder = try #require(model.recordingCapture).folder
+    let text = ["capture.json", "capture.md", "entries.json"]
+    #expect(try contents(of: folder) == text)
+    #expect(model.quitRisk == .endOfRecording)
+
+    await model.stop()
+    await recording.value
 
     #expect(model.captures.first?.entries == [final])
-    #expect(model.captures.first?.isTranscriptPending == false)
-    #expect(try await store.captures().first?.entries == [final])
-    #expect(!FileManager.default.fileExists(atPath: pendingMark(of: capture).path))
+    #expect(try #require(model.captures.first?.duration) > 0.9)
+    #expect(model.quitRisk == nil)
+    #expect(try contents(of: folder) == text + ["transcript.json"])
+  }
+
+  @Test func theLiveTextSurvivesACrash() async throws {
+    let model = model(FakeRecognizer(), microphone: FakeMicrophone())
+    await model.load()
+    let recording = Task { await model.record() }
+    while model.recordingCapture?.entries != [live] { try await Task.sleep(for: .milliseconds(5)) }
+
+    let next = self.model(FakeRecognizer())
+    await next.load()
+
+    #expect(next.captures.map(\.entries) == [[live]])
+    #expect(next.problem == nil)
+    await model.stop()
+    await recording.value
+  }
+
+  @Test func liveTextThatCannotBeSavedIsReportedAndNotCalledKept() async throws {
+    let recognizer = FakeRecognizer(holdsLiveText: true)
+    let model = model(recognizer, microphone: FakeMicrophone())
+    await model.load()
+    let recording = Task { await model.record() }
+    while !model.isRecording { try await Task.sleep(for: .milliseconds(5)) }
+    let folder = try #require(model.recordingCapture).folder
+    try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder.path)
+    defer {
+      try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path)
+    }
+
+    await recognizer.releaseLiveText()
+    while model.recordingCapture?.entries != [live] { try await Task.sleep(for: .milliseconds(5)) }
+
+    #expect(model.problem == .cannotSave)
+    #expect(model.quitRisk == .wholeRecording)
+    await model.stop()
+    await recording.value
+  }
+
+  @Test func quittingDuringARecordingAlsoWarnsAboutEarlierOnes() async throws {
+    let model = model(
+      FakeRecognizer(isDownloaded: false, failingLoads: 100), microphone: FakeMicrophone())
+    await model.load()
+    try await recordCapture(with: model)
+    #expect(model.quitRisk == .finalTranscript && !model.quitLosesEarlierRecordings)
+
+    let recording = Task { await model.record() }
+    while !model.isRecording { try await Task.sleep(for: .milliseconds(5)) }
+
+    #expect(model.quitRisk == .wholeRecording && model.quitLosesEarlierRecordings)
+    await model.stop()
+    await recording.value
+  }
+
+  @Test func quittingDuringARecordingKeepsItsLength() async throws {
+    let model = model(FakeRecognizer(), microphone: FakeMicrophone())
+    await model.load()
+    let recording = Task { await model.record() }
+    while model.recordingCapture?.entries != [live] { try await Task.sleep(for: .milliseconds(5)) }
+
+    model.saveLengthBeforeQuit()
+
+    let saved = try #require(try await store.captures().first)
+    #expect(try #require(saved.duration) > 0.9)
+    #expect(saved.entries == [live])
+    await model.stop()
+    await recording.value
   }
 
   @Test func aFailedFinalPassKeepsTheChunksAndCanRunAgain() async throws {
-    let capture = try await pendingCapture()
-    let chunk = Entry(time: 0, content: .transcript(text: "chunk"))
-    try store.saveChunks([chunk], to: capture)
-    let model = model(FakeRecognizer(failingPasses: 1))
-
+    let model = model(FakeRecognizer(failingPasses: 1), microphone: FakeMicrophone())
     await model.load()
+
+    try await recordCapture(with: model)
     let failed = try #require(model.captures.first)
-    #expect(failed.entries == [chunk])
+    #expect(failed.entries == [live])
     #expect(model.transcriptStep(of: failed) == .failed)
+    #expect(model.quitRisk == .finalTranscript)
 
     await model.retryTranscripts()
     #expect(model.captures.first?.entries == [final])
+    #expect(model.quitRisk == nil)
   }
 
-  @Test func withoutAModelTheCaptureStaysPendingUntilARetry() async throws {
-    let capture = try await pendingCapture()
-    // The download at launch and the pending capture can each try once.
-    let model = model(FakeRecognizer(isDownloaded: false, failingLoads: 2))
-
+  @Test func aRecordingWithoutAModelWaitsInMemoryUntilARetry() async throws {
+    // The download at launch, the live text and the final pass can each try once.
+    let model = model(
+      FakeRecognizer(isDownloaded: false, failingLoads: 4), microphone: FakeMicrophone())
     await model.load()
-    while model.speech.status != .failed { await Task.yield() }
-    #expect(model.transcriptStep(of: try #require(model.captures.first)) == .waitingForModel)
-    #expect(FileManager.default.fileExists(atPath: pendingMark(of: capture).path))
+    let recording = Task { await model.record() }
+    while !model.isRecording { try await Task.sleep(for: .milliseconds(5)) }
+    #expect(model.quitRisk == .wholeRecording)
 
-    while model.captures.first?.isTranscriptPending == true { await model.retryTranscripts() }
+    await model.stop()
+    await recording.value
+    let waiting = try #require(model.captures.first)
+    #expect(model.transcriptStep(of: waiting) == .waitingForModel)
+    #expect(model.quitRisk == .finalTranscript)
+
+    while model.quitRisk != nil { await model.retryTranscripts() }
     #expect(model.captures.first?.entries == [final])
   }
 
@@ -175,20 +253,9 @@ struct CaptureModelTests {
     #expect(model.captures.count == 1 && model.problem == nil)
   }
 
-  @Test func waitingTranscriptsAreMadeAfterTheWindowThatLoadedThemCloses() async throws {
-    _ = try await pendingCapture()
-    let model = model(FakeRecognizer())
-
-    let window = Task { await model.load() }
-    window.cancel()
-    await window.value
-
-    #expect(model.captures.first?.entries == [final])
-  }
-
   @Test func aCorrectionThatCannotBeSavedDoesNotBlockOtherCaptures() async throws {
-    _ = try await pendingCapture()
     let (model, capture) = try await modelWithTranscript()
+    try await recordCapture(with: model)
     let otherID = try #require(model.captures.map(\.id).first { $0 != capture.id })
     let folder = capture.folder.path
     try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: folder)
@@ -208,6 +275,25 @@ struct CaptureModelTests {
     #expect(
       model.transcriptEdit == edit && model.transcriptDraft == "Fixed."
         && model.problem == .cannotEditTranscript)
+  }
+
+  @Test func textCannotBeCorrectedWhileTheFinalPassCanStillReplaceIt() async throws {
+    let model = model(FakeRecognizer(failingPasses: 1), microphone: FakeMicrophone())
+    await model.load()
+    try await recordCapture(with: model)
+    let id = try #require(model.selectedCapture).id
+    // As after a pass that saved the raw transcript and then failed.
+    try JSONEncoder().encode([final])
+      .write(to: store.root.appending(path: "\(id)/transcript.json"))
+    // The end of another recording reads the folders again.
+    try await recordCapture(with: model)
+
+    let waiting = try #require(model.captures.first { $0.id == id })
+    #expect(waiting.rawTranscript == [final] && model.rawText(at: 1, in: waiting) == nil)
+
+    await model.retryTranscripts()
+    let done = try #require(model.captures.first { $0.id == id })
+    #expect(model.rawText(at: 1, in: done) == "Final." && model.rawText(at: 2, in: done) == nil)
   }
 
   @Test func typingACorrectionDoesNotUpdateTheOtherLines() async throws {
@@ -273,7 +359,10 @@ struct CaptureModelTests {
   }
 
   @Test func everyCopyOfACaptureHoldsItsEntriesInTimeOrder() async throws {
-    let capture = try await pendingCapture()
+    let model = model(FakeRecognizer(failingPasses: 1), microphone: FakeMicrophone())
+    await model.load()
+    try await recordCapture(with: model)
+    let capture = try #require(model.captures.first)
     let file = URL.temporaryDirectory.appending(path: "\(UUID().uuidString).txt")
     try Data("one".utf8).write(to: file)
     let added = Entry(time: 2, content: try await store.copyFile(file, into: capture))
@@ -282,10 +371,8 @@ struct CaptureModelTests {
     _ = try store.add(early, to: capture)
     try store.saveChunks(
       [0, 3].map { Entry(time: $0, content: .transcript(text: "chunk")) }, to: capture)
-    let model = model(FakeRecognizer())
 
-    await model.load()
-    model.selection = capture.id
+    await model.retryTranscripts()
     #expect(model.addNote("late"))
 
     let shown = try #require(model.selectedCapture)
@@ -312,41 +399,42 @@ struct CaptureModelTests {
   }
 
   @Test func aRetryThatFailsDoesNotTryAgainByItself() async throws {
-    _ = try await pendingCapture()
-    let recognizer = FakeRecognizer(failingLoads: 3)
-    let model = model(recognizer)
+    let recognizer = FakeRecognizer(failingLoads: 10)
+    let model = model(recognizer, microphone: FakeMicrophone())
     await model.load()
-    #expect(await recognizer.loads == 1)
+    try await recordCapture(with: model)
+    let loads = await recognizer.loads
 
     await model.retryTranscripts()
 
-    #expect(await recognizer.loads == 2)
+    #expect(await recognizer.loads == loads + 1)
     #expect(model.speech.status == .failed)
   }
 
   @Test func theFinalPassWaitsForAnExport() async throws {
-    let capture = try await pendingCapture()
+    let model = model(FakeRecognizer(failingPasses: 1), microphone: FakeMicrophone())
+    await model.load()
+    try await recordCapture(with: model)
+    let capture = try #require(model.captures.first)
     let files = capture.folder.appending(path: "files")
     try FileManager.default.createDirectory(at: files, withIntermediateDirectories: false)
     // Enough to keep the copy busy while the final pass ends.
     for number in 0..<2000 { try Data().write(to: files.appending(path: "\(number)")) }
-    let model = model(FakeRecognizer(failingPasses: 1))
-    await model.load()
     let directory = URL.temporaryDirectory.appending(path: UUID().uuidString)
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
 
-    let pending = try #require(model.captures.first)
-    async let isExported = model.export(pending, to: directory)
+    async let isExported = model.export(capture, to: directory)
     await model.retryTranscripts()
 
     #expect(await isExported)
     #expect(model.captures.first?.entries == [final])
-    let copied = try FileManager.default.contentsOfDirectory(
-      atPath: directory.appending(path: capture.id).path)
-    #expect(copied.contains(".transcript-pending") != copied.contains("transcript.json"))
+    let copy = directory.appending(path: capture.id)
+    let copied = try await CaptureStore(root: directory).captures().first?.entries
+    #expect(try contents(of: copy).contains("transcript.json") == (copied == [final]))
   }
 
   private let final = Entry(time: 1, content: .transcript(text: "Final."))
+  private let live = Entry(time: 0, content: .transcript(text: "live"))
   private let corrected = Entry(time: 1, content: .transcript(text: "Fixed."))
 
   private func correct(_ capture: Capture, in model: CaptureModel, to text: String = "Fixed.") {
@@ -355,12 +443,10 @@ struct CaptureModelTests {
   }
 
   private func modelWithTranscript() async throws -> (CaptureModel, Capture) {
-    _ = try await pendingCapture()
-    let model = model(FakeRecognizer())
+    let model = model(FakeRecognizer(), microphone: FakeMicrophone())
     await model.load()
-    let capture = try #require(model.captures.first)
-    model.selection = capture.id
-    return (model, capture)
+    try await recordCapture(with: model)
+    return (model, try #require(model.selectedCapture))
   }
 
   private func model(
@@ -371,17 +457,21 @@ struct CaptureModelTests {
       microphone: microphone, firstAudioLimit: .milliseconds(50))
   }
 
-  private func pendingMark(of capture: Capture) -> URL {
-    capture.folder.appending(path: ".transcript-pending")
+  private func contents(of folder: URL) throws -> [String] {
+    try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted()
   }
 
-  private func pendingCapture() async throws -> Capture {
-    let capture = try store.create(startedAt: .now)
-    let writer = try AudioWriter(file: capture.workingAudio)
-    for _ in 0..<10 { _ = try writer.append(tone(seconds: 0.1)) }
-    writer.close()
-    #expect(try await store.finish(capture))
-    return capture
+  /// Returns after the first try of the final pass.
+  private func recordCapture(with model: CaptureModel) async throws {
+    let recording = Task { await model.record() }
+    // A model that fails to load never gives live text.
+    while !model.isRecording
+      || (model.quitRisk == .wholeRecording && model.speech.status != .failed)
+    {
+      try await Task.sleep(for: .milliseconds(5))
+    }
+    await model.stop()
+    await recording.value
   }
 
   private func modelWithOpenCapture() async throws -> CaptureModel {
@@ -393,17 +483,36 @@ struct CaptureModelTests {
   }
 }
 
+/// Sends one second of a tone.
+private struct FakeMicrophone: Microphone {
+  func requestAccess() async -> Bool { true }
+  func start() async throws -> any Recording { try ToneRecording() }
+}
+
+private actor ToneRecording: Recording {
+  nonisolated let levels: AsyncThrowingStream<Float, any Error>
+  nonisolated let audio = RecordedAudio()
+  private let continuation: AsyncThrowingStream<Float, any Error>.Continuation
+
+  init() throws {
+    (levels, continuation) = AsyncThrowingStream.makeStream()
+    for _ in 0..<10 { continuation.yield(try audio.append(tone(seconds: 0.1))) }
+  }
+
+  func stop() { continuation.finish() }
+}
+
 /// Starts, then never sends audio.
 private struct SilentMicrophone: Microphone {
   let recording = SilentRecording()
 
   func requestAccess() async -> Bool { true }
-  func start(recordingInto file: URL) async throws -> any Recording { recording }
+  func start() async throws -> any Recording { recording }
 }
 
 private actor SilentRecording: Recording {
   nonisolated let levels: AsyncThrowingStream<Float, any Error>
-  nonisolated let duration: TimeInterval = 0
+  nonisolated let audio = RecordedAudio()
   private(set) var isStopped = false
   private let continuation: AsyncThrowingStream<Float, any Error>.Continuation
 

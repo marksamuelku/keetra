@@ -64,8 +64,6 @@ extension CaptureModel.Problem {
     case .nothingRecorded: "Nothing was recorded"
     case .recordingInterrupted: "Recording stopped early"
     case .cannotSave: "This capture isn't finished"
-    case .cannotRecover: "An interrupted capture isn't finished"
-    case .unreadableRecording: "A recording can't be read"
     case .cannotReadCaptures: "Keetra can't read your captures"
     case .cannotAddNote: "Your note wasn't added"
     case .cannotEditTranscript: "Your correction wasn't saved"
@@ -89,13 +87,11 @@ extension CaptureModel.Problem {
     case .nothingRecorded:
       "No sound reached Keetra. Check the input in Sound settings, then click Record again."
     case .recordingInterrupted:
-      "The microphone or the disk stopped responding. Everything up to then is kept."
-    case .cannotSave, .cannotRecover:
-      "The audio is safe in its folder. Free up disk space, then reopen Keetra to try again."
-    case .unreadableRecording:
+      "The microphone stopped responding. Everything up to then is kept."
+    case .cannotSave:
       """
-      Its recording.caf is damaged, so Keetra can't finish that capture. The file is kept. To stop \
-      this message, move the capture's folder out of Library/Application Support/Keetra/Captures.
+      Keetra couldn't write to its folder. Check that your disk has free space before you quit, or \
+      the transcript can be lost.
       """
     case .cannotReadCaptures:
       "Check that you can open Library/Application Support/Keetra in Finder, then reopen Keetra."

@@ -47,18 +47,40 @@ struct MainView: View {
       }
     }
     .dismissalConfirmationDialog(
-      "Stop recording and quit Keetra?", shouldPresent: model.isRecording
+      model.isRecording ? "Stop recording and quit Keetra?" : "Quit before the transcript is done?",
+      shouldPresent: model.quitRisk != nil
     ) {
       // Here too, because after this dialog SwiftUI quits without asking the app delegate.
-      Button("Stop and Quit") { model.finishTranscriptEdit() }
+      Button(model.isRecording ? "Stop and Quit" : "Quit") { model.finishTranscriptEdit() }
     } message: {
-      Text(
-        "Your audio so far is kept. The next time you open Keetra, it finishes saving the capture.")
+      Text(quitMessage)
     }
-    .onChange(of: model.isRecording) { _, isRecording in
-      // When recording ends under the quit dialog, SwiftUI closes the dialog but leaves the quit
-      // unanswered, and AppKit then ignores every later quit.
-      if !isRecording { NSApp.reply(toApplicationShouldTerminate: false) }
+    .onChange(of: model.quitRisk == nil) { _, isSafe in
+      // When the last transcript finishes under the quit dialog, SwiftUI closes the dialog but leaves
+      // the quit unanswered, and AppKit then ignores every later quit.
+      if isSafe { NSApp.reply(toApplicationShouldTerminate: false) }
     }
+  }
+
+  private var quitMessage: String {
+    let message =
+      switch model.quitRisk {
+      case .wholeRecording:
+        "No text is saved yet, and Keetra doesn't save audio. This recording will be lost."
+      case .endOfRecording:
+        """
+        The text saved so far is kept. Keetra doesn't save audio, so the rest of this recording \
+        will be lost.
+        """
+      case .finalTranscript:
+        """
+        Keetra doesn't save audio, so anything not transcribed yet will be lost. Text already in \
+        the capture is kept.
+        """
+      case nil: ""
+      }
+    guard model.quitLosesEarlierRecordings else { return message }
+    return message
+      + " Earlier recordings still wait for their transcript. Their audio will be lost too."
   }
 }
