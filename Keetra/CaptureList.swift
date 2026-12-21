@@ -116,7 +116,7 @@ private struct SearchFailure: View {
       Image(systemName: "exclamationmark.triangle").accessibilityHidden(true)
       VStack(alignment: .leading, spacing: 4) {
         Text("Search isn't working").font(.titleText)
-        Text("Check that your disk has free space, then reopen Keetra. Every capture is listed.")
+        Text("Check that your disk has free space, then search again. Every capture is listed.")
           .font(.bodySmall)
           .foregroundStyle(Color.onSurfaceMuted)
       }
