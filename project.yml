@@ -12,6 +12,9 @@ packages:
     url: https://github.com/FluidInference/FluidAudio.git
     exactVersion: 0.18.7
     traits: []
+  Sparkle:
+    url: https://github.com/sparkle-project/Sparkle
+    exactVersion: 2.11.0
 settings:
   base:
     SWIFT_VERSION: "6.0"
@@ -30,13 +33,24 @@ targets:
     sources: [Keetra]
     dependencies:
       - package: FluidAudio
+      - package: Sparkle
     scheme:
       testTargets: [KeetraTests]
-    # The hardened runtime refuses the microphone without this entitlement.
+    # The hardened runtime refuses the microphone without the first entitlement. A self-signed
+    # release has no Team ID, so without the second it refuses to load Sparkle's framework.
     entitlements:
       path: Keetra/Keetra.entitlements
       properties:
         com.apple.security.device.audio-input: true
+        com.apple.security.cs.disable-library-validation: true
+    # Merged into the generated Info.plist: Xcode ignores INFOPLIST_KEY_ settings for these keys.
+    # Without SUEnableAutomaticChecks, Sparkle asks on the second launch whether to check.
+    info:
+      path: Keetra/Info.plist
+      properties:
+        SUFeedURL: https://github.com/marksamuelku/keetra/releases/latest/download/appcast.xml
+        # The pair of the SPARKLE_PRIVATE_KEY secret. A release fails while it is empty.
+        SUPublicEDKey: ""
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: dev.marksamuelku.Keetra

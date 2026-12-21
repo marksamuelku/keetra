@@ -1,10 +1,13 @@
 import ServiceManagement
+import Sparkle
 import SwiftUI
 
 struct SettingsView: View {
+  let updater: SPUUpdater
+
   var body: some View {
     TabView {
-      Tab("General", systemImage: "gearshape") { GeneralSettings() }
+      Tab("General", systemImage: "gearshape") { GeneralSettings(updater: updater) }
       Tab("Hotkeys", systemImage: "keyboard") { HotkeySettings() }
     }
   }
@@ -24,6 +27,7 @@ extension View {
 }
 
 private struct GeneralSettings: View {
+  let updater: SPUUpdater
   // Read from the system each time, never stored: the person can also change it in Login Items.
   @State private var launchAtLogin = LaunchAtLogin.off
   @State private var failure: String?
@@ -51,6 +55,7 @@ private struct GeneralSettings: View {
           }
         }
       }
+      UpdateSetting(updater: updater)
     }
     .settingsForm()
     .onAppear { readLaunchAtLogin(turningOn: false) }

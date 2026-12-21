@@ -18,7 +18,7 @@ The sections below say what is planned; the ticket that builds a part moves it i
 
 | Part | Where | Owns |
 |---|---|---|
-| App | `Keetra/KeetraApp.swift`, `Keetra/MainView.swift` and the views it holds | The entry point and the two-pane window |
+| App | `Keetra/KeetraApp.swift`, `Keetra/MainView.swift` and the views it holds, `Keetra/QuitQuestion.swift` | The entry point, the two-pane window, and the question before a quit loses audio or text |
 | Theme | `Keetra/Theme.swift`, `Keetra/Fonts/` | `DESIGN.md`'s colour and type tokens, button styles, and the bundled Geist Sans and Geist Mono, release 1.10.0 of `vercel/geist-font` (OFL) |
 | Capture model | `Keetra/CaptureModel.swift` | What the window shows: the recording's state, the list, the selection and the current problem |
 | Capture store | `Keetra/CaptureStore.swift` | Reading, writing and exporting capture folders |
@@ -29,11 +29,13 @@ The sections below say what is planned; the ticket that builds a part moves it i
 | Permissions | `Keetra/Permission.swift`, `Keetra/PermissionHelper.swift` | Reading the Microphone and Screen Recording permissions, opening their System Settings pages, and the panel the person drags Keetra from |
 | Hotkeys | `Keetra/GlobalHotkeys.swift`, `Keetra/Hotkey.swift` | Registering the global hotkeys through Carbon, changing and saving them, and finding clashes with other apps and the Mac's own shortcuts |
 | Settings | `Keetra/SettingsView.swift`, `Keetra/HotkeySettings.swift` | The Settings window: launch at login through `SMAppService`, whose state is read from the system and not stored, and the hotkey recorder |
+| Updates | `Keetra/Updates.swift` | The menu item and the setting for Sparkle, whose own windows show an update. `AppDelegate` holds the updater and starts it, except in a Debug build |
 | Welcome window | `Keetra/WelcomeView.swift` | The Welcome, Permissions and Try It screens, and when they show |
 | Recorder | `Keetra/MicrophoneRecorder.swift`, `Keetra/RecordedAudio.swift` | The microphone, and holding its audio in memory |
 | Speech model | `Keetra/SpeechModel.swift`, `Keetra/Parakeet.swift` | When Parakeet is downloaded, loaded and unloaded, and running it through FluidAudio |
 | Transcript | `Keetra/Transcript.swift` | Grouping words into timeline entries |
 | App icon sources | `design/icon/` | The SVGs that `make icon` exports into `Keetra/Assets.xcassets` |
+| Releases | `.github/workflows/release.yml`, `.github/keetra.rb`, `design/dmg/` | Building, signing and publishing a pushed version tag, the Homebrew cask, and the disk image's window. `docs/releasing.md` says how to cut one |
 | Tests | `KeetraTests/` | Swift Testing tests, run inside the app |
 | Speech benchmark | `Tools/SpeechBench/` | A separate Swift package that measures Parakeet through FluidAudio. `make bench` runs it; the app links FluidAudio but not this package and CI doesn't build it |
 
@@ -65,6 +67,9 @@ The speech model is in `~/Library/Application Support/Keetra/Models`.
 A hotkey the person changed or cleared is in the app's user defaults, one key each. One with its
 default keys isn't saved.
 
+Sparkle keeps its settings in the app's user defaults too: whether to check for updates, and when it
+last did. A Debug or QA build has its own bundle ID, and so its own defaults.
+
 Once the Welcome window is finished, skipped or closed, or a launch finds captures, the app's user
 defaults hold `welcomeCompleted`.
 
@@ -78,8 +83,7 @@ erased from it when the next recording stops, or at the next launch.
 | Service | Used for | Config |
 |---|---|---|
 | Hugging Face (`huggingface.co`, and its file host, today `us.aws.cdn.hf.co`) | Downloading the Parakeet model, through FluidAudio. The app does it at launch when the model isn't on disk, and again if a load finds it damaged | none |
-
-Planned: GitHub Releases, for Sparkle's appcast and app downloads.
+| GitHub Releases (`github.com`, and its file host) | Sparkle's appcast, read once a day if the person allows it or when they choose Check for Updates…, and the update they choose to install | `SUFeedURL` and `SUPublicEDKey` in `project.yml` |
 
 ## Flows
 
@@ -162,6 +166,15 @@ changes and its capture is damaged or gone, it is closed without saving, with a 
 of the audio so far, and transcript text its place in that audio, so both skip the time no audio
 arrives, such as while the Mac sleeps. The recording timer shows the length of the audio too.
 `capture.json`'s `startedAt` is when the person pressed Record, which can be seconds earlier.
+
+**Updates.** Sparkle reads the latest release's `appcast.xml`, checks the zip against `SUPublicEDKey`
+and the running copy's signature, and asks the app to quit with an ordinary quit event. So an update asks
+the same question as a quit before a recording, or audio that waits for its transcript, is lost. When the
+person cancels, the update waits and is installed after the next quit, and Keetra opens again
+(`docs/decisions/0016-releases-follow-slashie.md`).
+
+**The quit question.** The main window asks through SwiftUI's own dialog. SwiftUI skips it while the
+window is on another Space, and then the app delegate asks the same in an alert.
 
 **Search.** Every time the list changes, the index is brought in line with it: only the captures
 whose text changed are written. Typing runs a query on each change. SQLite checks the whole file when
