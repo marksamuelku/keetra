@@ -195,7 +195,8 @@ final class CaptureModel {
     await store.removeCutOffCopies()
   }
 
-  func record() async {
+  /// Returns once the recording has ended. `onStart` runs when the first audio has arrived.
+  func record(onStart: () -> Void = {}) async {
     guard phase == .idle else { return }
     phase = .starting
     clearProblem()
@@ -226,6 +227,7 @@ final class CaptureModel {
       hasSavedChunks = false
       isSavingChunksFailing = false
       phase = .recording
+      onStart()
       following = Task { await followSpeech(in: capture, audio: recorder.audio) }
       // The recording loads the model, which captures from a failed load still wait for.
       Task { await transcribePending() }
@@ -339,15 +341,6 @@ final class CaptureModel {
   /// The person can have granted the permission in System Settings since the notice appeared.
   func clearPermissionProblem(isGranted: (Permission) -> Bool) {
     if case .permissionRefused(let permission) = problem, isGranted(permission) { problem = nil }
-  }
-
-  /// Whether pressing the hotkey now does what it is for.
-  func canAct(on hotkey: Hotkey, isGranted: (Permission) -> Bool) -> Bool {
-    switch hotkey {
-    case .record: isRecording || (phase == .idle && isGranted(.microphone))
-    case .screenshot: additionTarget != nil && isGranted(.screenRecording)
-    case .star: isRecording
-    }
   }
 
   func search(_ text: String) {
@@ -487,14 +480,15 @@ final class CaptureModel {
   }
 
   /// Lets the person select a region of the screen, and adds it at the time this was called.
-  /// Cancelling the selection adds nothing.
-  func takeScreenshot() async {
-    guard let capture = additionTarget, !isTakingScreenshot else { return }
+  /// Cancelling the selection adds nothing. Returns whether a screenshot was added.
+  @discardableResult
+  func takeScreenshot() async -> Bool {
+    guard let capture = additionTarget, !isTakingScreenshot else { return false }
     clearProblem()
     guard Permission.screenRecording.isGranted else {
       problem = .permissionRefused(.screenRecording)
       Permission.screenRecording.openSettings()
-      return
+      return false
     }
     showRecording()
     let time = timeOfNewEntry(in: capture)
@@ -508,7 +502,7 @@ final class CaptureModel {
       try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
       try await selectRegion(into: image)
       // Escape cancels the selection, and then no image is written.
-      guard FileManager.default.fileExists(atPath: image.path) else { return }
+      guard FileManager.default.fileExists(atPath: image.path) else { return false }
       let content = try store.copyScreenshot(image, into: capture)
       do {
         try add(Entry(time: time, content: content), to: capture)
@@ -516,20 +510,25 @@ final class CaptureModel {
         store.removeCopy(content, from: capture)
         throw error
       }
+      return true
     } catch {
       logger.error("Couldn't add a screenshot: \(error)")
       problem = .cannotAddScreenshot
+      return false
     }
   }
 
-  /// Marks the current moment of the recording.
-  func star() {
-    guard case .recording = phase, let capture = current?.capture else { return }
+  /// Marks the current moment of the recording. Returns whether the star was added.
+  @discardableResult
+  func star() -> Bool {
+    guard case .recording = phase, let capture = current?.capture else { return false }
     do {
       try add(Entry(time: timeOfNewEntry(in: capture), content: .star), to: capture)
+      return true
     } catch {
       logger.error("Couldn't add a star: \(error)")
       problem = .cannotStar
+      return false
     }
   }
 
