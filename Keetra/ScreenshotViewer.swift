@@ -68,6 +68,11 @@ struct ScreenshotViewer: View {
           .background {
             Button("Zoom in") { setZoom(zoom * 1.5) }.keyboardShortcut("=").hidden()
           }
+          // AppKit takes these before `onKeyPress` below, and moves the focus behind the viewer.
+          .background {
+            Button("Keep focus") {}.keyboardShortcut(.tab, modifiers: .control).hidden()
+            Button("Keep focus") {}.keyboardShortcut(.tab, modifiers: [.control, .shift]).hidden()
+          }
         Button("Fit to window", systemImage: "arrow.down.right.and.arrow.up.left") { setZoom(1) }
           .keyboardShortcut("0")
           .disabled(zoom == 1)
