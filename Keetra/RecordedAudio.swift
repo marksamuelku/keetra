@@ -10,6 +10,7 @@ final class RecordedAudio: Sendable {
   private struct State {
     var samples: [Float] = []
     var converter: AVAudioConverter?
+    var weights: [Float] = []
   }
 
   private let state = Mutex(State())
@@ -38,10 +39,13 @@ final class RecordedAudio: Sendable {
 
       // Read here because the converter deadlocks when its properties are read inside the block.
       let inputFormat = converter.inputFormat
+      var weights = state.weights
       var offset = 0
       var conversionError: NSError?
       converter.convert(to: output, error: &conversionError) { _, status in
-        guard let slice = Self.monoSlice(of: buffer, from: offset, format: inputFormat)
+        guard
+          let slice = Self.monoSlice(
+            of: buffer, from: offset, format: inputFormat, weights: &weights)
         else {
           status.pointee = .noDataNow
           return nil
@@ -50,6 +54,7 @@ final class RecordedAudio: Sendable {
         status.pointee = .haveData
         return slice
       }
+      state.weights = weights
       if let conversionError { throw conversionError }
       if let channel = output.floatChannelData?[0] {
         state.samples += UnsafeBufferPointer(start: channel, count: Int(output.frameLength))
@@ -69,11 +74,15 @@ final class RecordedAudio: Sendable {
     state.withLock { Array($0.samples[position...].prefix(Int(Self.sampleRate))) }
   }
 
-  /// Averages the channels by hand: `AVAudioConverter` turns an audio interface's discrete channels
-  /// into silence. Slices stay within 4096 frames because the converter holds back the rest of a
-  /// longer one, and it would be lost when recording stops. Returns nil at the end of the buffer.
+  /// Mixes the channels by hand: `AVAudioConverter` turns an audio interface's discrete channels
+  /// into silence. Each channel counts by its share of the power, because a plain average makes one
+  /// microphone quieter with every unused input. `weights` holds the shares the previous slice ended
+  /// with, and the mix moves from them gradually, because a jump would click.
+  ///
+  /// Slices stay within 4096 frames because the converter holds back the rest of a longer one, and
+  /// it would be lost when recording stops. Returns nil at the end of the buffer.
   private static func monoSlice(
-    of buffer: AVAudioPCMBuffer, from offset: Int, format: AVAudioFormat
+    of buffer: AVAudioPCMBuffer, from offset: Int, format: AVAudioFormat, weights: inout [Float]
   ) -> AVAudioPCMBuffer? {
     let count = min(Int(buffer.frameLength) - offset, 4096)
     guard count > 0, let channels = buffer.floatChannelData,
@@ -82,12 +91,25 @@ final class RecordedAudio: Sendable {
     else { return nil }
     slice.frameLength = AVAudioFrameCount(count)
     vDSP_vclr(mono, 1, vDSP_Length(count))
-    var share = 1 / Float(buffer.format.channelCount)
-    for channel in 0..<Int(buffer.format.channelCount) {
-      vDSP_vsma(
-        channels[channel] + offset * buffer.stride, buffer.stride, &share, mono, 1, mono, 1,
+
+    let powers = (0..<Int(buffer.format.channelCount)).map { channel in
+      var power: Float = 0
+      vDSP_measqv(
+        channels[channel] + offset * buffer.stride, buffer.stride, &power, vDSP_Length(count))
+      return power
+    }
+    let total = powers.reduce(0, +)
+    guard total > 0 else { return slice }
+    let shares = powers.map { $0 / total }
+    let previous = weights.count == shares.count ? weights : shares
+    for channel in shares.indices {
+      var weight = previous[channel]
+      var step = (shares[channel] - weight) / Float(count)
+      vDSP_vrampmuladd(
+        channels[channel] + offset * buffer.stride, buffer.stride, &weight, &step, mono, 1,
         vDSP_Length(count))
     }
+    weights = shares
     return slice
   }
 

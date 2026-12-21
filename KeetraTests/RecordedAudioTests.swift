@@ -44,6 +44,29 @@ struct RecordedAudioTests {
     #expect(abs(Double(firstSound) / 16_000 - 2) < 0.02)
   }
 
+  /// Two people take turns on inputs 3 and 6. The other inputs carry the hiss of open preamps.
+  @Test func oneMicrophoneOfManyKeepsItsLevelWithoutClicks() throws {
+    for step in 0..<20 {
+      let buffer = try tone(seconds: 0.1, channels: 8)
+      let channels = try #require(buffer.floatChannelData)
+      for channel in 0..<8 where channel != (step < 10 ? 2 : 5) {
+        for frame in 0..<Int(buffer.frameLength) {
+          channels[channel][frame] = .random(in: -0.001...0.001)
+        }
+      }
+      _ = try audio.append(buffer)
+    }
+
+    let samples = audio.samples
+    for turn in [2000..<14_000, 18_000..<30_000] {
+      let peak = try #require(samples[turn].map(abs).max())
+      #expect((0.45..<0.55).contains(peak))
+    }
+    // A 440 Hz tone at this level moves at most 0.09 between samples.
+    let steps = zip(samples[2000..<30_000], samples[2001..<30_001]).map { abs($0 - $1) }
+    #expect(try #require(steps.max()) < 0.12)
+  }
+
   @Test func silenceHasNoLevel() throws {
     #expect(try audio.append(tone(seconds: 0.1, amplitude: 0)) == 0)
   }
