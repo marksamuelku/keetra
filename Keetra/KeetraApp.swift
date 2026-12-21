@@ -72,16 +72,6 @@ extension NSApplication {
 }
 
 extension CaptureModel {
-  /// Saves the correction that was open when a click outside its field began, with `notice` on screen.
-  func finishTranscriptEdit(_ edit: TranscriptEdit, afterClickOver notice: Problem?) {
-    // The click can have opened another line.
-    guard transcriptEdit == edit else { return }
-    var isDismissed = false
-    if case .cannotEditTranscript = notice { isDismissed = problem == nil }
-    // Or the notice would come back at once.
-    if !finishTranscriptEdit(), isDismissed { dismissProblem() }
-  }
-
   /// Asks before a correction that can't be saved is lost. Returns false when the person cancels the
   /// quit, and keeps the correction open.
   func finishTranscriptEditBeforeQuit() -> Bool {
