@@ -74,8 +74,12 @@ extension CaptureModel.Problem {
     case .screenRecordingRefused: "Keetra can't take screenshots"
     case .cannotAddScreenshot: "Your screenshot wasn't added"
     case .cannotStar: "The star wasn't added"
-    case .hotkeysTaken(let hotkeys):
-      hotkeys.count == 1 ? "Your Mac uses \(hotkeys[0].label)" : "Your Mac uses Keetra's hotkeys"
+    case .hotkeysTaken(let byTheMac, []):
+      byTheMac.count == 1 ? "Your Mac uses \(byTheMac[0].label)" : "Your Mac uses Keetra's hotkeys"
+    case .hotkeysTaken([], let byAnotherApp):
+      byAnotherApp.count == 1
+        ? "Another app uses \(byAnotherApp[0].label)" : "Another app uses Keetra's hotkeys"
+    case .hotkeysTaken: "Keetra's hotkeys are taken"
     case .cannotSearch: "Search isn't working"
     }
   }
@@ -127,11 +131,22 @@ extension CaptureModel.Problem {
       "Check that your disk has free space, then take it again. The rest of the capture is kept."
     case .cannotStar:
       "Check that your disk has free space, then star it again. The recording goes on."
-    case .hotkeysTaken(let hotkeys):
+    case .hotkeysTaken(let byTheMac, []):
       """
       A shortcut in System Settings › Keyboard › Keyboard Shortcuts already uses \
-      \(hotkeys.map(\.label).formatted(.list(type: .and))). Turn it off, then reopen Keetra. \
+      \(byTheMac.map(\.label).formatted(.list(type: .and))). Turn it off, then reopen Keetra. \
       Until then, use the buttons in the floating bar.
+      """
+    case .hotkeysTaken([], let byAnotherApp):
+      """
+      Another app already uses \(byAnotherApp.map(\.label).formatted(.list(type: .and))). Quit that \
+      app or change its shortcut, and Keetra's works within about 10 seconds. Until then, use the \
+      buttons in the floating bar.
+      """
+    case .hotkeysTaken(let byTheMac, let byAnotherApp):
+      """
+      \(Self.hotkeysTaken(byTheMac: byTheMac, byAnotherApp: []).advice)
+      \(Self.hotkeysTaken(byTheMac: [], byAnotherApp: byAnotherApp).advice)
       """
     case .cannotSearch:
       "Check that your disk has free space, then reopen Keetra. Your captures are unchanged."
