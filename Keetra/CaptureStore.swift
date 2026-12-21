@@ -43,10 +43,13 @@ struct CaptureStore: Sendable {
             Metadata.self, from: Data(contentsOf: metadataFile(in: folder)))
           var capture = Capture(folder: folder, startedAt: metadata.startedAt)
           capture.entries = try entries(in: folder)
-          let rawTranscript = rawTranscriptFile(in: folder)
-          if FileManager.default.fileExists(atPath: rawTranscript.path) {
+          do {
             capture.rawTranscript = try JSONDecoder().decode(
-              [Entry].self, from: Data(contentsOf: rawTranscript))
+              [Entry].self, from: Data(contentsOf: rawTranscriptFile(in: folder)))
+          } catch CocoaError.fileReadNoSuchFile {
+            // The final pass hasn't run yet.
+          } catch {
+            Self.logger.error("Couldn't read a raw transcript: \(error)")
           }
           if FileManager.default.fileExists(atPath: capture.workingAudio.path) {
             capture.audio = .unfinished

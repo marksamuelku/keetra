@@ -139,7 +139,9 @@ final class CaptureModel {
     }
     await reload()
     phase = .idle
-    await transcribePending()
+    // In its own task, because closing the window cancels this one, and a window that comes back
+    // doesn't load again.
+    await Task { await transcribePending() }.value
   }
 
   func record() async {
@@ -273,9 +275,9 @@ final class CaptureModel {
     _ = saveTranscriptText(raw, at: time, in: capture)
   }
 
-  /// Nil when the open correction can't be saved, because the copy would miss it.
+  /// Nil when the capture has a correction that can't be saved, because the copy would miss it.
   func markdown(of capture: Capture) -> String? {
-    guard finishTranscriptEdit() else { return nil }
+    guard finishTranscriptEdit() || transcriptEdit?.capture != capture.id else { return nil }
     return captures.first { $0.id == capture.id }?.markdown(root: capture.folder)
   }
 
@@ -391,7 +393,7 @@ final class CaptureModel {
 
   func export(_ capture: Capture, to directory: URL) async -> Bool {
     problem = nil
-    guard finishTranscriptEdit() else { return false }
+    guard finishTranscriptEdit() || transcriptEdit?.capture != capture.id else { return false }
     runningExports += 1
     defer { runningExports -= 1 }
     do {

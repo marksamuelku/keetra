@@ -47,6 +47,8 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
     // SwiftUI takes the focus from a field only when the click lands on something that wants it.
     NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [model] event in
       MainActor.assumeIsolated {
+        // A panel, such as Spelling and Grammar, can act on the open field.
+        guard event.window?.canBecomeMain == true else { return }
         let field = event.window?.firstResponder as? NSTextView
         let isInField =
           field.map { $0.bounds.contains($0.convert(event.locationInWindow, from: nil)) } ?? false

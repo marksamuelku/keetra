@@ -175,6 +175,39 @@ struct CaptureModelTests {
     #expect(model.captures.count == 1 && model.problem == nil)
   }
 
+  @Test func waitingTranscriptsAreMadeAfterTheWindowThatLoadedThemCloses() async throws {
+    _ = try await pendingCapture()
+    let model = model(FakeRecognizer())
+
+    let window = Task { await model.load() }
+    window.cancel()
+    await window.value
+
+    #expect(model.captures.first?.entries == [final])
+  }
+
+  @Test func aCorrectionThatCannotBeSavedDoesNotBlockOtherCaptures() async throws {
+    _ = try await pendingCapture()
+    let (model, capture) = try await modelWithTranscript()
+    let otherID = try #require(model.captures.map(\.id).first { $0 != capture.id })
+    let folder = capture.folder.path
+    try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: folder)
+    defer {
+      try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder)
+    }
+    correct(capture, in: model)
+    let edit = model.transcriptEdit
+    let complete = try #require(model.captures.first { $0.id == otherID })
+    let directory = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+
+    #expect(model.markdown(of: complete)?.contains("Final.") == true)
+    #expect(await model.export(complete, to: directory))
+    #expect(model.markdown(of: capture) == nil)
+    #expect(await !model.export(capture, to: directory))
+    #expect(model.transcriptEdit == edit && model.problem == .cannotEditTranscript)
+  }
+
   @Test func aCancelledCorrectionIsNotSaved() async throws {
     let (model, capture) = try await modelWithTranscript()
     correct(capture, in: model)

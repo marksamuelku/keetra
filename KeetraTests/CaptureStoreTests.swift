@@ -193,6 +193,16 @@ struct CaptureStoreTests {
     #expect(markdown == listed.markdown() && markdown.contains("[0:00] Hello world."))
   }
 
+  @Test func aDamagedRawTranscriptDoesNotHideTheCapture() async throws {
+    let capture = try store.create(startedAt: startedAt)
+    let entry = Entry(time: 0, content: .transcript(text: "Final."))
+    _ = try store.saveTranscript([entry], to: capture)
+    try Data("cut short".utf8).write(to: capture.folder.appending(path: "transcript.json"))
+
+    let listed = try #require(try await store.captures().first)
+    #expect(listed.entries == [entry] && listed.rawTranscript.isEmpty)
+  }
+
   @Test func aTranscriptCanBeSavedAfterAnotherCopyFinishedTheCapture() async throws {
     let capture = try store.create(startedAt: startedAt)
     try recordTwoSeconds(into: capture).close()
