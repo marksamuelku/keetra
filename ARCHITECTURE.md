@@ -112,7 +112,7 @@ fails it stays open: quitting asks first, and closing the window brings it back.
 
 **Times.** Every entry counts from the moment the microphone runs. Notes and files take the length
 of the audio so far, and transcript text its place in that audio, so both skip the time no audio
-arrives, such as while the Mac sleeps.
+arrives, such as while the Mac sleeps. The recording timer shows the length of the audio too.
 `capture.json`'s `startedAt` is when the person pressed Record, which can be seconds earlier.
 
 **Search.** Every time the list changes, the index is brought in line with it: only the captures
