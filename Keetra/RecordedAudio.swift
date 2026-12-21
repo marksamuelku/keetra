@@ -10,13 +10,14 @@ final class RecordedAudio: Sendable {
   private struct State {
     var samples: [Float] = []
     var converter: AVAudioConverter?
-    var mix = Mix()
+    var mix = Mix(channelCount: 1)
   }
 
-  /// Sets how loud the sum of the channels is. The sums of squares fade over about 30 s, so a pause
-  /// between phrases doesn't change the gain.
+  /// The gain of the summed channels, and the sums of squares it comes from.
   private struct Mix {
+    var channelCount: AVAudioChannelCount
     var gain: Float = 1
+    var allChannels: Float = 0
     var loudestChannel: Float = 0
     var sum: Float = 0
   }
@@ -47,7 +48,9 @@ final class RecordedAudio: Sendable {
 
       // Read here because the converter deadlocks when its properties are read inside the block.
       let inputFormat = converter.inputFormat
-      var mix = state.mix
+      let channelCount = buffer.format.channelCount
+      var mix =
+        state.mix.channelCount == channelCount ? state.mix : Mix(channelCount: channelCount)
       var offset = 0
       var conversionError: NSError?
       converter.convert(to: output, error: &conversionError) { _, status in
@@ -84,9 +87,10 @@ final class RecordedAudio: Sendable {
 
   /// Mixes the channels by hand: `AVAudioConverter` turns an audio interface's discrete channels
   /// into silence. The channels are added up, because an average makes one microphone quieter with
-  /// every unused input, and the sum is scaled to the power of its loudest channel, because a stereo
-  /// microphone's channels would add up to twice its level. The gain moves gradually, because a jump
-  /// would click.
+  /// every unused input. Channels with the same sound, such as a stereo microphone's, add up to more
+  /// than any of them, so the sum is turned down to the loudest one's level. Unrelated sounds, such
+  /// as two people or the hiss of unused inputs, are not: for them the power of the sum equals that
+  /// of all channels together. The larger gain counts, and neither is below an average's.
   ///
   /// Slices stay within 4096 frames because the converter holds back the rest of a longer one, and
   /// it would be lost when recording stops. Returns nil at the end of the buffer.
@@ -101,28 +105,40 @@ final class RecordedAudio: Sendable {
     slice.frameLength = AVAudioFrameCount(count)
     vDSP_vclr(mono, 1, vDSP_Length(count))
 
+    var allChannels: Float = 0
     var loudestChannel: Float = 0
     for channel in 0..<Int(buffer.format.channelCount) {
       let samples = channels[channel] + offset * buffer.stride
       var power: Float = 0
       vDSP_svesq(samples, buffer.stride, &power, vDSP_Length(count))
+      allChannels += power
       loudestChannel = max(loudestChannel, power)
       vDSP_vadd(samples, buffer.stride, mono, 1, mono, 1, vDSP_Length(count))
     }
     var sum: Float = 0
     vDSP_svesq(mono, 1, &sum, vDSP_Length(count))
 
-    let fade = exp(-Float(count) / Float(format.sampleRate * 30))
+    // Short slices hold too little sound to show how the channels relate, so about 50 ms of earlier
+    // sound counts too. With more, a bang on every input would hold the next words down.
+    let fade = exp(-Float(count) / Float(format.sampleRate * 0.05))
+    allChannels += mix.allChannels * fade
     loudestChannel += mix.loudestChannel * fade
     sum += mix.sum * fade
-    var gain = mix.gain
+    let previous = mix
     // A broken sample would otherwise stay in the sums and spoil the rest of the recording.
-    if sum > 0, (loudestChannel + sum).isFinite {
+    if sum > 0, (allChannels + sum).isFinite {
       mix = Mix(
-        gain: min((loudestChannel / sum).squareRoot(), 1), loudestChannel: loudestChannel, sum: sum)
+        channelCount: mix.channelCount,
+        gain: min(max(allChannels / sum, (loudestChannel / sum).squareRoot()), 1),
+        allChannels: allChannels, loudestChannel: loudestChannel, sum: sum)
     }
-    var step = (mix.gain - gain) / Float(count)
-    vDSP_vrampmul(mono, 1, &gain, &step, mono, 1, vDSP_Length(count))
+    // A jump would click, and a slow change would give a phrase the gain of the pause before it.
+    let rampCount = min(count, Int(format.sampleRate / 100))
+    var gain = previous.sum > 0 ? previous.gain : mix.gain
+    var step = (mix.gain - gain) / Float(rampCount)
+    vDSP_vrampmul(mono, 1, &gain, &step, mono, 1, vDSP_Length(rampCount))
+    vDSP_vsmul(
+      mono + rampCount, 1, &mix.gain, mono + rampCount, 1, vDSP_Length(count - rampCount))
     return slice
   }
 

@@ -88,6 +88,30 @@ struct RecordedAudioTests {
     #expect((0.08..<0.12).contains(swing))
   }
 
+  @Test func equalInputsKeepTheirLevelFromTheFirstSample() throws {
+    _ = try audio.append(tone(seconds: 0.1, channels: 8))
+
+    let peak = try #require(audio.samples.map(abs).max())
+    #expect((0.45..<0.55).contains(peak))
+  }
+
+  /// The quiet sound comes from another microphone, or from one input of the same interface.
+  @Test(arguments: [1, 8])
+  func aBangOnEveryInputDoesNotHoldTheNextSoundDown(channels: Int) throws {
+    _ = try audio.append(tone(seconds: 0.1, channels: 8, amplitude: 0.9))
+    for _ in 0..<10 {
+      let quiet = try tone(seconds: 0.1, channels: channels, amplitude: 0.05)
+      for channel in 1..<channels {
+        try #require(quiet.floatChannelData)[channel].update(
+          repeating: 0, count: Int(quiet.frameLength))
+      }
+      _ = try audio.append(quiet)
+    }
+
+    let peak = try #require(audio.samples[8000..<16_000].map(abs).max())
+    #expect((0.045..<0.055).contains(peak))
+  }
+
   @Test func silenceHasNoLevel() throws {
     #expect(try audio.append(tone(seconds: 0.1, amplitude: 0)) == 0)
   }
