@@ -139,6 +139,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
 
   func applicationDidBecomeActive(_ notification: Notification) {
     model.clearPermissionProblem(isGranted: \.isGranted)
+    model.checkForRepairs()
   }
 
   /// Asking here, before the quit starts, brings the window back with its notice. The quit's own alert

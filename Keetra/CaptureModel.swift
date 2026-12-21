@@ -340,6 +340,8 @@ final class CaptureModel {
 
   /// Downloads the model again if that failed, and runs the final passes that failed.
   func retryTranscripts() async {
+    // First, because nothing below runs when the model can't load.
+    checkForRepairs()
     for index in pending.indices { pending[index].hasFailed = false }
     // `speech.status` shows a failure, and the pending captures would load the model again at once.
     guard (try? await speech.use { _ in }) != nil else { return }
@@ -597,9 +599,7 @@ final class CaptureModel {
   private func add(_ entry: Entry, to capture: Capture) throws {
     // Or the entries on disk, which the list takes below, would miss the live text.
     if let index = pending.firstIndex(where: { $0.capture.id == capture.id && !$0.isSaved }) {
-      _ = try saveRecording(pending[index].capture, duration: pending[index].duration)
-      pending[index].isSaved = true
-      clearSaveNotice()
+      _ = try savePending(at: index)
     }
     let entries = try store.add(entry, to: capture)
     if capture.id == current?.capture.id {
@@ -613,6 +613,15 @@ final class CaptureModel {
   private func saveRecording(_ capture: Capture, duration: TimeInterval) throws -> [Entry] {
     try store.finish(capture, duration: duration)
     return try store.saveChunks(capture.entries.filter(\.isTranscript), to: capture)
+  }
+
+  /// Saves the live text and the length of a recording that waits for its final pass. Returns all of
+  /// the capture's entries.
+  private func savePending(at index: Int) throws -> [Entry] {
+    let entries = try saveRecording(pending[index].capture, duration: pending[index].duration)
+    pending[index].isSaved = true
+    clearSaveNotice()
+    return entries
   }
 
   /// Takes the notice away once every recording is on disk.
@@ -686,10 +695,28 @@ final class CaptureModel {
     }
   }
 
+  /// Looks again at the damaged captures that wait for their final pass. The pass looks too, but it
+  /// can't run while the model doesn't load.
+  func checkForRepairs() {
+    for transcript in pending { checkDamage(of: transcript.capture, onlyRepairs: true) }
+  }
+
   /// A person can repair or damage a file while the capture waits for its final pass.
-  private func checkDamage(of capture: Capture) {
+  private func checkDamage(of capture: Capture, onlyRepairs: Bool = false) {
     guard let index = captures.firstIndex(where: { $0.id == capture.id }) else { return }
+    let wasDamaged = !captures[index].damagedFiles.isEmpty
+    if onlyRepairs, !wasDamaged { return }
     captures[index].damagedFiles = store.damagedFiles(in: capture.folder)
+    guard wasDamaged, captures[index].damagedFiles.isEmpty,
+      let waiting = pending.firstIndex(where: { $0.capture.id == capture.id })
+    else { return }
+    // The restored file can be older than the recording's live text.
+    do {
+      captures[index].entries = try savePending(at: waiting)
+    } catch {
+      logger.error("Couldn't save a repaired capture: \(error)")
+      problem = .cannotSave(SaveFailure(error))
+    }
   }
 
   /// Returns once the first audio has arrived.

@@ -304,6 +304,33 @@ struct CaptureModelTests {
     #expect(capture.damagedFiles == [.entries] && model.additionTarget == nil)
     // The HUD shows only this, not the capture.
     #expect(model.problem == .cannotSave(.damagedFile))
+
+    try Data("[]".utf8).write(to: folder.appending(path: "entries.json"))
+    await model.retryTranscripts()
+
+    #expect(model.speech.status == .failed)
+    #expect(model.captures.first?.damagedFiles == [] && model.additionTarget != nil)
+    #expect(model.problem == nil && model.quitRisk == .finalTranscript)
+  }
+
+  @Test func aRepairWithAnOlderFileKeepsTheLiveText() async throws {
+    let model = model(FakeRecognizer(failingPasses: 1), microphone: FakeMicrophone())
+    await model.load()
+    let recording = Task { await model.record() }
+    while model.quitRisk != .endOfRecording { try await Task.sleep(for: .milliseconds(5)) }
+    let folder = try #require(model.recordingCapture).folder
+    let entries = folder.appending(path: "entries.json")
+    try Data("cut short".utf8).write(to: entries)
+    await model.stop()
+    await recording.value
+    let note = Entry(time: 0.5, content: .note(text: "a"))
+    try JSONEncoder().encode([note]).write(to: entries)
+
+    model.checkForRepairs()
+
+    #expect(model.captures.first?.damagedFiles == [])
+    #expect(model.captures.first?.entries == [live, note])
+    #expect(try await store.captures().first?.entries == [live, note])
   }
 
   @Test func stopKeepsDamagedCapturesListed() async throws {

@@ -114,6 +114,10 @@ still written, so a quit keeps the transcript. Without a model, or when the pass
 fails, the samples and the chunks stay until Keetra quits. While samples wait, closing the window or
 quitting asks first. The question also says when Stop couldn't save the live text.
 
+**Repairs.** A damaged capture that waits for its final pass is checked again when Keetra becomes
+active and when a person retries, also without a model. Once its files can be read, its live text and
+duration are saved again (`docs/decisions/0013-repairs-are-noticed-while-open.md`).
+
 **Correcting.** Once the final pass is done, a person can change a transcript entry's text. The new
 text replaces that entry's text in `entries.json`, and `capture.md` is written again; the time stays.
 `transcript.json` doesn't change, and putting an entry back copies its text from there, matched by
