@@ -22,6 +22,13 @@ struct Capture: Identifiable, Sendable {
   var rawTranscript: [Entry] = []
 
   var id: String { folder.lastPathComponent }
+
+  /// In timeline order.
+  var screenshots: [URL] {
+    entries.compactMap { entry in
+      if case .screenshot(let path) = entry.content { folder.appending(path: path) } else { nil }
+    }
+  }
 }
 
 struct CaptureDay: Identifiable {
