@@ -116,11 +116,13 @@ private struct SearchFailure: View {
       Image(systemName: "exclamationmark.triangle").accessibilityHidden(true)
       VStack(alignment: .leading, spacing: 4) {
         Text("Search isn't working").font(.titleText)
-        Text("Check that your disk has free space, then search again. Every capture is listed.")
+        Text("Check that your disk has free space, then search again.")
           .font(.bodySmall)
           .foregroundStyle(Color.onSurfaceMuted)
       }
     }
+    // The list below gives up its height first. Otherwise a small window cuts this text off.
+    .fixedSize(horizontal: false, vertical: true)
   }
 }
 
