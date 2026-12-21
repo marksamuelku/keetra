@@ -1,0 +1,29 @@
+# 0009. A damaged capture stays in the list, and nothing can be added to it
+
+- **Date:** 2026-12-21
+- **Status:** accepted
+- **Supersedes:** one consequence in `0003-entries-in-json.md`: that a capture whose `entries.json` or
+  `capture.json` can't be read is left out of the list. The rest of 0003 still holds.
+
+## Context
+
+A capture that was left out of the list looked deleted, though its folder was still on disk.
+
+## Decision
+
+A folder with a `capture.json` is always listed. When that file or `entries.json` can't be read, the
+capture is marked as damaged and says which file it is. Whatever can still be read is shown. Without a
+readable `capture.json`, the folder's creation date stands in for the start.
+
+Notes, files and screenshots can't be added to a damaged capture. Adding rewrites `capture.md`, which
+can hold the only good copy of the start date or the text.
+
+Rejected: repairing the files. Keetra can't know what they held, and a wrong repair would overwrite
+what a person could still restore.
+
+## Consequences
+
+- A folder copied from another place can show the date of the copy while its `capture.json` is damaged.
+- A repaired file is read at the next launch, or when the next recording stops.
+- A folder whose `capture.json` is missing is still not listed: it can't be told from a folder that
+  isn't a capture.

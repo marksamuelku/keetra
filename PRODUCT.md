@@ -36,6 +36,7 @@ The v1 scope. Nothing here is built yet unless `ARCHITECTURE.md` lists it.
 - Take region screenshots, drop in files, and type or paste notes during or after a recording.
 - Star a moment to mark it as important.
 - See everything in one timeline, in time order.
+- Show a capture with a damaged file in the list, say what is wrong with it, and add nothing to it.
 - Search past captures from the list.
 - Correct transcript text in place. The raw transcript is kept.
 - Open a screenshot at full size and zoom in.
