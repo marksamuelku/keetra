@@ -4,7 +4,7 @@ import Testing
 
 @testable import Keetra
 
-// Some tests wait for a view without giving up, and CI doesn't say which test it stopped.
+// A click can block in AppKit for good, and CI then stops the job without naming the test.
 @Suite(.timeLimit(.minutes(2)))
 struct CaptureDetailTests {
   @Test func aScreenshotKeepsItsRowWhenTextArrivesAboveIt() {
@@ -191,29 +191,26 @@ struct CaptureDetailTests {
     for _ in 0..<2000 where !(window.firstResponder is NSTextView) {
       try await Task.sleep(for: .milliseconds(1))
     }
-    return try #require(window.firstResponder as? NSTextView, "\(state(of: model, in: window))")
-  }
-
-  @MainActor
-  private func state(of model: CaptureModel, in window: NSWindow) -> String {
-    let content = window.contentView
-    let hits = stride(from: 4, to: 300, by: 16).map { y in
-      "\(y):\(content?.hitTest(NSPoint(x: 200, y: y)).map { "\(type(of: $0)) \($0.convert($0.bounds, to: nil))" } ?? "-")"
-    }
-    return
-      "DIAG edit=\(String(describing: model.transcriptEdit)) responder=\(String(describing: window.firstResponder)) window=\(window.frame) content=\(String(describing: content?.frame)) fitting=\(String(describing: content?.fittingSize)) visible=\(window.isVisible) hits=\(hits)"
+    return try #require(window.firstResponder as? NSTextView)
   }
 
   /// Sent to the window itself, so the person's pointer doesn't move.
   @MainActor
   private func click(_ point: NSPoint, in window: NSWindow) throws {
-    for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
-      window.sendEvent(
-        try #require(
-          NSEvent.mouseEvent(
-            with: type, location: point, modifierFlags: [],
-            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
-            context: nil, eventNumber: 0, clickCount: 1, pressure: 1)))
+    let events = try [NSEvent.EventType.leftMouseDown, .leftMouseUp].map { type in
+      try #require(
+        NSEvent.mouseEvent(
+          with: type, location: point, modifierFlags: [],
+          timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+          context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+    }
+    // Before macOS 27, a text view handles the press until it finds the release in the queue.
+    NSApp.postEvent(events[1], atStart: true)
+    window.sendEvent(events[0])
+    if let release = NSApp.nextEvent(
+      matching: .leftMouseUp, until: nil, inMode: .default, dequeue: true)
+    {
+      window.sendEvent(release)
     }
   }
 
