@@ -144,6 +144,26 @@ struct CaptureStoreTests {
     #expect(try await store.captures().first?.entries == [final])
   }
 
+  @Test(arguments: [true, false])
+  func aFinalTranscriptIsKeptUntilDamagedEntriesAreRepaired(isRemoved: Bool) async throws {
+    let capture = try store.create(startedAt: startedAt)
+    try store.saveChunks([Entry(time: 0, content: .transcript(text: "chunk"))], to: capture)
+    let entries = capture.folder.appending(path: "entries.json")
+    let good = try Data(contentsOf: entries)
+    if isRemoved {
+      try FileManager.default.removeItem(at: entries)
+    } else {
+      try Data("cut short".utf8).write(to: entries)
+    }
+    let final = Entry(time: 0, content: .transcript(text: "Final."))
+    #expect(throws: (any Error).self) { try store.saveTranscript([final], to: capture) }
+
+    try good.write(to: entries)
+
+    let listed = try #require(try await store.captures().first)
+    #expect(listed.entries == [final] && listed.rawTranscript == [final])
+  }
+
   @Test func aCorrectionKeepsItsTimeAndTheRawTranscript() async throws {
     let capture = try store.create(startedAt: startedAt)
     let raw = [

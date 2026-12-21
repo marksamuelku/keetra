@@ -115,11 +115,12 @@ struct CaptureStore: Sendable {
 
   /// Saves the final pass's output as the raw transcript, puts it in the timeline and returns all of
   /// the capture's entries. Like `add`, it must not run twice at once for one capture. When it fails
-  /// halfway or is cut off, the next `captures()` finishes it.
+  /// halfway or is cut off, the next `captures()` that finds the capture undamaged finishes it.
   func saveTranscript(_ transcript: [Entry], to capture: Capture) throws -> [Entry] {
-    let entries = try entries(in: capture.folder).replacingTranscript(with: transcript)
     let unfinished = unfinishedTranscriptFile(in: capture.folder)
+    // Before the entries are read, or a damaged `entries.json` would leave the transcript in memory.
     try encode(transcript).write(to: unfinished, options: .atomic)
+    let entries = try entries(in: capture.folder).replacingTranscript(with: transcript)
     try write(entries, to: capture)
     // Last, because the hidden name tells `captures()` that the timeline can miss the transcript.
     if rename(unfinished.path, rawTranscriptFile(in: capture.folder).path) != 0 {

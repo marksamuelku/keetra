@@ -153,7 +153,8 @@ private struct DamageNotice: View {
     let next =
       isTranscriptPending
       ? """
-      \(restore) from a backup. Don't quit Keetra until the final transcript is done, or it is lost.
+      \(restore) from a backup. Don't quit Keetra until the final transcript is done, or it can be \
+      lost.
       """ : "\(restore) from a backup, then reopen Keetra."
     let text =
       files.contains(.entries)

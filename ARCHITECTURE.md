@@ -84,7 +84,7 @@ save, the final pass saves the duration, and an added entry or a quit before tha
 **After a crash.** `entries.json` holds the live text, notes and files saved so far, and
 `capture.json` has no duration. The next launch lists the capture like any other. The only thing it
 repairs is a final transcript that was saved halfway: one still named `.transcript.json` is put in the
-timeline, unless the capture is damaged. A quit during a recording saves the live text and the duration first.
+timeline. In a damaged capture it waits for the first launch after a repair. A quit during a recording saves the live text and the duration first.
 
 **Adding.** A note or file gets the recording's current time, or the end of a finished capture. A file
 is first copied into the hidden `.copying/` folder beside the captures, then moved into `files/`, so a
@@ -109,7 +109,8 @@ notice once the permission is granted. The permission helper reads it every seco
 transcribed, newest first: after Stop, when a recording starts (it loads the model), and when a
 person retries. The transcript is written to `.transcript.json` first, then `capture.md` and
 `entries.json`, where the new entries replace the chunks. Then `.transcript.json` is renamed to
-`transcript.json`, and the samples are dropped. Without a model, or when the pass
+`transcript.json`, and the samples are dropped. When `entries.json` is damaged, `.transcript.json` is
+still written, so a quit keeps the transcript. Without a model, or when the pass
 fails, the samples and the chunks stay until Keetra quits. While samples wait, closing the window or
 quitting asks first. The question also says when Stop couldn't save the live text.
 
