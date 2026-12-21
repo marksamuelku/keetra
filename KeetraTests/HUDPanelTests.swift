@@ -32,7 +32,7 @@ final class HUDPanelTests {
     // SwiftUI's buttons take no clicks in a window that isn't on screen.
     panel.alphaValue = 0
     panel.orderFrontRegardless()
-    try await settle()
+    try await wait { panel.frame.height == 19 }
   }
 
   isolated deinit {
@@ -50,8 +50,8 @@ final class HUDPanelTests {
 
     mouse.location = CGPoint(x: area.midX, y: area.midY)
     panel.mouseExited(with: try event(.mouseMoved))
-    try await settle()
-    #expect(!panel.state.isOpen && panel.frame.height == 19)
+    try await wait { panel.frame.height == 19 }
+    #expect(!panel.state.isOpen)
   }
 
   @Test func aClickPressesTheButtonAndDoesNotMoveTheHUD() async throws {
@@ -59,12 +59,11 @@ final class HUDPanelTests {
     let frame = panel.frame
 
     try click(at: recordButton, movingBy: CGVector(dx: 2, dy: 1))
-    try await settle()
 
     // The refused microphone shows that Record was pressed.
-    #expect(model.problem == .permissionRefused(.microphone))
+    try await wait { model.problem == .permissionRefused(.microphone) }
     model.dismissProblem()
-    try await settle()
+    try await Task.sleep(for: .milliseconds(200))
     #expect(panel.frame == frame)
   }
 
@@ -72,11 +71,13 @@ final class HUDPanelTests {
     try await hover()
 
     try click(at: recordButton, movingBy: CGVector(dx: area.width / 2, dy: area.height / 4))
-    try await settle()
+    try await wait { panel.frame.height > panel.frame.width }
+    // Long enough for a press to show.
+    try await Task.sleep(for: .milliseconds(200))
 
     #expect(model.problem == nil && model.phase == .idle)
     #expect(panel.state.edge == .right)
-    #expect(panel.frame.maxX == area.maxX && panel.frame.height > panel.frame.width)
+    #expect(panel.frame.maxX == area.maxX)
 
     // The next launch.
     let defaults = try #require(UserDefaults(suiteName: suite))
@@ -87,12 +88,10 @@ final class HUDPanelTests {
 
   @Test func aProblemOpensTheHUDUntilItIsDismissed() async throws {
     model.showTakenHotkeys(byTheMac: [], byAnotherApp: [Hotkey.record.defaultKeys])
-    try await settle()
-    #expect(panel.frame.height == 38)
+    try await wait { panel.frame.height == 38 }
 
     model.dismissProblem()
-    try await settle()
-    #expect(panel.frame.height == 19)
+    try await wait { panel.frame.height == 19 }
   }
 
   private var recordButton: CGPoint {
@@ -102,7 +101,7 @@ final class HUDPanelTests {
   private func hover() async throws {
     mouse.location = CGPoint(x: panel.frame.midX, y: panel.frame.midY)
     panel.mouseEntered(with: try event(.mouseMoved))
-    try await settle()
+    try await wait { panel.frame.height == 38 }
   }
 
   private func click(at point: CGPoint, movingBy move: CGVector) throws {
@@ -124,8 +123,12 @@ final class HUDPanelTests {
         context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
   }
 
-  /// SwiftUI updates its views in a later turn of the run loop.
-  private func settle() async throws { try await Task.sleep(for: .milliseconds(200)) }
+  /// SwiftUI updates its views in a later turn of the run loop, which takes long on a busy Mac.
+  private func wait(until isDone: () -> Bool) async throws {
+    let limit = ContinuousClock.now + .seconds(10)
+    while !isDone(), .now < limit { try await Task.sleep(for: .milliseconds(10)) }
+    try #require(isDone(), "\(panel.frame), \(panel.state.isOpen), \(model.phase)")
+  }
 }
 
 private struct RefusedMicrophone: Microphone {
