@@ -139,6 +139,24 @@ struct SearchIndexTests {
     #expect(try other.search("old") == ["a"])
   }
 
+  @Test func replacesARowThatAnotherCopyWroteWhileThisOneWaited() throws {
+    let index = SearchIndex(file: file)
+    try index.update([capture("a", .note(text: "hello"))])
+    nonisolated(unsafe) var other: OpaquePointer?
+    try #require(sqlite3_open(file.path, &other) == SQLITE_OK)
+    defer { sqlite3_close(other) }
+    let insert = "BEGIN IMMEDIATE; INSERT INTO captures (id, text) VALUES ('b', 'old')"
+    try #require(sqlite3_exec(other, insert, nil, nil, nil) == SQLITE_OK)
+    DispatchQueue.global().asyncAfter(deadline: .now() + 0.2) {
+      sqlite3_exec(other, "COMMIT", nil, nil, nil)
+    }
+
+    try index.update([capture("a", .note(text: "hello")), capture("b", .note(text: "new"))])
+
+    #expect(try index.search("old") == [])
+    #expect(try index.search("new") == ["b"])
+  }
+
   // A NUL is dropped, and Swift takes a space and an accent after it for one whitespace Character.
   @Test(arguments: ["", " ", "\0", " \0 ", " \0\u{301}"])
   func aTextWithoutWordsIsNotSearched(text: String) throws {

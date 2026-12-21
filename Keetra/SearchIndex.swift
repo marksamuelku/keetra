@@ -88,8 +88,9 @@ final class SearchIndex {
     do {
       return try inStep(body)
     } catch let error as SQLiteError where error.code & 0xff != SQLITE_BUSY {
-      // SQLITE_IOERR_VNODE, which Swift doesn't import: the open file is no longer at its path.
-      if error.code != SQLITE_IOERR | (27 << 8) {
+      // SQLITE_IOERR_VNODE and SQLITE_READONLY_DBMOVED, which Swift doesn't import: the open file is no
+      // longer at its path.
+      if ![SQLITE_IOERR | (27 << 8), SQLITE_READONLY | (4 << 8)].contains(error.code) {
         Self.logger.error("Making the search index again: \(error)")
         for suffix in ["", "-journal"] {
           try? FileManager.default.removeItem(at: URL(filePath: file.path + suffix))
@@ -151,11 +152,13 @@ final class SearchIndex {
 
   private func write(_ texts: [Capture.ID: String]) throws {
     guard indexed != texts else { return }
-    let stale = indexed.keys.filter { indexed[$0] != texts[$0] }
-    let new = texts.filter { indexed[$0.key] != $0.value }
     // Waits for a lock here. Taken later, inside the transaction, it can fail without waiting.
     try execute("BEGIN IMMEDIATE")
     do {
+      // Another copy of Keetra can have written during that wait.
+      try readRows()
+      let stale = indexed.keys.filter { indexed[$0] != texts[$0] }
+      let new = texts.filter { indexed[$0.key] != $0.value }
       for id in stale { try run("DELETE FROM captures WHERE id = ?", [id]) }
       for (id, text) in new {
         try run("INSERT INTO captures (id, text) VALUES (?, ?)", [id, text])
