@@ -44,7 +44,7 @@ time. The list is read from these folders; nothing else stores it.
 
 | File | Holds |
 |---|---|
-| `capture.json` | `startedAt`, and `duration` in seconds once the recording has stopped |
+| `capture.json` | `startedAt`, `duration` in seconds once the recording has stopped, and `name` once the person has given one (`docs/decisions/0015-capture-names.md`) |
 | `entries.json` | The timeline's entries in time order. Missing until the first one is added or the recording stops |
 | `capture.md` | The same entries as Markdown, with paths relative to the folder. Written from `entries.json` and never read back (`docs/decisions/0003-entries-in-json.md`) |
 | `transcript.json` | The raw transcript: the final pass's entries, in the same format. Never changed after it is written |
@@ -69,9 +69,10 @@ Once the Welcome window is finished, skipped or closed, or a launch finds captur
 defaults hold `welcomeCompleted`.
 
 The search index is `~/Library/Application Support/Keetra/Search.sqlite`: one FTS5 row per capture,
-holding its transcript text, typed notes and file names. It holds nothing the folders don't, so it
-can be deleted at any time (`docs/decisions/0007-search-index.md`). A capture deleted in
-Keetra is erased from it at once, and one deleted in Finder when the next recording stops, or at the next launch.
+holding its name, transcript text, typed notes and file names. It holds nothing the folders don't, so it
+can be deleted at any time (`docs/decisions/0007-search-index.md`). A capture deleted in Keetra is
+erased from it at once, and one deleted in Finder when the next recording stops, or at the next
+launch.
 
 ## External services
 
@@ -157,6 +158,10 @@ corrected until it is saved or cancelled. Its notice waits behind any other one.
 something the person asked for, such as a copy, a quit or another correction, its notice comes to the
 front and the other one waits. When the list
 changes and its capture is damaged or gone, it is closed without saving, with a notice.
+
+**Renaming.** The name goes into `capture.json`, and `capture.md` is written again with the name as its
+title. The folder's own name, `entries.json` and `transcript.json` keep their content. The open name
+field is held in `CaptureModel`, like a correction, so a click elsewhere and a quit can save it.
 
 **Deleting.** The capture's folder is moved to the Trash in one step, once no export or file copy runs,
 because a folder that moves would cut the copy off. Then its open correction is dropped without saving,

@@ -51,7 +51,13 @@ extension Capture {
       }
     }
     let heading =
-      damagedFiles.contains(.metadata) ? "# Capture, start date unknown" : "# Capture \(start)"
+      if damagedFiles.contains(.metadata) {
+        "# Capture, start date unknown"
+      } else if let name {
+        "# \(name)\n\nCaptured \(start)"
+      } else {
+        "# Capture \(start)"
+      }
     return ([heading] + blocks).joined(separator: "\n\n") + "\n"
   }
 }

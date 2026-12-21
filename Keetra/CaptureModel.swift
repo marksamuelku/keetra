@@ -41,6 +41,7 @@ final class CaptureModel {
     /// One message per file. Each names its file.
     case cannotAddFiles([String])
     case cannotExport(String)
+    case cannotRename(SaveFailure)
     case cannotMoveToTrash(String)
     case cannotAddScreenshot(SaveFailure)
     case cannotStar(SaveFailure)
@@ -134,6 +135,9 @@ final class CaptureModel {
   /// The text of the open correction. Apart from `transcriptEdit`, which every line reads: together,
   /// each typed key would redraw them all.
   var transcriptDraft = ""
+  /// The capture whose name is being edited. Here, like the correction, so that a quit can save it.
+  private(set) var renaming: Capture.ID?
+  var nameDraft = ""
   /// The person chose to keep an unsaved correction after the quit dialog. SwiftUI closes the window
   /// after that dialog all the same, and by then the correction can be saved.
   @ObservationIgnored var isQuitCancelled = false
@@ -362,6 +366,7 @@ final class CaptureModel {
   /// Saves the live text and the length of a recording that a quit ends, and of those that Stop
   /// couldn't save. No later launch can find them out.
   func saveBeforeQuit() {
+    finishRename()
     var unsaved = pending.filter { !$0.isSaved }.map { ($0.capture, $0.duration) }
     if let capture = recordingCapture, let recorder = current?.recorder {
       unsaved.append((capture, recorder.audio.duration))
@@ -653,6 +658,40 @@ final class CaptureModel {
     }
   }
 
+  /// Opens the capture's heading for editing.
+  func startRename(of capture: Capture) {
+    finishRename()
+    nameDraft = capture.name ?? capture.excerpt.heading
+    renaming = capture.id
+  }
+
+  func cancelRename() { renaming = nil }
+
+  /// Saves the open name. An empty one brings back the automatic heading. Does nothing for a heading
+  /// left as it was: only a name the person typed is saved.
+  func finishRename() {
+    guard let id = renaming else { return }
+    renaming = nil
+    guard let index = captures.firstIndex(where: { $0.id == id }),
+      nameDraft != captures[index].excerpt.heading
+    else { return }
+    let name = Capture.name(from: nameDraft)
+    guard name != captures[index].name else { return }
+    if case .cannotRename = otherProblem { otherProblem = nil }
+    do {
+      let waiting = pending.firstIndex { $0.capture.id == id }
+      // Or `capture.md` could lose live text that only it holds.
+      if let waiting { _ = try savePending(at: waiting) }
+      try store.rename(captures[index], to: name)
+      captures[index].name = name
+      if let waiting { pending[waiting].capture.name = name }
+    } catch {
+      logger.error("Couldn't rename a capture: \(error)")
+      let isDamaged = !store.damagedFiles(in: captures[index].folder).isEmpty
+      problem = .cannotRename(isDamaged ? .damagedFile : .cannotWrite)
+    }
+  }
+
   /// Moves the capture's whole folder to the Trash, and lets go of the audio of one that waits for its
   /// final pass. Returns where the folder is now, or nil when it stays.
   @discardableResult
@@ -707,8 +746,10 @@ final class CaptureModel {
   }
 
   private func add(_ entry: Entry, to capture: Capture) throws {
+    // `capture` can be from before a long copy, and miss a name given since.
+    let capture = self.capture(capture.id) ?? capture
     // Or the entries on disk, which are taken below, could miss some that Keetra holds: Stop couldn't
-    // save them, or the person restored an older file. `capture` can be from before a long copy.
+    // save them, or the person restored an older file.
     let waiting = pending.firstIndex { $0.capture.id == capture.id }
     if let waiting {
       _ = try savePending(at: waiting)

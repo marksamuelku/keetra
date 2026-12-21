@@ -5,6 +5,8 @@ import os
 struct CaptureStore: Sendable {
   private struct Metadata: Codable {
     let startedAt: Date
+    /// Missing until the person gives one.
+    var name: String?
     var duration: TimeInterval?
   }
 
@@ -56,6 +58,7 @@ struct CaptureStore: Sendable {
         do {
           let metadata = try metadata(in: folder)
           capture = Capture(folder: folder, startedAt: metadata.startedAt)
+          capture.name = metadata.name.flatMap(Capture.name)
           // Any tool can edit the file, and formatting an absurd duration traps. 1e9 s is 31 years.
           capture.duration = metadata.duration.flatMap { (0..<1e9).contains($0) ? $0 : nil }
         } catch {
@@ -129,7 +132,27 @@ struct CaptureStore: Sendable {
 
   /// Saves the length of a recording that has stopped.
   func finish(_ capture: Capture, duration: TimeInterval) throws {
-    try write(Metadata(startedAt: capture.startedAt, duration: duration), to: capture.folder)
+    try write(
+      Metadata(startedAt: capture.startedAt, name: capture.name, duration: duration),
+      to: capture.folder)
+  }
+
+  /// Saves the name in `capture.json`, and in `capture.md` as its title. Like `add`, it must not run
+  /// twice at once for one capture.
+  func rename(_ capture: Capture, to name: String?) throws {
+    var metadata = try metadata(in: capture.folder)
+    let entries = try entries(in: capture.folder)
+    var renamed = capture
+    renamed.name = name
+    metadata.name = name
+    try write(entries, to: renamed)
+    do {
+      // Last, because this file decides the name.
+      try write(metadata, to: capture.folder)
+    } catch {
+      try write(entries, to: capture)
+      throw error
+    }
   }
 
   /// Saves the entry and returns all of the capture's entries. It must not run twice at once for one

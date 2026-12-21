@@ -122,7 +122,9 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
         let field = event.window?.firstResponder as? NSTextView
         let isInField =
           field.map { $0.bounds.contains($0.convert(event.locationInWindow, from: nil)) } ?? false
-        guard !isInField, let edit = model.transcriptEdit else { return }
+        let edit = model.transcriptEdit
+        let renaming = model.renaming
+        guard !isInField, edit != nil || renaming != nil else { return }
         let notice = model.problem
         Task {
           // Saving can show or remove the notice above the timeline. While the button is down, that
@@ -133,7 +135,9 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
           {
             try? await Task.sleep(for: .milliseconds(20))
           }
-          model.finishTranscriptEdit(edit, afterClickOver: notice)
+          // The click can have opened another name.
+          if model.renaming == renaming { model.finishRename() }
+          if let edit { model.finishTranscriptEdit(edit, afterClickOver: notice) }
         }
       }
       return event

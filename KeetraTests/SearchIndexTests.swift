@@ -24,6 +24,20 @@ struct SearchIndexTests {
     #expect(try index.search("x.png") == [])
   }
 
+  @Test func followsACapturesName() throws {
+    let index = SearchIndex(file: file)
+    var named = capture("a", .note(text: "hello"))
+    try index.update([named])
+
+    named.name = "Checkout bug"
+    try index.update([named])
+    #expect(try index.search("check hello") == ["a"])
+
+    named.name = nil
+    try index.update([named])
+    #expect(try index.search("check") == [])
+  }
+
   @Test func followsChangedAndRemovedCaptures() throws {
     let index = SearchIndex(file: file)
     try index.update([capture("a", .note(text: "old")), capture("b", .note(text: "old"))])

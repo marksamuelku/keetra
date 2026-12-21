@@ -49,11 +49,13 @@ struct CaptureList: View {
           .id(day.id)
         ForEach(day.captures) { capture in
           CaptureRow(
-            capture: capture, isSelected: capture.id == model.selectedRow,
-            recorder: capture.id == model.recordingCapture?.id ? model : nil
+            model: model, capture: capture, isSelected: capture.id == model.selectedRow,
+            isRecording: capture.id == model.recordingCapture?.id
           )
           .contextMenu {
             if capture.id != model.recordingCapture?.id {
+              Button("Rename…") { model.startRename(of: capture) }
+                .disabled(!capture.damagedFiles.isEmpty)
               Button("Move to Trash…") { askToMoveToTrash(capture) }
             }
           }
@@ -186,24 +188,31 @@ private struct SearchFailure: View {
 }
 
 private struct CaptureRow: View {
+  let model: CaptureModel
   let capture: Capture
   let isSelected: Bool
-  /// Nil for a saved capture.
-  let recorder: CaptureModel?
+  let isRecording: Bool
 
   var body: some View {
     let excerpt = capture.excerpt
+    let isRenaming = model.renaming == capture.id
     HStack(spacing: 8) {
       VStack(alignment: .leading, spacing: 4) {
-        Text(recorder == nil ? excerpt.heading : "Recording")
-          .font(.titleText)
-          .foregroundStyle(isSelected ? Color.onAccentContainer : Color.onSurface)
+        Group {
+          if isRenaming {
+            NameField(model: model)
+          } else {
+            Text(isRecording ? "Recording" : excerpt.heading)
+          }
+        }
+        .font(.titleText)
+        .foregroundStyle(isSelected ? Color.onAccentContainer : Color.onSurface)
         if let preview = excerpt.preview { Text(preview).font(.bodySmall) }
         HStack(spacing: 8) {
           Text(capture.startedAt, format: .dateTime.hour().minute())
             .font(.labelText.monospacedDigit())
-          if let recorder {
-            RecordedTime(model: recorder)
+          if isRecording {
+            RecordedTime(model: model)
           } else if capture.damagedFiles.isEmpty {
             Text(capture.duration?.timestamp ?? "Unknown length").font(.mono)
           } else {
@@ -228,13 +237,42 @@ private struct CaptureRow: View {
     .padding(.horizontal, 11)
     .padding(.vertical, 10)
     .frame(maxWidth: .infinity, alignment: .leading)
-    .accessibilityElement(children: .combine)
+    .accessibilityElement(children: isRenaming ? .contain : .combine)
     .listRowInsets(EdgeInsets(top: 0, leading: -7, bottom: 0, trailing: -7))
     .listRowSeparator(.hidden)
     .listRowBackground(
       RoundedRectangle(cornerRadius: Radius.control)
         .fill(isSelected ? Color.accentContainer : .clear)
         .padding(.horizontal, 9))
+  }
+}
+
+/// Takes the heading's place, so the row keeps its height.
+private struct NameField: View {
+  @Bindable var model: CaptureModel
+  @FocusState private var isFocused: Bool
+
+  var body: some View {
+    TextField("Name", text: $model.nameDraft)
+      .textFieldStyle(.plain)
+      .accessibilityLabel("Name")
+      .focused($isFocused)
+      .onSubmit(model.finishRename)
+      .onExitCommand(perform: model.cancelRename)
+      .onChange(of: isFocused) { if !isFocused { model.finishRename() } }
+      .padding(.horizontal, 4)
+      .background {
+        RoundedRectangle(cornerRadius: Radius.small)
+          .fill(Color.surfaceCard)
+          .strokeBorder(Color(nsColor: .keyboardFocusIndicatorColor), lineWidth: 2)
+          .padding(.vertical, -3)
+      }
+      .padding(.horizontal, -4)
+      .foregroundStyle(Color.onSurface)
+      .onAppear {
+        // In the next update: asked for while the field is being added, SwiftUI drops the focus.
+        DispatchQueue.main.async { isFocused = true }
+      }
   }
 }
 

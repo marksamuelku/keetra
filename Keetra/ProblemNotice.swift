@@ -57,6 +57,7 @@ extension CaptureModel.Problem {
     case .cannotAddFiles(let reasons):
       reasons.count == 1 ? "A file wasn't added" : "\(reasons.count) files weren't added"
     case .cannotExport: "The folder wasn't exported"
+    case .cannotRename: "The name wasn't saved"
     case .cannotMoveToTrash: "The capture wasn't moved to the Trash"
     case .permissionRefused(.screenRecording): "Keetra can't take screenshots"
     case .cannotAddScreenshot: "Your screenshot wasn't added"
@@ -119,6 +120,13 @@ extension CaptureModel.Problem {
     case .cannotAddFiles(let reasons):
       (reasons + ["The rest of the capture is kept."]).joined(separator: "\n")
     case .cannotExport(let reason): "\(reason) The capture itself is unchanged."
+    case .cannotRename(.damagedFile):
+      """
+      A file in the capture's folder is missing, damaged or locked. Restore it from a backup, then \
+      rename the capture again.
+      """
+    case .cannotRename(.cannotWrite):
+      "Check that your disk has free space, then rename the capture again."
     case .cannotMoveToTrash(let reason): "\(reason) It is still in your list."
     case .permissionRefused(.screenRecording):
       """

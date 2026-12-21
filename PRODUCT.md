@@ -41,6 +41,8 @@ The v1 scope. Nothing here is built yet unless `ARCHITECTURE.md` lists it.
 - See everything in one timeline, in time order.
 - Recognise a capture in the list by its first sentence and a line of what follows. Both are only for
   display: they aren't saved as a title, and copies and exports don't have them.
+- Rename a capture from its row's menu. The name takes the place of the first sentence, search finds it,
+  and copies and exports have it as their title. An empty name brings the first sentence back.
 - Open an earlier capture during a recording, and go back to the recording from its row at the top of
   the list. Notes, files, screenshots and stars still go to the recording.
 - Show a capture with a damaged file in the list, say what is wrong with it, and change nothing

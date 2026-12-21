@@ -9,6 +9,8 @@ struct Capture: Identifiable, Sendable {
 
   let folder: URL
   let startedAt: Date
+  /// What the person called it, from `name(from:)`. Nil shows the automatic heading.
+  var name: String?
   /// The recording's length. Nil when `capture.json` doesn't hold a usable one, as after a crash
   /// during the recording.
   var duration: TimeInterval?
@@ -24,6 +26,12 @@ struct Capture: Identifiable, Sendable {
 
   var id: String { folder.lastPathComponent }
 
+  /// The text on one line, because it is a heading in `capture.md`. Nil without any.
+  static func name(from text: String) -> String? {
+    let words = text.split(whereSeparator: \.isWhitespace)
+    return words.isEmpty ? nil : words.joined(separator: " ")
+  }
+
   /// In timeline order.
   var screenshots: [URL] {
     entries.compactMap { entry in
@@ -33,7 +41,7 @@ struct Capture: Identifiable, Sendable {
 }
 
 extension Capture {
-  /// What the list and the open capture show in place of a title. It is only for display.
+  /// What the list and the open capture show as a title. It is only for display.
   struct Excerpt {
     var heading = "Untitled capture"
     var preview: String?
@@ -46,6 +54,7 @@ extension Capture {
       case .file, .screenshot, .star: nil
       }
     }.makeIterator()
+    if let name { return Excerpt(heading: name.shortened, preview: texts.next()?.shortened) }
     guard let first = texts.next() else { return Excerpt() }
     // Before the whitespace is collapsed, because a line break ends a sentence too.
     let sentences = NLTokenizer(unit: .sentence)

@@ -1427,6 +1427,103 @@ struct CaptureModelTests {
     #expect(try contents(of: copy).contains("transcript.json") == (copied == [final]))
   }
 
+  @Test func aNameIsShownFoundAndCopiedUntilItIsEmptied() async throws {
+    let model = try await modelWithOpenCapture()
+    #expect(model.addNote("Look at this."))
+    let capture = try #require(model.selectedCapture)
+
+    model.startRename(of: capture)
+    #expect(model.nameDraft == "Look at this")
+    model.nameDraft = " Checkout  bug "
+    model.finishRename()
+
+    #expect(model.renaming == nil && model.selectedCapture?.excerpt.heading == "Checkout bug")
+    #expect(model.markdown(of: capture)?.hasPrefix("# Checkout bug\n") == true)
+    model.search("checkout")
+    #expect(model.listedCaptures.map(\.id) == [capture.id])
+    #expect(try await store.captures().map(\.name) == ["Checkout bug"])
+
+    model.startRename(of: try #require(model.selectedCapture))
+    model.nameDraft = " "
+    model.finishRename()
+    #expect(model.selectedCapture?.excerpt.heading == "Look at this")
+    #expect(try await store.captures().map(\.name) == [nil])
+  }
+
+  @Test(arguments: [false, true])
+  func aHeadingThatIsNotChangedIsNotSavedAsAName(isCancelled: Bool) async throws {
+    let model = try await modelWithOpenCapture()
+    #expect(model.addNote("Look at this."))
+
+    model.startRename(of: try #require(model.selectedCapture))
+    if isCancelled {
+      model.nameDraft = "Checkout bug"
+      model.cancelRename()
+    }
+    model.finishRename()
+
+    #expect(model.selectedCapture?.name == nil)
+    #expect(try await store.captures().map(\.name) == [nil])
+  }
+
+  @Test func theFinalPassKeepsAName() async throws {
+    let recognizer = FakeRecognizer(failingPasses: 1, holdsLiveText: true)
+    let model = model(recognizer, microphone: FakeMicrophone())
+    await model.load()
+    // Its length isn't saved either, so the final pass writes `capture.json` again.
+    let folder = try await recordCaptureThatStopCannotSave(with: model, recognizer)
+
+    model.startRename(of: try #require(model.captures.first))
+    model.nameDraft = "Checkout bug"
+    model.finishRename()
+    await model.retryTranscripts()
+
+    let saved = try #require(try await store.captures().first)
+    #expect(saved.name == "Checkout bug" && saved.entries == [final] && saved.duration != nil)
+    let markdown = try String(contentsOf: folder.appending(path: "capture.md"), encoding: .utf8)
+    #expect(markdown == saved.markdown())
+  }
+
+  @Test func aNameGivenDuringAFileCopyStays() async throws {
+    let model = try await modelWithOpenCapture()
+    let capture = try #require(model.selectedCapture)
+    let source = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
+    for number in 0..<2000 { try Data().write(to: source.appending(path: "\(number)")) }
+
+    async let adding: Void = model.addFiles([source])
+    while !model.isCopyingFiles { await Task.yield() }
+    model.startRename(of: capture)
+    model.nameDraft = "Checkout bug"
+    model.finishRename()
+    try #require(model.isCopyingFiles)
+    await adding
+
+    let saved = try #require(try await store.captures().first)
+    #expect(saved.name == "Checkout bug" && saved.entries.count == 1)
+    let markdown = try String(
+      contentsOf: capture.folder.appending(path: "capture.md"), encoding: .utf8)
+    #expect(markdown == saved.markdown())
+  }
+
+  @Test(arguments: ["capture.json", "entries.json"])
+  func aCaptureThatTurnsOutDamagedIsNotRenamed(file: String) async throws {
+    let model = try await modelWithOpenCapture()
+    #expect(model.addNote("a"))
+    let capture = try #require(model.selectedCapture)
+    try Data("cut short".utf8).write(to: capture.folder.appending(path: file))
+    let markdown = capture.folder.appending(path: "capture.md")
+    let before = try Data(contentsOf: markdown)
+
+    model.startRename(of: capture)
+    model.nameDraft = "Checkout bug"
+    model.finishRename()
+
+    #expect(model.problem == .cannotRename(.damagedFile))
+    #expect(model.selectedCapture?.name == nil)
+    #expect(try Data(contentsOf: markdown) == before)
+  }
+
   @Test func aCaptureMovedToTheTrashLeavesTheListAndTheSearch() async throws {
     let model = try await modelWithOpenCapture()
     let capture = try #require(model.selectedCapture)
