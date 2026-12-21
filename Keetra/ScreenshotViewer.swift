@@ -128,8 +128,10 @@ struct ScreenshotViewer: View {
       // picture must stay in the list.
       if current.count >= screenshots.count { screenshots = current }
     }
-    .task(id: index) {
+    // The list is empty when the viewer opens while Stop saves the capture.
+    .task(id: screenshots.indices.contains(index) ? index : nil) {
       picture = .loading
+      guard screenshots.indices.contains(index) else { return }
       let file = screenshots[index]
       // AsyncImage never fails on a missing file: it shows its placeholder for good.
       let data = await Task.detached { try? Data(contentsOf: file) }.value
