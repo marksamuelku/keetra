@@ -41,29 +41,34 @@ struct MainView: View {
     ) {
       Button(model.isRecording ? "Stop and Quit" : "Quit") {}
     } message: {
-      switch model.quitRisk {
-      case .wholeRecording:
-        Text(
-          "No text is saved yet, and Keetra doesn't save audio. This recording will be lost.")
-      case .endOfRecording:
-        Text(
-          """
-          The text saved so far is kept. Keetra doesn't save audio, so the rest of this recording \
-          will be lost.
-          """)
-      case .finalTranscript:
-        Text(
-          """
-          Keetra doesn't save audio, so anything not transcribed yet will be lost. Text already in \
-          the capture is kept.
-          """)
-      case nil: EmptyView()
-      }
+      Text(quitMessage)
     }
     .onChange(of: model.quitRisk == nil) { _, isSafe in
       // When the last transcript finishes under the quit dialog, SwiftUI closes the dialog but leaves
       // the quit unanswered, and AppKit then ignores every later quit.
       if isSafe { NSApp.reply(toApplicationShouldTerminate: false) }
     }
+  }
+
+  private var quitMessage: String {
+    let message =
+      switch model.quitRisk {
+      case .wholeRecording:
+        "No text is saved yet, and Keetra doesn't save audio. This recording will be lost."
+      case .endOfRecording:
+        """
+        The text saved so far is kept. Keetra doesn't save audio, so the rest of this recording \
+        will be lost.
+        """
+      case .finalTranscript:
+        """
+        Keetra doesn't save audio, so anything not transcribed yet will be lost. Text already in \
+        the capture is kept.
+        """
+      case nil: ""
+      }
+    guard model.quitLosesEarlierRecordings else { return message }
+    return message
+      + " Earlier recordings still wait for their transcript. Their audio will be lost too."
   }
 }

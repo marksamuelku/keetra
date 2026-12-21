@@ -157,6 +157,21 @@ struct CaptureModelTests {
     await recording.value
   }
 
+  @Test func quittingDuringARecordingAlsoWarnsAboutEarlierOnes() async throws {
+    let model = model(
+      FakeRecognizer(isDownloaded: false, failingLoads: 100), microphone: FakeMicrophone())
+    await model.load()
+    try await recordCapture(with: model)
+    #expect(model.quitRisk == .finalTranscript && !model.quitLosesEarlierRecordings)
+
+    let recording = Task { await model.record() }
+    while !model.isRecording { try await Task.sleep(for: .milliseconds(5)) }
+
+    #expect(model.quitRisk == .wholeRecording && model.quitLosesEarlierRecordings)
+    await model.stop()
+    await recording.value
+  }
+
   @Test func quittingDuringARecordingKeepsItsLength() async throws {
     let model = model(FakeRecognizer(), microphone: FakeMicrophone())
     await model.load()

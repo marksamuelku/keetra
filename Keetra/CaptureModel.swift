@@ -132,6 +132,9 @@ final class CaptureModel {
     return phase == .saving || !pending.isEmpty ? .finalTranscript : nil
   }
 
+  /// Whether a quit during a recording also loses the audio of recordings before it.
+  var quitLosesEarlierRecordings: Bool { isRecording && !pending.isEmpty }
+
   func load() async {
     if case .downloading = speech.status { Task { try? await speech.use { _ in } } }
     Task { await MicrophoneRecorder.warmUp() }
