@@ -212,14 +212,16 @@ private struct TranscriptText: View {
   let raw: String
   /// Returns false when the text couldn't be saved.
   let save: (String) -> Bool
-  @State private var draft: String?
+  @State private var isEditing = false
+  // Not optional: a binding unwrapped from an optional traps when Escape clears it.
+  @State private var draft = ""
   @State private var selection: TextSelection?
   @State private var isHovered = false
   @FocusState private var isFocused: Bool
 
   var body: some View {
-    if let field = Binding($draft) {
-      TextField("Transcript text", text: field, selection: $selection, axis: .vertical)
+    if isEditing {
+      TextField("Transcript text", text: $draft, selection: $selection, axis: .vertical)
         .textFieldStyle(.plain)
         .font(.bodyText)
         .focused($isFocused)
@@ -229,7 +231,7 @@ private struct TranscriptText: View {
           finish()
           return .handled
         }
-        .onExitCommand { self.draft = nil }
+        .onExitCommand { isEditing = false }
         .onChange(of: isFocused) { if !isFocused { finish() } }
         // Outside the text's frame, so the text doesn't move when editing starts.
         .overlay {
@@ -259,6 +261,7 @@ private struct TranscriptText: View {
 
   private func edit() {
     draft = text
+    isEditing = true
     // In the next update: asked for while the field is being added, SwiftUI drops the focus.
     DispatchQueue.main.async {
       isFocused = true
@@ -272,10 +275,10 @@ private struct TranscriptText: View {
 
   /// Blank or unchanged text saves nothing: an empty entry would leave nothing to click.
   private func finish() {
-    guard let draft else { return }
+    guard isEditing else { return }
     if draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || draft == text || save(draft)
     {
-      self.draft = nil
+      isEditing = false
     }
   }
 }
