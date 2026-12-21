@@ -8,7 +8,7 @@ struct KeetraApp: App {
   @State private var welcomeStarts = 0
 
   init() {
-    Font.registerFraunces()
+    Font.registerGeist()
   }
 
   var body: some Scene {

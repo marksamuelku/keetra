@@ -19,7 +19,7 @@ The sections below say what is planned; the ticket that builds a part moves it i
 | Part | Where | Owns |
 |---|---|---|
 | App | `Keetra/KeetraApp.swift`, `Keetra/MainView.swift` and the views it holds | The entry point and the two-pane window |
-| Theme | `Keetra/Theme.swift`, `Keetra/Fonts/` | `DESIGN.md`'s colour and type tokens, button styles, and the bundled Fraunces (OFL) |
+| Theme | `Keetra/Theme.swift`, `Keetra/Fonts/` | `DESIGN.md`'s colour and type tokens, button styles, and the bundled Geist Sans and Geist Mono, release 1.10.0 of `vercel/geist-font` (OFL) |
 | Capture model | `Keetra/CaptureModel.swift` | What the window shows: the recording's state, the list, the selection and the current problem |
 | Capture store | `Keetra/CaptureStore.swift` | Reading, writing and exporting capture folders |
 | Search index | `Keetra/SearchIndex.swift` | The SQLite full-text index the list's search reads, and replacing it when it is damaged |

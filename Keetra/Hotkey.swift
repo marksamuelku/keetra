@@ -69,9 +69,9 @@ struct KeyCombination: Codable, Equatable {
 
   var label: String { modifierSymbols + key }
 
-  /// The label in mono. That font draws ⌥, ⇧ and ⌘ so wide that they touch without extra space.
+  /// The label in the system's mono. That font draws ⌥, ⇧ and ⌘ so wide that they touch without extra space.
   var text: Text {
-    Text("\(Text(modifierSymbols).tracking(2))\(Text(key))").font(.mono)
+    Text("\(Text(modifierSymbols).tracking(2))\(Text(key))").font(.keys)
   }
 
   private var modifierSymbols: String {

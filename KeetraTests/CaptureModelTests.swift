@@ -1497,6 +1497,30 @@ struct CaptureModelTests {
     #expect(model.listedCaptures.isEmpty)
   }
 
+  @Test func anotherCaptureCanBeOpenedDuringARecording() async throws {
+    let old = try store.create(startedAt: .now - 60)
+    let model = model(FakeRecognizer(), microphone: FakeMicrophone())
+    await model.load()
+    let recording = Task { await model.record() }
+    while model.recordingCapture?.entries != [live] { try await Task.sleep(for: .milliseconds(5)) }
+    let new = try #require(model.recordingCapture).id
+    #expect(model.selectedRow == new)
+
+    model.selectedRow = old.id
+    #expect(model.selectedCapture?.id == old.id)
+    #expect(model.star())
+    #expect(model.selectedRow == old.id)
+    model.selectedRow = new
+    #expect(model.selection == nil)
+    model.selectedRow = old.id
+    await model.stop()
+    await recording.value
+
+    #expect(model.selectedRow == new)
+    #expect(model.captures.map(\.id).sorted() == [old.id, new].sorted())
+    #expect(try await store.captures().first { $0.id == old.id }?.entries == [])
+  }
+
   @Test func aSearchFailureShowsBesideAnotherNoticeUntilSearchWorks() async throws {
     _ = try store.create(startedAt: .now)
     let parent = store.root.deletingLastPathComponent().path

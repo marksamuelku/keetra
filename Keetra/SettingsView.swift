@@ -46,7 +46,7 @@ private struct GeneralSettings: View {
           Spacer(minLength: 0)
           if launchAtLogin == .awaitingApproval {
             Button("Open Login Items") { SMAppService.openSystemSettingsLoginItems() }
-              .buttonStyle(CapsuleButtonStyle(kind: .primary))
+              .buttonStyle(ControlButtonStyle(kind: .primary))
               .fixedSize()
           }
         }

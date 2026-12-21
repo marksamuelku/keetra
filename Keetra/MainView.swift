@@ -9,19 +9,22 @@ struct MainView: View {
   @State private var quitAnswer: Timer?
 
   var body: some View {
-    HStack(spacing: 0) {
-      CaptureList(model: model)
-        .frame(width: 280)
-        .background(Color.surfaceSidebar, ignoresSafeAreaEdges: .all)
-      Rectangle()
-        .fill(Color.outline)
-        .frame(width: 1)
-        .ignoresSafeArea()
-      CapturePane(model: model)
-        .frame(minWidth: 400, maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color.surfaceCard, ignoresSafeAreaEdges: .all)
+    GeometryReader { window in
+      HStack(spacing: 0) {
+        CaptureList(model: model)
+          // Gives way before the pane reaches its minimum of 400 pt.
+          .frame(width: min(312, window.size.width - 401))
+          .background(Color.surfaceSidebar, ignoresSafeAreaEdges: .all)
+        Rectangle()
+          .fill(Color.outline)
+          .frame(width: 1)
+          .ignoresSafeArea()
+        CapturePane(model: model)
+          .frame(maxWidth: .infinity, maxHeight: .infinity)
+          .background(Color.surfaceCard, ignoresSafeAreaEdges: .all)
+      }
     }
-    .frame(minHeight: 400)
+    .frame(minWidth: 681, minHeight: 400)
     .foregroundStyle(Color.onSurface)
     .tint(Color.accent)
     .environment(\.openScreenshot, $screenshot)
@@ -40,8 +43,10 @@ struct MainView: View {
         Text("Drop to add to \(model.recordingCapture == nil ? "this capture" : "the recording")")
           .font(.titleText)
           .padding(16)
-          .background(Color.surfaceCard, in: .rect(cornerRadius: 12))
-          .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Color.accent, lineWidth: 2) }
+          .background(Color.surfaceCard, in: .rect(cornerRadius: Radius.large))
+          .overlay {
+            RoundedRectangle(cornerRadius: Radius.large).strokeBorder(Color.accent, lineWidth: 2)
+          }
       }
     }
     .overlay {

@@ -40,6 +40,10 @@ The v1 scope. Nothing here is built yet unless `ARCHITECTURE.md` lists it.
 - Take region screenshots, drop in files, and type or paste notes during or after a recording.
 - Star a moment to mark it as important.
 - See everything in one timeline, in time order.
+- Recognise a capture in the list by its first sentence and a line of what follows. Both are only for
+  display: they aren't saved as a title, and copies and exports don't have them.
+- Open an earlier capture during a recording, and go back to the recording from its row at the top of
+  the list. Notes, files, screenshots and stars still go to the recording.
 - Show a capture with a damaged file in the list, say what is wrong with it, and change nothing
   in it.
 - Search past captures from the list.

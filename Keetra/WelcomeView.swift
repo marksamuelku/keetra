@@ -112,12 +112,12 @@ struct WelcomeView: View {
     HStack(spacing: 8) {
       Spacer()
       if let previous = WelcomeStep(rawValue: step.rawValue - 1) {
-        Button("Back") { step = previous }.buttonStyle(CapsuleButtonStyle(kind: .record))
+        Button("Back") { step = previous }.buttonStyle(ControlButtonStyle(kind: .secondary))
       }
       Button(step.primaryTitle) {
         if let next = WelcomeStep(rawValue: step.rawValue + 1) { step = next } else { close() }
       }
-      .buttonStyle(CapsuleButtonStyle(kind: .primary))
+      .buttonStyle(ControlButtonStyle(kind: .primary))
       .keyboardShortcut(.defaultAction)
     }
     .padding(.horizontal, 24)
@@ -203,10 +203,10 @@ private struct PermissionRow: View {
         Button("Allow \(permission.name)") {
           Task { _ = await SystemMicrophone().requestAccess() }
         }
-        .buttonStyle(CapsuleButtonStyle(kind: .record))
+        .buttonStyle(ControlButtonStyle(kind: .secondary))
       } else {
         Button("Open \(permission.name) Settings", action: permission.openSettings)
-          .buttonStyle(CapsuleButtonStyle(kind: .record))
+          .buttonStyle(ControlButtonStyle(kind: .secondary))
           .fixedSize()
       }
     }
@@ -299,7 +299,7 @@ private struct RowBox<Rows: View>: View {
     VStack(spacing: 0) { rows }
       .padding(.horizontal, 16)
       .frame(width: 520)
-      .background(Color.surface, in: .rect(cornerRadius: 12))
-      .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Color.outline) }
+      .background(Color.surface, in: .rect(cornerRadius: Radius.large))
+      .overlay { RoundedRectangle(cornerRadius: Radius.large).strokeBorder(Color.outline) }
   }
 }

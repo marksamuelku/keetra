@@ -4,6 +4,8 @@ import Testing
 
 @testable import Keetra
 
+// A click can block in AppKit for good, and CI then stops the job without naming the test.
+@Suite(.timeLimit(.minutes(2)))
 struct CaptureDetailTests {
   @Test func aScreenshotKeepsItsRowWhenTextArrivesAboveIt() {
     let text = Entry(time: 1, content: .transcript(text: "Hello."))
@@ -77,6 +79,87 @@ struct CaptureDetailTests {
   }
 
   @MainActor
+  @Test func aNewLineInACorrectionHasTheSpacingOfTheOthers() async throws {
+    let (model, window, _) = try await openCapture([
+      Entry(time: 1, content: .transcript(text: "Hello."))
+    ])
+    defer { window.close() }
+    let editor = try await openLine(of: model, in: window)
+
+    // As Option-Return does.
+    editor.insertNewlineIgnoringFieldEditor(nil)
+    for letter in ["N", "e", "w"] {
+      try press(letter, keyCode: 45, in: window)
+      try await Task.sleep(for: .milliseconds(50))
+    }
+
+    let text = try #require(editor.textStorage)
+    #expect(text.string == "Hello.\nNew")
+    for index in 0..<text.length {
+      let style = text.attribute(.paragraphStyle, at: index, effectiveRange: nil)
+      #expect((style as? NSParagraphStyle)?.lineSpacing == bodyLineSpacing, "character \(index)")
+    }
+  }
+
+  /// All fields of a window share one text view.
+  @MainActor
+  @Test(arguments: ["One\nTwo", "Hello."])
+  func theNoteFieldIsLeftAloneAfterACorrection(note: String) async throws {
+    let (model, window, capture) = try await openCapture([
+      Entry(time: 1, content: .transcript(text: "Hello."))
+    ])
+    defer { window.close() }
+    window.contentView = NSHostingView(
+      rootView: VStack(spacing: 0) {
+        TextField("Note", text: .constant(note), axis: .vertical).textFieldStyle(.plain)
+        CaptureDetail(model: model, capture: capture, isNarrow: false)
+      })
+    let editor = try await openLine(of: model, in: window)
+    try await Task.sleep(for: .milliseconds(100))
+
+    try click(NSPoint(x: 1, y: window.contentLayoutRect.height - 8), in: window)
+    try await Task.sleep(for: .milliseconds(200))
+
+    #expect(window.firstResponder === editor)
+    let text = try #require(editor.textStorage)
+    #expect(text.string == note)
+    #expect(editor.selectedRange() == NSRange(location: 0, length: 0))
+    for index in 0..<text.length {
+      let style = text.attribute(.paragraphStyle, at: index, effectiveRange: nil)
+      #expect((style as? NSParagraphStyle)?.lineSpacing ?? 0 == 0, "character \(index)")
+    }
+  }
+
+  @MainActor
+  @Test(arguments: [(8, CGSize(width: 8, height: 8)), (400, CGSize(width: 236, height: 236))])
+  func aPreviewIsNotLargerThanItsImage(pixels: Int, size: CGSize) async throws {
+    let image = URL.temporaryDirectory.appending(path: "\(UUID().uuidString).png")
+    let bitmap = try #require(
+      NSBitmapImageRep(
+        bitmapDataPlanes: nil, pixelsWide: pixels, pixelsHigh: pixels, bitsPerSample: 8,
+        samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+        bytesPerRow: 0, bitsPerPixel: 0))
+    try #require(bitmap.representation(using: .png, properties: [:])).write(to: image)
+    defer { try? FileManager.default.removeItem(at: image) }
+    let view = NSHostingView(
+      rootView: Thumbnail(image: image, maxSize: CGSize(width: 236, height: 320), radius: 8))
+    let window = NSWindow(
+      contentRect: NSRect(x: 0, y: 0, width: 600, height: 400), styleMask: [.titled],
+      backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.contentView = NSView()
+    window.contentView?.addSubview(view)
+    window.orderBack(nil)
+    defer { window.close() }
+
+    // The placeholder is wider than it is high.
+    for _ in 0..<200 where view.fittingSize != size {
+      try await Task.sleep(for: .milliseconds(10))
+    }
+    #expect(view.fittingSize == size)
+  }
+
+  @MainActor
   private func openCapture(_ lines: [Entry]) async throws -> (CaptureModel, NSWindow, Capture) {
     let store = CaptureStore(
       root: .temporaryDirectory.appending(path: "\(UUID().uuidString)/Captures"))
@@ -90,7 +173,8 @@ struct CaptureDetailTests {
       contentRect: NSRect(x: 0, y: 0, width: 600, height: 300), styleMask: [.titled],
       backing: .buffered, defer: false)
     window.isReleasedWhenClosed = false
-    window.contentView = NSHostingView(rootView: CaptureDetail(model: model, capture: capture))
+    window.contentView = NSHostingView(
+      rootView: CaptureDetail(model: model, capture: capture, isNarrow: false))
     window.orderBack(nil)
     return (model, window, capture)
   }
@@ -98,26 +182,35 @@ struct CaptureDetailTests {
   /// Returns as soon as the line has the focus.
   @MainActor
   private func openLine(of model: CaptureModel, in window: NSWindow) async throws -> NSTextView {
-    while model.transcriptEdit == nil {
+    for _ in 0..<200 where model.transcriptEdit == nil {
       for y in stride(from: 20, to: 280, by: 8) where model.transcriptEdit == nil {
         try click(NSPoint(x: 200, y: y), in: window)
       }
       try await Task.sleep(for: .milliseconds(5))
     }
-    while !(window.firstResponder is NSTextView) { try await Task.sleep(for: .milliseconds(1)) }
+    for _ in 0..<2000 where !(window.firstResponder is NSTextView) {
+      try await Task.sleep(for: .milliseconds(1))
+    }
     return try #require(window.firstResponder as? NSTextView)
   }
 
   /// Sent to the window itself, so the person's pointer doesn't move.
   @MainActor
   private func click(_ point: NSPoint, in window: NSWindow) throws {
-    for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
-      window.sendEvent(
-        try #require(
-          NSEvent.mouseEvent(
-            with: type, location: point, modifierFlags: [],
-            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
-            context: nil, eventNumber: 0, clickCount: 1, pressure: 1)))
+    let events = try [NSEvent.EventType.leftMouseDown, .leftMouseUp].map { type in
+      try #require(
+        NSEvent.mouseEvent(
+          with: type, location: point, modifierFlags: [],
+          timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+          context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+    }
+    // Before macOS 27, a text view handles the press until it finds the release in the queue.
+    NSApp.postEvent(events[1], atStart: true)
+    window.sendEvent(events[0])
+    if let release = NSApp.nextEvent(
+      matching: .leftMouseUp, until: nil, inMode: .default, dequeue: true)
+    {
+      window.sendEvent(release)
     }
   }
 

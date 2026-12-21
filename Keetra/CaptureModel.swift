@@ -123,6 +123,11 @@ final class CaptureModel {
   var selection: Capture.ID? {
     didSet { if selection != oldValue { finishTranscriptEdit() } }
   }
+  /// The selected row of the list. The recording has a row too, and is what no selection shows.
+  var selectedRow: Capture.ID? {
+    get { selection ?? current?.capture.id }
+    set { selection = newValue == current?.capture.id ? nil : newValue }
+  }
   /// Here and not in the view, because the view goes away when another capture opens or the app quits.
   private(set) var transcriptEdit: TranscriptEdit?
   /// The text of the open correction. Apart from `transcriptEdit`, which every line reads: together,

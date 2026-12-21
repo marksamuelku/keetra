@@ -1,74 +1,86 @@
 ---
 name: Keetra
-description: Paper and Moss, a quiet native macOS capture tool
+description: Lagoon in light appearance and Charcoal Lagoon in dark appearance
 colors:
-  primary: "#2F6B4F"
+  primary: "#00685F"
   on-primary: "#FFFFFF"
-  primary-container: "#E2EFE7"
-  on-primary-container: "#1E4A35"
-  surface: "#F6F1E8"
-  surface-card: "#FFFDF9"
-  surface-sidebar: "#EFE8DB"
-  on-surface: "#23201B"
-  on-surface-muted: "#6E675C"
-  outline: "#E3DACB"
-  outline-strong: "#CFC4B2"
-  recording: "#D9623B"
+  primary-container: "#CFE9E3"
+  on-primary-container: "#00685F"
+  surface: "#F3F8F7"
+  surface-card: "#FCFEFD"
+  surface-sidebar: "#ECF4F2"
+  surface-note: "#E6F5F1"
+  on-surface: "#162B2A"
+  on-surface-muted: "#485F5E"
+  outline: "#D3E2DF"
+  outline-strong: "#708884"
+  recording: "#C12159"
   icon-back-paper: "#B9DCC8"
-  pending: "#C9912B"
-  pending-container: "#FAF1DE"
-  on-pending-container: "#78520E"
-  dark-primary: "#58A680"
-  dark-on-primary: "#12231A"
-  dark-primary-container: "#21382C"
-  dark-on-primary-container: "#C5E8D5"
-  dark-surface: "#1E1C19"
-  dark-surface-card: "#26231F"
-  dark-surface-sidebar: "#181613"
-  dark-on-surface: "#F2EDE4"
-  dark-on-surface-muted: "#A8A093"
-  dark-outline: "#3A352E"
-  dark-outline-strong: "#4E473E"
+  pending: "#5259AE"
+  pending-container: "#EEF0FF"
+  on-pending-container: "#353D85"
+  dark-primary: "#68DCC6"
+  dark-on-primary: "#141416"
+  dark-primary-container: "#1E4442"
+  dark-on-primary-container: "#68DCC6"
+  dark-surface: "#27272A"
+  dark-surface-card: "#1C1C1E"
+  dark-surface-sidebar: "#141416"
+  dark-surface-note: "#203433"
+  dark-on-surface: "#F4F4F5"
+  dark-on-surface-muted: "#B8B8BF"
+  dark-outline: "#363639"
+  dark-outline-strong: "#77777F"
+  dark-recording: "#FF749F"
+  dark-pending: "#B7B4FF"
+  dark-pending-container: "#2B2944"
+  dark-on-pending-container: "#E0DFFF"
 typography:
   headline-lg:
-    fontFamily: "Fraunces"
+    fontFamily: "Geist Sans"
+    fontSize: "25px"
+    fontWeight: 600
+    lineHeight: "32px"
+  wordmark:
+    fontFamily: "Geist Sans"
     fontSize: "22px"
     fontWeight: 600
     lineHeight: "28px"
-  headline-md:
-    fontFamily: "Fraunces"
-    fontSize: "17px"
-    fontWeight: 600
-    lineHeight: "24px"
   title:
-    fontFamily: "SF Pro"
+    fontFamily: "Geist Sans"
     fontSize: "14px"
     fontWeight: 600
     lineHeight: "20px"
   body:
-    fontFamily: "SF Pro"
-    fontSize: "14px"
+    fontFamily: "Geist Sans"
+    fontSize: "15px"
     fontWeight: 400
     lineHeight: "22px"
   body-sm:
-    fontFamily: "SF Pro"
+    fontFamily: "Geist Sans"
     fontSize: "13px"
     fontWeight: 400
     lineHeight: "19px"
+  action:
+    fontFamily: "Geist Sans"
+    fontSize: "13px"
+    fontWeight: 500
+    lineHeight: "18px"
   label:
-    fontFamily: "SF Pro"
+    fontFamily: "Geist Sans"
     fontSize: "12px"
     fontWeight: 500
     lineHeight: "16px"
   mono:
-    fontFamily: "SF Mono"
+    fontFamily: "Geist Mono"
     fontSize: "12px"
     fontWeight: 400
     lineHeight: "16px"
 rounded:
   sm: "4px"
   md: "8px"
-  lg: "12px"
+  control: "10px"
+  lg: "14px"
   full: "9999px"
 spacing:
   xs: "4px"
@@ -80,79 +92,100 @@ components:
   button-primary:
     backgroundColor: "{colors.primary}"
     textColor: "{colors.on-primary}"
-    rounded: "{rounded.full}"
-    padding: "6px 12px"
+    rounded: "{rounded.control}"
+    padding: "8px 14px"
   button-record:
     backgroundColor: "{colors.surface-card}"
     textColor: "{colors.on-surface}"
-    rounded: "{rounded.full}"
-    padding: "8px 16px"
+    rounded: "{rounded.control}"
+    padding: "10px 15px"
   capture-row-selected:
     backgroundColor: "{colors.primary-container}"
-    textColor: "{colors.on-surface}"
-    rounded: "{rounded.md}"
-    padding: "10px"
+    textColor: "{colors.on-primary-container}"
+    rounded: "{rounded.control}"
+    padding: "10px 11px"
 ---
 
 <!--
-Follows the DESIGN.md format spec:
+Follows the DESIGN.md format spec at
 https://raw.githubusercontent.com/google-labs-code/design.md/main/docs/spec.md
-Tokens in the frontmatter are the source of truth; prose explains how to apply them.
-Design skills (e.g. impeccable) fill and update this file. Keep the section order.
-Last checked: 2026-12-20
+Keep the section order. The frontmatter defines target tokens. Size numbers map to macOS points.
 -->
 
 ## Overview
 
-Warm paper surfaces, moss green for actions, and very little else. Keetra sits beside a code editor
-all day, so it stays quiet until something is recording.
+Keetra follows the Mac’s appearance. Lagoon uses a pale mint list and a near-white timeline.
+Charcoal Lagoon uses neutral dark greys. Teal draws attention to the selected capture and the
+next action. Raspberry shows where to start or stop a recording and how loud it is.
 
-The tokens come from seven Stitch concept screens. They set the direction, not the pixels: keep the
-palette, the feel of the type, the two panes and the horizontal HUD, and use native SwiftUI
-controls and window chrome.
-
-The concept shows features that aren't in v1. Until each one is built, leave out: "Send to agent",
-the Auto pill, "System audio" tags, the Agents tab, Ollama and Qwen models, the Apple Speech
-fallback and the custom vocabulary field.
+The [implementation plan](docs/specs/lagoon.md) links the six reference images. Use the tokens
+above for exact colours and type. The mockups use sample captures. Keep native window chrome,
+menus, focus rings and system dialogs. Keep the app icon and the scope in [PRODUCT.md](PRODUCT.md).
+There is no palette picker.
 
 ## Colors
 
-- Surfaces go from `surface-sidebar` (the list) to `surface` (fields, note cards) to `surface-card`
-  (the timeline). Dark appearance uses the `dark-` token of the same name.
-- `primary` is for the main action, selection, a ready model, and transcript text that just arrived.
-- `recording` is only for recording: the Record dot, the Stop square, the level bars. It is never a
-  text colour.
-- `pending` marks a model download or a pending transcript. Text on it uses `on-pending-container`.
-- `icon-back-paper` is only for the back sheet in the app icon. It is the same in both appearances.
-- Colour never carries a state alone: pair it with a word or a shape.
-- Text meets 4.5:1 contrast on its background in both appearances.
+Use sRGB and resolve each role with its `dark-` counterpart when the appearance changes.
+The app icon keeps its existing colours. System controls and people’s screenshots retain theirs.
+
+| Role | Where it goes |
+|---|---|
+| `surface-sidebar` | Capture list and its footer |
+| `surface-card` | Timeline canvas, search field, sidebar Record button and opaque HUD |
+| `surface` | Composer, file chips, hover fills, inset controls and auxiliary panels |
+| `surface-note` | Typed notes and microphone well |
+| `on-surface`, `on-surface-muted` | Main text, then metadata, previews and prompts |
+| `primary`, `on-primary` | Filled primary action and its label. Also use primary for the mark, stars, ready status and the newest live chunk |
+| `primary-container`, `on-primary-container` | Selected row background and heading. Keep secondary text muted |
+| `outline`, `outline-strong` | Hairline separators and stronger control boundaries |
+| `recording` | Record dot, live indicator, Stop square and input levels only |
+| `pending`, `pending-container`, `on-pending-container` | Indigo progress, notice background and notice text |
+| `icon-back-paper` | Back sheet of the app icon in both appearances |
+
+Keep orange and amber out of Keetra’s controls, including download and retry states. Use shape,
+text or an accessible state alongside colour. Check 4.5:1 contrast for text and 3:1 for essential
+graphics against their actual backgrounds. Keep the macOS keyboard focus indicator.
 
 ## Typography
 
-- Fraunces, bundled with the app, is for the wordmark, capture titles and screen headings only.
-- SF Pro is for everything else. SF Mono is for times, hotkeys, file names and model status.
-- Times and timers use tabular digits, so they don't shift while counting.
+- Bundle Geist Sans and Geist Mono locally. Use `headline-lg` for the capture heading and screen
+  headings, `wordmark` for Keetra, `title` for row headings and Record or Stop.
+- Use `body` for transcript text, its editor and typed notes. Match the editor’s measure and line
+  spacing to the displayed text. The line height includes the font’s own metrics.
+- Use `body-sm` for previews, supporting copy and the HUD excerpt, `action` for toolbar and primary
+  actions, and `label` for day groups and metadata.
+- Use `mono` for timestamps, durations, filenames and model status. The timer can use 13 pt.
+  Use tabular digits for clocks and timers. Keep the system font for SF Symbols and system
+  monospaced glyphs for key combinations such as ⌃⌥T.
 
 ## Layout
 
-- Two panes: a 280 pt capture list and the timeline. No third sidebar and no drawer.
-- The list has search at the top, captures grouped by day, then model status and Record at the
-  bottom.
-- Each timeline entry has a 64 pt gutter with its time on the left and its content on the right. A
-  screenshot's thumbnail sits in the gutter, under its time.
-- The composer stays at the bottom: Screenshot, Add files and Text, above one field with a
-  microphone button. While recording, the field becomes the recording bar.
-- The default window is 1200 by 800 pt.
+- Default window 1200 × 800 pt. The capture list takes 312 pt, followed by a 1 pt divider and the
+  timeline. Keep the existing minimum usable size of 681 × 400 pt by letting the list shrink to
+  280 pt before the detail pane reaches its 400 pt minimum.
+- The list starts with the 18 pt Keetra mark and wordmark, then “Search captures”. Group captures
+  by day. Keep speech model status and Record at the foot. Hide Record while recording.
+- In the detail pane, inset the header and composer by about 34 pt. A saved capture shows its
+  heading above the date, time and known duration. Export folder is secondary. Copy as Markdown
+  is the filled primary action. Stack actions below the heading when needed. A live capture
+  shows “Recording” and its start time in place of the saved heading and actions.
+- Separate the heading from the entries with a hairline. At default size, inset entries 52 pt,
+  leave 16 pt between them and reserve 64 pt on the left for timestamps. Cap transcript lines
+  at 636 pt. Let hour-long timestamps fit. Reduce insets to 16 pt in a narrow pane.
+- Pin the composer below the scrolling timeline. Keep Stop reachable at minimum size. Wrap
+  attachment actions onto another line before hiding labels. Let notices and long text wrap.
 
 ## Elevation & Depth
 
-Flat inside windows: separate areas with `outline` borders and surface colours. Only the HUD and
-sheets cast a shadow. The HUD is opaque, with no glass blur.
+Flat inside windows. Use borders and surface colours for separation. Only the HUD and sheets
+cast a shadow. The HUD is opaque and has no glass blur.
 
 ## Shapes
 
-`full` for buttons and the HUD, `lg` for panels, `md` for rows, fields and cards, `sm` for
-thumbnails. Icons are SF Symbols at regular weight.
+Use `sm` for list thumbnails, `md` for fields, inline screenshots and file chips, `control` for
+buttons, rows and typed notes, and `lg` for the composer and panels. Reserve `full` for the HUD,
+its inset buttons, the recording bar’s Stop button, the microphone and the hotkey recorder.
+Use SF Symbols at regular or medium weight.
 
 ## Icon and mark
 
@@ -175,13 +208,25 @@ Both show "Paper stack": a voice note with three level bars, on top of another p
 
 ## Components
 
-- **HUD, idle:** the Keetra mark, a record button with its hotkey unless it is cleared, and a
-  screenshot button.
-- **HUD, recording:** Stop, level bars and timer on the left; one line of the latest transcript text
-  in the middle; star and screenshot on the right. It is a horizontal capsule at the bottom centre
-  of the active display, never vertical.
-- **Capture row:** title, time, and one line of text, with a small thumbnail when there is a
-  screenshot. Selected rows get a `primary-container` fill and no coloured left border.
+- **HUD, idle:** the teal mark, Record with the configured hotkey if present, and Screenshot.
+- **HUD, recording:** Stop, levels and timer on the left, a vertical divider and the latest
+  transcript text in the middle, then Star and Screenshot. Truncate the start of the text first.
+  The capsule sits at the bottom centre of the active display and stays horizontal. Use a separate
+  line above it for problems. Keep the HUD out of screenshots.
+- **Capture row:** a one-line heading, one line of preview when available, then start time,
+  duration and a star if any entry is starred. Show the first screenshot at up to 44 pt wide on
+  the right. Prefer about 79 pt per full row. Use a filled selection without a coloured left edge.
+- **Capture heading:** use the first sentence of the first nonblank transcript entry or typed
+  note in timeline order. Use remaining text for the preview, then the next nonblank text entry
+  if needed. Collapse whitespace for display. Fall back to “Untitled capture” when there is no
+  text. The row and detail share this excerpt. Never write it back as a title or alter the export.
+- **Live row:** show “Recording”, a dot and elapsed time above the saved captures. Choosing it
+  returns to the live timeline. A saved capture can still be viewed while recording. Additions
+  continue to go to the recording. Replace the live row with the saved result when available.
+- **Composer, idle:** put “Type or paste a note” above Screenshot and Add files inside one panel.
+  The trailing microphone starts a new capture. With a nonblank draft it becomes Add note.
+- **Composer, recording:** Stop, levels and elapsed time lead. Star, Screenshot, Add files and
+  Text follow. Text opens the note field above the controls. Keep the draft through Stop.
 - **Damaged capture:** its row says "Damaged" with a warning triangle in place of the length. Opened,
   a bordered `lg` card on `surface` above the timeline says which file can't be read and what to do,
   with "Show in Finder". There is no composer, and the transcript text can't be edited.
@@ -190,11 +235,15 @@ Both show "Paper stack": a voice note with three level bars, on top of another p
 - **Pending banner:** above the timeline, "Will transcribe once Parakeet finishes downloading", with
   the download's progress. While macOS prepares the downloaded model: "Will transcribe once Parakeet
   is ready".
-- **Typed note:** a bordered card on `surface` with a "Typed note" label.
+- **Typed note:** a `surface-note` panel with a teal pencil symbol and “Typed note” above the
+  text. Use 12 pt vertical and 15 pt horizontal padding.
 - **Transcript text:** click it to edit in place. Hover shows a `surface` fill, and editing shows the
   system focus ring.
-- **Screenshot viewer:** clicking a thumbnail opens the screenshot over the window, fitted to it, with
-  zoom. Escape closes it and returns focus to the thumbnail.
+- **Screenshot:** put the preview in the content column beside “Screenshot” and the filename.
+  Fit the image proportionally at up to 236 pt wide. Stack the caption below at narrow widths.
+  Only the time goes in the gutter.
+- **Screenshot viewer:** click, Space or Return opens the focused preview. Preserve zoom, pan,
+  navigation, unreadable images and Escape returning focus to the preview.
 - **File:** a chip with an icon, the file name in mono, and its size.
 - **Permission helper:** shown when Keetra sends the person to System Settings for Screen Recording,
   whose list takes a dropped app. The Microphone list takes none, so it has no helper.
@@ -233,8 +282,9 @@ Both show "Paper stack": a voice note with three level bars, on top of another p
   - Try It: a row per hotkey with its keys in mono, and a circle that becomes a filled check mark once
     the hotkey has done something. A hotkey that is cleared or used elsewhere is left out. The model
     status is under them, as on Welcome.
-- **Hotkey recorder:** a `button-record` capsule at the trailing end of the hotkey's row, with the keys
-  in mono, or "Record hotkey" when there are none. A click turns it into "Type hotkey…" with a
+- **Hotkey recorder:** a capsule with the `button-record` colours at the trailing end of the row.
+  It shows the keys in system mono, or "Record hotkey" when there are none. A click turns it
+  into "Type hotkey…" with a
   `primary` outline until the next keys, Escape or a click elsewhere. To its left, "Clear hotkey" and,
   once the keys differ from the default, "Put back" are icon buttons with tooltips. Refused keys give
   the reason in the row below, and the old hotkey stays.
@@ -244,8 +294,7 @@ Both show "Paper stack": a voice note with three level bars, on top of another p
 
 A product hard limit stays in `PRODUCT.md`'s Hard limits: point at it rather than restate it here.
 
-- **Do** use native controls, menus, focus rings and keyboard navigation. **Don't** copy the
-  concept's web controls.
+- **Do** use native controls, menus, focus rings and keyboard navigation.
 - **Don't** add decorative status pills such as "On-device". A status is shown only when it changes
   what the user can do.
 - **Do** keep one row of controls above a list. **Don't** build walls of chips, counts or filters.

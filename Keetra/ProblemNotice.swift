@@ -15,7 +15,7 @@ struct ProblemNotice: View {
         }
         if case .permissionRefused(let permission) = problem {
           Button("Open \(permission.name) Settings", action: permission.openSettings)
-            .buttonStyle(CapsuleButtonStyle(kind: .primary))
+            .buttonStyle(ControlButtonStyle(kind: .primary))
             .padding(.top, 8)
         }
       }
@@ -32,8 +32,8 @@ struct ProblemNotice: View {
       .padding(-6)
     }
     .padding(16)
-    .background(Color.surface, in: .rect(cornerRadius: 12))
-    .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Color.outlineStrong) }
+    .background(Color.surface, in: .rect(cornerRadius: Radius.large))
+    .overlay { RoundedRectangle(cornerRadius: Radius.large).strokeBorder(Color.outlineStrong) }
   }
 
   private var advice: some View {

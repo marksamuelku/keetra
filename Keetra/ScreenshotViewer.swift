@@ -81,7 +81,7 @@ struct ScreenshotViewer: View {
           .help("Fit to window (⌘0)")
         Button("Close", action: close)
           .keyboardShortcut(.cancelAction)
-          .buttonStyle(CapsuleButtonStyle(kind: .record))
+          .buttonStyle(ControlButtonStyle(kind: .secondary))
       }
       .buttonStyle(IconButtonStyle())
       .padding(.horizontal, 24)
@@ -152,7 +152,7 @@ struct ScreenshotViewer: View {
         .accessibilityLabel("Screenshot \(index + 1) of \(screenshots.count)")
     case .unreadable:
       VStack(spacing: 8) {
-        Text("This screenshot can't be shown").font(.headlineMedium)
+        Text("This screenshot can't be shown").font(.titleText)
         Text("Its file was moved, deleted or damaged.")
           .font(.bodyText)
           .foregroundStyle(Color.onSurfaceMuted)
@@ -209,34 +209,6 @@ struct ScreenshotViewer: View {
   }
 }
 
-private struct IconButtonStyle: ButtonStyle {
-  func makeBody(configuration: Configuration) -> some View {
-    IconButton(configuration: configuration)
-  }
-
-  private struct IconButton: View {
-    let configuration: Configuration
-    @Environment(\.isEnabled) private var isEnabled
-    @State private var isHovered = false
-
-    var body: some View {
-      configuration.label
-        .labelStyle(.iconOnly)
-        .foregroundStyle(Color.onSurface)
-        .frame(width: 28, height: 28)
-        .background(
-          Color.onSurface.opacity(
-            configuration.isPressed ? 0.12 : isHovered && isEnabled ? 0.06 : 0),
-          in: .circle
-        )
-        .opacity(isEnabled ? 1 : 0.5)
-        .contentShape(.interaction, .rect)
-        .contentShape(.focusEffect, .circle)
-        .onHover { isHovered = $0 }
-    }
-  }
-}
-
 /// A timeline thumbnail that opens the screenshot viewer.
 struct ScreenshotThumbnail: View {
   let capture: Capture.ID
@@ -254,19 +226,23 @@ struct ScreenshotThumbnail: View {
   }
 
   private var thumbnail: some View {
-    Thumbnail(image: screenshots[index], width: 56)
-      // A very wide screenshot's thumbnail is only a few points high.
-      .frame(minHeight: 24)
-      .contentShape(.rect)
-      .focusable()
-      .onTapGesture(perform: open)
-      .onKeyPress(keys: [.space, .return]) { _ in
-        open()
-        return .handled
-      }
-      .accessibilityRepresentation {
-        Button("Open screenshot \(index + 1) of \(screenshots.count)", action: open)
-      }
+    // The height keeps a tall screenshot from filling the pane.
+    Thumbnail(
+      image: screenshots[index], maxSize: CGSize(width: 236, height: 320), radius: Radius.medium
+    )
+    // The thumbnail of a very wide or tiny screenshot is only a few points high.
+    .frame(minWidth: 24, minHeight: 24, alignment: .leading)
+    .contentShape(.interaction, .rect)
+    .contentShape(.focusEffect, .rect(cornerRadius: Radius.medium))
+    .focusable()
+    .onTapGesture(perform: open)
+    .onKeyPress(keys: [.space, .return]) { _ in
+      open()
+      return .handled
+    }
+    .accessibilityRepresentation {
+      Button("Open screenshot \(index + 1) of \(screenshots.count)", action: open)
+    }
   }
 
   private var opening: ScreenshotViewer.Opening { .init(capture: capture, index: index) }
