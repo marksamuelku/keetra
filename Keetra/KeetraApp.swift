@@ -199,20 +199,20 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
     return false
   }
 
-  /// SwiftUI skips the window's quit dialog while the app is hidden, so the quit starts again once
-  /// the window is back.
+  /// SwiftUI skips the window's quit dialog while the app is hidden, so a quit with something to ask
+  /// starts again once the window is back. That has to come before the question about a correction:
+  /// its alert shows the app again, but SwiftUI still skips the dialog of the quit that opened it.
   func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
     if sender.isQuittingForSystem {
       model.finishTranscriptEdit()
-    } else if !model.finishTranscriptEditBeforeQuit() {
-      return .terminateCancel
-    }
-    guard model.quitRisk != nil, sender.isHidden, !sender.isQuittingForSystem else {
       return .terminateNow
     }
-    quitsOnUnhide = true
-    sender.unhide(nil)
-    return .terminateCancel
+    if sender.isHidden, !model.finishTranscriptEdit() || model.quitRisk != nil {
+      quitsOnUnhide = true
+      sender.unhide(nil)
+      return .terminateCancel
+    }
+    return model.finishTranscriptEditBeforeQuit() ? .terminateNow : .terminateCancel
   }
 
   func applicationWillTerminate(_ notification: Notification) { model.saveBeforeQuit() }
