@@ -5,7 +5,7 @@ import SwiftUI
 /// list, in place of finding Keetra with +. One shows at a time; it closes itself on the grant,
 /// after 5 minutes, or on Close.
 @MainActor
-final class PermissionHelper: NSObject {
+final class PermissionHelper {
   private static let settingsBundleID = "com.apple.systempreferences"
   private static var current: PermissionHelper?
 
@@ -55,9 +55,7 @@ final class PermissionHelper: NSObject {
   private var settingsFrame = CGRect.null
   private var tasks: [Task<Void, Never>] = []
 
-  private override init() {
-    super.init()
-
+  private init() {
     title.font = .systemFont(ofSize: 14, weight: .semibold)
     title.textColor = NSColor(.onSurface)
     subtitle.font = .systemFont(ofSize: 13)

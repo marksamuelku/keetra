@@ -23,5 +23,7 @@ from an earlier refusal, and the answer it keeps would hide the grant.
 
 ## Consequences
 
+- macOS offers to quit and reopen Keetra after the grant. The notice says to reopen Keetra if it is
+  still there.
 - macOS's own Screen Recording dialog no longer appears for Keetra.
 - Calling `CGRequestScreenCaptureAccess` anywhere in the app breaks the check.

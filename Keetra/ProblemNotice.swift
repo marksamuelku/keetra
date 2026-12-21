@@ -102,8 +102,8 @@ extension CaptureModel.Problem {
     case .cannotExport(let reason): "\(reason) The capture itself is unchanged."
     case .permissionRefused(.screenRecording):
       """
-      Turn on Keetra in Screen & System Audio Recording settings, then take it again. Recording \
-      your voice still works.
+      Turn on Keetra in Screen & System Audio Recording settings. If this message is still here \
+      after that, quit and reopen Keetra. Recording your voice still works.
       """
     case .cannotAddScreenshot:
       "Check that your disk has free space, then take it again. The rest of the capture is kept."
