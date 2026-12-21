@@ -17,6 +17,10 @@ make run
 
 `make test` runs the tests. [PRODUCT.md](PRODUCT.md) says what Keetra will and won't do.
 
+## Website
+
+`site/` is the website. Open `site/index.html` to see it. To publish it, run the Pages workflow by hand.
+
 ## License
 
 [MIT](LICENSE)

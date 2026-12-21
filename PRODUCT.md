@@ -15,6 +15,9 @@ files and typed notes, ready to paste into Claude Code or Cursor as Markdown.
 
 It is a capture-and-handoff tool, not a meeting note-taker. It is free and open source (MIT).
 
+A one-page website says what it does and links to the download. It has no analytics and loads nothing
+from other hosts.
+
 ## Who it's for
 
 - **Developers, product builders and technical operators on macOS:** they work with AI coding
