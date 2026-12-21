@@ -24,7 +24,8 @@ final class CaptureModel {
     case cannotSave
     case cannotReadCaptures
     case cannotAddNote
-    case cannotEditTranscript
+    /// Says where the text is, because it can be in another capture than the one on screen.
+    case cannotEditTranscript(time: TimeInterval, startedAt: Date)
     /// One message per file. Each names its file.
     case cannotAddFiles([String])
     case cannotExport(String)
@@ -308,7 +309,7 @@ final class CaptureModel {
 
   func cancelTranscriptEdit() {
     transcriptEdit = nil
-    if problem == .cannotEditTranscript { problem = nil }
+    if case .cannotEditTranscript = problem { problem = nil }
   }
 
   /// Saves the open correction. Returns false when that fails, and keeps it open so the person's text
@@ -351,7 +352,7 @@ final class CaptureModel {
       return true
     } catch {
       logger.error("Couldn't save corrected transcript text: \(error)")
-      problem = .cannotEditTranscript
+      problem = .cannotEditTranscript(time: time, startedAt: capture.startedAt)
       return false
     }
   }

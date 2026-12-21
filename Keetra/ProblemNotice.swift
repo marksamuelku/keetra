@@ -98,8 +98,12 @@ extension CaptureModel.Problem {
       "Check that you can open Library/Application Support/Keetra in Finder, then reopen Keetra."
     case .cannotAddNote:
       "Check that your disk has free space, then add it again. The rest of the capture is kept."
-    case .cannotEditTranscript:
-      "Check that your disk has free space, then save it again. The raw transcript is kept."
+    case .cannotEditTranscript(let time, let startedAt):
+      """
+      It is at \(time.timestamp) in the capture from \
+      \(startedAt.formatted(date: .abbreviated, time: .shortened)). Check that your disk has free \
+      space, then save it again. The raw transcript is kept.
+      """
     case .cannotAddFiles(let reasons):
       (reasons + ["The rest of the capture is kept."]).joined(separator: "\n")
     case .cannotExport(let reason): "\(reason) The capture itself is unchanged."

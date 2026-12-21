@@ -349,7 +349,7 @@ struct CaptureModelTests {
     #expect(await !model.export(capture, to: directory))
     #expect(
       model.transcriptEdit == edit && model.transcriptDraft == "Fixed."
-        && model.problem == .cannotEditTranscript)
+        && model.problem == .cannotEditTranscript(time: 1, startedAt: capture.startedAt))
   }
 
   @Test func textCannotBeCorrectedWhileTheFinalPassCanStillReplaceIt() async throws {
