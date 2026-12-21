@@ -94,7 +94,9 @@ func runLive(
     var delays: [Double] = []
     for try await update in updates {
       let shown = Date().timeIntervalSince(start)
-      delays += update.tokens.map { shown - $0.endTime }
+      // From the start of each word piece: FluidAudio ends a piece where the next one starts, pauses
+      // included, so its end time would make the delay read short.
+      delays += update.tokens.map { shown - $0.startTime }
     }
     return delays.sorted()
   }
