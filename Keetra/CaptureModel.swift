@@ -45,6 +45,9 @@ final class CaptureModel {
     case failed
   }
 
+  /// The microphone started but sent no audio.
+  private struct NoAudio: Error {}
+
   static let levelCount = 32
 
   private(set) var phase = Phase.loading
@@ -66,13 +69,20 @@ final class CaptureModel {
   private var filesBeingAdded = 0
   private(set) var isTakingScreenshot = false
   @ObservationIgnored private var runningExports = 0
-  private var current: (capture: Capture, recorder: MicrophoneRecorder)?
+  private var current: (capture: Capture, recorder: any Recording)?
   private let store: CaptureStore
+  private let microphone: any Microphone
+  private let firstAudioLimit: Duration
   private let logger = Logger(subsystem: "dev.marksamuelku.Keetra", category: "recording")
 
-  init(store: CaptureStore, speech: SpeechModel) {
+  /// Recording stops with `nothingRecorded` when no audio arrives within `firstAudioLimit`.
+  init(
+    store: CaptureStore, speech: SpeechModel, microphone: any Microphone, firstAudioLimit: Duration
+  ) {
     self.store = store
     self.speech = speech
+    self.microphone = microphone
+    self.firstAudioLimit = firstAudioLimit
   }
 
   var selectedCapture: Capture? { captures.first { $0.id == selection } }
@@ -122,7 +132,7 @@ final class CaptureModel {
     guard phase == .idle else { return }
     phase = .starting
     problem = nil
-    guard await AVCaptureDevice.requestAccess(for: .audio) else {
+    guard await microphone.requestAccess() else {
       problem = .microphoneRefused
       phase = .idle
       return
@@ -133,7 +143,7 @@ final class CaptureModel {
     do {
       let capture = try store.create(startedAt: .now)
       do {
-        current = (capture, try await MicrophoneRecorder(file: capture.workingAudio))
+        current = (capture, try await startRecording(into: capture.workingAudio))
       } catch {
         // Nothing was recorded, so the folder holds no audio to keep.
         try FileManager.default.removeItem(at: capture.folder)
@@ -153,7 +163,7 @@ final class CaptureModel {
       problem =
         switch error {
         case is MicrophoneRecorder.NoMicrophone: .noMicrophone
-        case is MicrophoneRecorder.NoAudio: .nothingRecorded
+        case is NoAudio: .nothingRecorded
         default: .cannotStart
         }
       phase = .idle
@@ -397,6 +407,30 @@ final class CaptureModel {
         failedTranscripts.insert(capture.id)
       }
     }
+  }
+
+  /// Returns once the first audio is in the file.
+  private func startRecording(into file: URL) async throws -> any Recording {
+    let recording = try await microphone.start(recordingInto: file)
+    let limit = firstAudioLimit
+    do {
+      try await withThrowingTaskGroup { group in
+        group.addTask {
+          var firstLevel = recording.levels.makeAsyncIterator()
+          _ = try await firstLevel.next()
+        }
+        group.addTask {
+          try await Task.sleep(for: limit)
+          throw NoAudio()
+        }
+        try await group.next()
+        group.cancelAll()
+      }
+    } catch {
+      await recording.stop()
+      throw error
+    }
+    return recording
   }
 
   private func followLevels() async {

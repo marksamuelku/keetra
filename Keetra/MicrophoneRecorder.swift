@@ -1,15 +1,36 @@
 import AVFoundation
 
+/// The input `CaptureModel` records from. Tests fake it, because the real one needs a microphone
+/// and the person's permission.
+protocol Microphone: Sendable {
+  func requestAccess() async -> Bool
+  /// Returns once the input runs. The audio follows on the recording's levels.
+  func start(recordingInto file: URL) async throws -> any Recording
+}
+
+protocol Recording: Actor {
+  /// One level per buffer, from 0 to 1. Throws when recording can't go on; what was recorded until
+  /// then is in the file.
+  nonisolated var levels: AsyncThrowingStream<Float, any Error> { get }
+  /// The length of the audio saved so far.
+  nonisolated var duration: TimeInterval { get }
+  func stop()
+}
+
+struct SystemMicrophone: Microphone {
+  func requestAccess() async -> Bool { await AVCaptureDevice.requestAccess(for: .audio) }
+
+  func start(recordingInto file: URL) async throws -> any Recording {
+    try await MicrophoneRecorder(file: file)
+  }
+}
+
 /// Records the default microphone into a file, and keeps going when the person switches microphones.
 /// An actor because macOS can take seconds to start the microphone the first time, which would
 /// freeze the window on the main actor.
-actor MicrophoneRecorder {
+actor MicrophoneRecorder: Recording {
   struct NoMicrophone: Error {}
-  /// The microphone started but sent no audio.
-  struct NoAudio: Error {}
 
-  /// One level per buffer, from 0 to 1. Throws when recording can't go on; what was recorded until
-  /// then is in the file.
   nonisolated let levels: AsyncThrowingStream<Float, any Error>
 
   private let engine = AVAudioEngine()
@@ -17,7 +38,6 @@ actor MicrophoneRecorder {
   private let continuation: AsyncThrowingStream<Float, any Error>.Continuation
   private var deviceChanges: Task<Void, Never>?
 
-  /// Returns once the first audio is in the file, or throws `NoAudio` after 10 seconds without it.
   init(file: URL) async throws {
     writer = try AudioWriter(file: file)
     (levels, continuation) = AsyncThrowingStream.makeStream(bufferingPolicy: .bufferingNewest(1))
@@ -36,21 +56,12 @@ actor MicrophoneRecorder {
           }
         }
       }
-      // A cold start takes about 3 seconds, so the limit leaves room for a slow one.
-      let silence = Task { [continuation] in
-        try await Task.sleep(for: .seconds(10))
-        continuation.finish(throwing: NoAudio())
-      }
-      defer { silence.cancel() }
-      var firstLevel = levels.makeAsyncIterator()
-      _ = try await firstLevel.next()
     } catch {
       stop()
       throw error
     }
   }
 
-  /// The length of the audio saved so far.
   nonisolated var duration: TimeInterval { writer.duration }
 
   /// Loads the audio components ahead of the first recording. Skipped until the person allows the
