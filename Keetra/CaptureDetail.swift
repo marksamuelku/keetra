@@ -40,12 +40,8 @@ struct CaptureDetail: View {
           }
           ForEach(Array(capture.entries.enumerated()), id: \.offset) { index, entry in
             EntryRow(
-              entry: entry, folder: capture.folder,
-              hasJustArrived: isRecording && index == newestTranscript,
-              raw: capture.rawText(at: entry.time)
-            ) { text in
-              model.editTranscript(at: entry.time, to: text, in: capture)
-            }
+              model: model, capture: capture, entry: entry,
+              hasJustArrived: isRecording && index == newestTranscript)
           }
         }
         .padding(24)
@@ -91,8 +87,9 @@ private struct CaptureActions: View {
         .buttonStyle(CapsuleButtonStyle(kind: .record))
         .disabled(model.isCopyingFiles)
       Button(finished == .copied ? "Copied" : "Copy as Markdown") {
+        guard let markdown = model.markdown(of: capture) else { return }
         NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(capture.markdown(root: capture.folder), forType: .string)
+        NSPasteboard.general.setString(markdown, forType: .string)
         show(.copied, announcement: "Copied")
       }
       .buttonStyle(CapsuleButtonStyle(kind: .primary))
@@ -159,19 +156,17 @@ struct Thumbnail: View {
 }
 
 private struct EntryRow: View {
+  let model: CaptureModel
+  let capture: Capture
   let entry: Entry
-  let folder: URL
   let hasJustArrived: Bool
-  /// Only for transcript text that can be corrected.
-  let raw: String?
-  let save: (String) -> Bool
 
   var body: some View {
     TimelineRow(time: entry.time, thumbnail: thumbnail) {
       switch entry.content {
       case .transcript(let text):
-        if let raw {
-          TranscriptText(text: text, raw: raw, save: save)
+        if capture.rawText(at: entry.time) != nil {
+          TranscriptText(model: model, capture: capture, time: entry.time, text: text)
         } else {
           Text(text).font(.bodyText)
             .foregroundStyle(hasJustArrived ? Color.accent : Color.onSurface)
@@ -203,26 +198,24 @@ private struct EntryRow: View {
 
   private var thumbnail: URL? {
     guard case .screenshot(let path) = entry.content else { return nil }
-    return folder.appending(path: path)
+    return capture.folder.appending(path: path)
   }
 }
 
 private struct TranscriptText: View {
+  let model: CaptureModel
+  let capture: Capture
+  let time: TimeInterval
   let text: String
-  let raw: String
-  /// Returns false when the text couldn't be saved.
-  let save: (String) -> Bool
-  @State private var isEditing = false
-  // Not optional: a binding unwrapped from an optional traps when Escape clears it.
-  @State private var draft = ""
   @State private var selection: TextSelection?
   @State private var isHovered = false
   @FocusState private var isFocused: Bool
 
   var body: some View {
     if isEditing {
-      TextField("Transcript text", text: $draft, selection: $selection, axis: .vertical)
+      TextField("Transcript text", text: draft, selection: $selection, axis: .vertical)
         .textFieldStyle(.plain)
+        .accessibilityLabel("Transcript text")
         .font(.bodyText)
         .focused($isFocused)
         .onSubmit(finish)
@@ -231,12 +224,15 @@ private struct TranscriptText: View {
           finish()
           return .handled
         }
-        .onExitCommand { isEditing = false }
+        .onExitCommand { model.cancelTranscriptEdit() }
         .onChange(of: isFocused) { if !isFocused { finish() } }
         // Outside the text's frame, so the text doesn't move when editing starts.
         .overlay {
           RoundedRectangle(cornerRadius: 4)
-            .strokeBorder(Color(nsColor: .keyboardFocusIndicatorColor), lineWidth: 3)
+            .strokeBorder(
+              isFocused ? Color(nsColor: .keyboardFocusIndicatorColor) : Color.outlineStrong,
+              lineWidth: isFocused ? 3 : 1
+            )
             .padding(-4)
         }
     } else {
@@ -252,16 +248,28 @@ private struct TranscriptText: View {
       .onHover { isHovered = $0 }
       .accessibilityHint("Edits the text")
       .contextMenu {
-        if text != raw {
-          Button("Restore Raw Text") { _ = save(raw) }
+        if text != capture.rawText(at: time) {
+          Button("Restore Raw Text") { model.restoreRawText(at: time, in: capture) }
         }
       }
     }
   }
 
+  private var isEditing: Bool {
+    model.transcriptEdit?.capture == capture.id && model.transcriptEdit?.time == time
+  }
+
+  private var draft: Binding<String> {
+    Binding {
+      model.transcriptEdit?.text ?? ""
+    } set: {
+      // A field can still write as it goes away, when another line is already being edited.
+      if isEditing { model.transcriptEdit?.text = $0 }
+    }
+  }
+
   private func edit() {
-    draft = text
-    isEditing = true
+    model.startTranscriptEdit(at: time, text: text, in: capture)
     // In the next update: asked for while the field is being added, SwiftUI drops the focus.
     DispatchQueue.main.async {
       isFocused = true
@@ -273,13 +281,8 @@ private struct TranscriptText: View {
     }
   }
 
-  /// Blank or unchanged text saves nothing: an empty entry would leave nothing to click.
   private func finish() {
-    guard isEditing else { return }
-    if draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || draft == text || save(draft)
-    {
-      isEditing = false
-    }
+    if isEditing { model.finishTranscriptEdit() }
   }
 }
 

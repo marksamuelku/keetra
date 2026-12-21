@@ -144,28 +144,74 @@ struct CaptureModelTests {
   }
 
   @Test func transcriptTextCanBeCorrectedAndPutBack() async throws {
-    _ = try await pendingCapture()
-    let model = model(FakeRecognizer())
-    await model.load()
-    let capture = try #require(model.captures.first)
-    #expect(capture.rawTranscript == [final])
+    let (model, capture) = try await modelWithTranscript()
 
-    #expect(model.editTranscript(at: 1, to: "Fixed.", in: capture))
-    #expect(model.captures.first?.entries == [Entry(time: 1, content: .transcript(text: "Fixed."))])
+    correct(capture, in: model)
+    #expect(model.finishTranscriptEdit())
+    #expect(model.transcriptEdit == nil)
+    #expect(model.captures.first?.entries == [corrected])
 
-    #expect(model.editTranscript(at: 1, to: "Final.", in: try #require(model.captures.first)))
+    model.restoreRawText(at: 1, in: try #require(model.captures.first))
     #expect(try await store.captures().first?.entries == [final])
   }
 
-  @Test func aCorrectionThatCannotBeSavedIsReported() async throws {
-    _ = try await pendingCapture()
-    let model = model(FakeRecognizer())
-    await model.load()
-    try FileManager.default.removeItem(at: store.root)
+  @Test(arguments: ["Fixed.", " \n"])
+  func openingAnotherCaptureEndsTheCorrection(text: String) async throws {
+    let (model, capture) = try await modelWithTranscript()
+    correct(capture, in: model, to: text)
 
-    #expect(!model.editTranscript(at: 1, to: "Fixed.", in: try #require(model.captures.first)))
-    #expect(model.problem == .cannotEditTranscript)
+    model.selection = nil
+
+    #expect(model.transcriptEdit == nil)
+    #expect(try await store.captures().first?.entries == [text == "Fixed." ? corrected : final])
+  }
+
+  @Test func aCancelledCorrectionIsNotSaved() async throws {
+    let (model, capture) = try await modelWithTranscript()
+    correct(capture, in: model)
+
+    model.cancelTranscriptEdit()
+    model.selection = nil
+
+    #expect(try await store.captures().first?.entries == [final])
+  }
+
+  @Test func aCopyAndAnExportHoldTheOpenCorrection() async throws {
+    let (model, capture) = try await modelWithTranscript()
+    correct(capture, in: model)
+    #expect(model.markdown(of: capture)?.contains("[0:01] Fixed.") == true)
+
+    correct(capture, in: model, to: "Exported.")
+    let directory = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    #expect(await model.export(capture, to: directory))
+    let markdown = try String(
+      contentsOf: directory.appending(path: "\(capture.id)/capture.md"), encoding: .utf8)
+    #expect(markdown.contains("[0:01] Exported."))
+  }
+
+  @Test func aCorrectionThatCannotBeSavedStaysOpenUntilItIs() async throws {
+    let (model, capture) = try await modelWithTranscript()
+    let folder = capture.folder.path
+    try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: folder)
+    defer {
+      try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder)
+    }
+    correct(capture, in: model)
+    let edit = model.transcriptEdit
+
+    model.selection = nil
+    model.startTranscriptEdit(at: 5, text: "Other.", in: capture)
+    #expect(model.markdown(of: capture) == nil)
+    model.selection = capture.id
+    #expect(!model.addNote("a"))
+    #expect(model.transcriptEdit == edit)
     #expect(model.captures.first?.entries == [final])
+
+    try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder)
+    #expect(model.addNote("a"))
+    #expect(model.transcriptEdit == nil && model.problem == nil)
+    #expect(try await store.captures().first?.entries.contains(corrected) == true)
   }
 
   @Test func everyCopyOfACaptureHoldsItsEntriesInTimeOrder() async throws {
@@ -243,6 +289,21 @@ struct CaptureModelTests {
   }
 
   private let final = Entry(time: 1, content: .transcript(text: "Final."))
+  private let corrected = Entry(time: 1, content: .transcript(text: "Fixed."))
+
+  private func correct(_ capture: Capture, in model: CaptureModel, to text: String = "Fixed.") {
+    model.startTranscriptEdit(at: 1, text: "Final.", in: capture)
+    model.transcriptEdit?.text = text
+  }
+
+  private func modelWithTranscript() async throws -> (CaptureModel, Capture) {
+    _ = try await pendingCapture()
+    let model = model(FakeRecognizer())
+    await model.load()
+    let capture = try #require(model.captures.first)
+    model.selection = capture.id
+    return (model, capture)
+  }
 
   private func model(
     _ recognizer: FakeRecognizer, microphone: any Microphone = SilentMicrophone()

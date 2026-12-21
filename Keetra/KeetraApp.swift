@@ -41,6 +41,16 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
   func applicationDidFinishLaunching(_ notification: Notification) {
     // A test run would take the person's hotkeys from the copy of Keetra they use.
     guard !isTesting else { return }
+    // SwiftUI takes the focus from a field only when the click lands on something that wants it.
+    NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [model] event in
+      MainActor.assumeIsolated {
+        let field = event.window?.firstResponder as? NSTextView
+        let isInField =
+          field.map { $0.bounds.contains($0.convert(event.locationInWindow, from: nil)) } ?? false
+        if !isInField { model.finishTranscriptEdit() }
+      }
+      return event
+    }
     let hud = HUDPanel(model: model)
     hud.orderFrontRegardless()
     self.hud = hud
@@ -72,10 +82,23 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
     // launch recovers the audio.
     let systemReason = NSAppleEventManager.shared().currentAppleEvent?
       .attributeDescriptor(forKeyword: AEKeyword(kAEQuitReason))
+    if !model.finishTranscriptEdit(), systemReason == nil, !confirmsLosingCorrection() {
+      return .terminateCancel
+    }
     guard model.isRecording, sender.isHidden, systemReason == nil else { return .terminateNow }
     quitsOnUnhide = true
     sender.unhide(nil)
     return .terminateCancel
+  }
+
+  private func confirmsLosingCorrection() -> Bool {
+    let alert = NSAlert()
+    alert.messageText = "Quit without saving your correction?"
+    alert.informativeText =
+      "Keetra couldn't save the transcript text you changed. If you quit now, the change is lost."
+    alert.addButton(withTitle: "Cancel")
+    alert.addButton(withTitle: "Quit Anyway").hasDestructiveAction = true
+    return alert.runModal() == .alertSecondButtonReturn
   }
 
   func applicationDidUnhide(_ notification: Notification) {
