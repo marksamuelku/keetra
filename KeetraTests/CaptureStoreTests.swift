@@ -260,6 +260,32 @@ struct CaptureStoreTests {
     #expect(attributes[.immutable] as? Bool == true)
   }
 
+  @Test(arguments: [["", "inner"], ["inner"]])
+  func aCopyOfReadOnlyFoldersCanBeDeleted(readOnly: [String]) async throws {
+    let capture = try store.create(startedAt: startedAt)
+    let folder = try readOnlyFolder(readOnly)
+
+    let content = try await store.copyFile(folder, into: capture)
+    let copy = capture.folder.appending(path: "files/\(folder.lastPathComponent)/inner/plan.txt")
+    #expect(try String(contentsOf: copy, encoding: .utf8) == "one")
+
+    store.removeCopy(content, from: capture)
+    #expect(try filesAdded(to: capture).isEmpty)
+  }
+
+  @Test func aFailedCopyOfAReadOnlyFolderLeavesNothingBehind() async throws {
+    let capture = try store.create(startedAt: startedAt)
+    let folder = try readOnlyFolder(["inner"])
+    let unreadable = folder.appending(path: "unreadable.txt")
+    try Data().write(to: unreadable)
+    try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: unreadable.path)
+
+    await #expect(throws: CocoaError.self) { try await store.copyFile(folder, into: capture) }
+
+    let copying = store.root.appending(path: ".copying")
+    #expect(try FileManager.default.contentsOfDirectory(atPath: copying.path).isEmpty)
+  }
+
   @Test func aLaunchRemovesCopiesThatWereCutOff() async throws {
     let capture = try store.create(startedAt: startedAt)
     _ = try await store.copyFile(try source("plan.txt", "one"), into: capture)
@@ -269,6 +295,8 @@ struct CaptureStoreTests {
       let folder = copying.appending(path: "\(name)/copy")
       try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
       try denyDeleting(folder)
+      let readOnly = try readOnlyFolder(["", "inner"])
+      try FileManager.default.copyItem(at: readOnly, to: folder.appending(path: "read-only"))
     }
     let lock = try FileHandle.recordingLock(on: copying.appending(path: "in-use"))
     defer { try? lock.close() }
@@ -367,6 +395,19 @@ struct CaptureStoreTests {
     let file = folder.appending(path: name)
     try Data(contents.utf8).write(to: file)
     return file
+  }
+
+  /// A folder that holds `inner/plan.txt`. The folders at the given paths in it get mode 555.
+  private func readOnlyFolder(_ paths: [String]) throws -> URL {
+    let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    let inner = folder.appending(path: "inner")
+    try FileManager.default.createDirectory(at: inner, withIntermediateDirectories: true)
+    try Data("one".utf8).write(to: inner.appending(path: "plan.txt"))
+    for path in paths {
+      try FileManager.default.setAttributes(
+        [.posixPermissions: 0o555], ofItemAtPath: folder.appending(path: path).path)
+    }
+    return folder
   }
 
   /// The rule macOS puts on the Desktop, Documents and Downloads folders.

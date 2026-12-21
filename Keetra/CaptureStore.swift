@@ -192,7 +192,7 @@ struct CaptureStore: Sendable {
     defer { try? FileManager.default.removeItem(at: staging) }
     let lock = try FileHandle.recordingLock(on: staging)
     defer { try? lock.close() }
-    return try copy(source, into: directory, by: staging.appending(path: "copy"))
+    return try copy(source, into: directory, by: staging.appending(path: source.lastPathComponent))
   }
 
   private func removeCutOffCopies() {
@@ -214,21 +214,29 @@ struct CaptureStore: Sendable {
     }
   }
 
-  /// Lets a copy be moved and deleted. Files locked in Finder stay locked when copied. So does the
-  /// rule against deleting that macOS puts on folders such as Desktop.
+  /// Lets a copy be moved and deleted. A copy keeps the lock that Finder puts on a file, the rule
+  /// against deleting that macOS puts on folders such as Desktop, and a folder's read-only mode.
   private func removeProtection(from copy: URL) throws {
     let noRules = acl_init(0)
     defer { acl_free(UnsafeMutableRawPointer(noRules)) }
     var item: URL? = copy
     let contents = FileManager.default.enumerator(
-      at: copy, includingPropertiesForKeys: [.isSymbolicLinkKey])
+      at: copy, includingPropertiesForKeys: [.isSymbolicLinkKey, .isDirectoryKey])
     while let current = item {
-      // Both calls follow a link, and would change the person's own file.
-      if try current.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink != true {
+      let values = try current.resourceValues(forKeys: [.isSymbolicLinkKey, .isDirectoryKey])
+      // These calls follow a link, and would change the person's own file.
+      if values.isSymbolicLink != true {
         try FileManager.default.setAttributes([.immutable: false], ofItemAtPath: current.path)
         // FAT and exFAT drives have no such rules, and refuse the call.
         if acl_set_file(current.path, ACL_TYPE_EXTENDED, noRules) != 0, errno != ENOTSUP {
           throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        }
+        if values.isDirectory == true {
+          let attributes = try FileManager.default.attributesOfItem(atPath: current.path)
+          if let mode = attributes[.posixPermissions] as? Int, mode & 0o200 == 0 {
+            try FileManager.default.setAttributes(
+              [.posixPermissions: mode | 0o200], ofItemAtPath: current.path)
+          }
         }
       }
       item = contents?.nextObject() as? URL
@@ -249,7 +257,13 @@ struct CaptureStore: Sendable {
     guard fileManager.isReadableFile(atPath: original.path) else {
       throw CocoaError(.fileReadNoPermission, userInfo: [NSFilePathErrorKey: source.path])
     }
-    defer { try? fileManager.removeItem(at: partial) }
+    defer {
+      // After the move, nothing is left here.
+      if fileManager.fileExists(atPath: partial.path) {
+        try? removeProtection(from: partial)
+        try? fileManager.removeItem(at: partial)
+      }
+    }
     try fileManager.copyItem(at: original, to: partial)
     try removeProtection(from: partial)
     // Finder names an alias "plan.md alias", which hides the file's type.
