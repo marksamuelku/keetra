@@ -53,6 +53,8 @@ The one place kit skills and agents read project facts from. Change a fact here,
     (`AXUIElementCreateApplication`, `CGEvent.postToPid`), never `osascript` or System Events.
     Steps that need the app in front wait for one batch at the end of the round; then put the
     person's previous app back in front.
+  - Press Quit by its Accessibility identifier, `terminate:`, in the app menu. A search for "Quit
+    Keetra" finds the Apple menu's "Force Quit Keetra" first, which kills the app (seen on #118).
   - Screenshots use `screencapture -x -o -l<window number>`. In place of the browser console, read
     `log show --last 5m --predicate 'processIdentifier == <pid>'`. Phone width doesn't apply.
   - Testers may use the microphone, Screen Recording and any other macOS permission the ticket needs
