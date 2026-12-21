@@ -235,7 +235,8 @@ final class CaptureModel {
     pending.append(
       PendingTranscript(
         capture: capture, duration: duration, samples: recorder.audio.samples, isSaved: isSaved))
-    await reload()
+    // Reading the others again could bring back text from before a final pass that ends meanwhile.
+    if isListUnreadable { await reload() } else { captures.append(capture) }
     // The person may have opened another capture during the save, and be writing a note in it.
     if selection == nil { selection = capture.id }
     phase = .idle

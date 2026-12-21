@@ -260,6 +260,20 @@ struct CaptureModelTests {
     #expect(saved.entries == [live])
   }
 
+  /// The older text on disk stands for a list that was read before the final pass saved its result.
+  @Test func stopDoesNotReplaceTheOtherCapturesInTheList() async throws {
+    let model = model(FakeRecognizer(), microphone: FakeMicrophone())
+    await model.load()
+    try await recordCapture(with: model)
+    let first = try #require(model.captures.first)
+    #expect(first.entries == [final])
+    try store.saveChunks([live], to: first)
+
+    try await recordCapture(with: model)
+
+    #expect(model.captures.map(\.entries) == [[final], [final]])
+  }
+
   @Test func quittingDuringARecordingAlsoWarnsAboutEarlierOnes() async throws {
     let model = model(
       FakeRecognizer(isDownloaded: false, failingLoads: 100), microphone: FakeMicrophone())
