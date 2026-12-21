@@ -31,7 +31,10 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
     speech: SpeechModel(
       recognizer: Parakeet(
         modelsFolder: .applicationSupportDirectory.appending(path: "Keetra/Models")),
-      idleTime: .seconds(300)))
+      idleTime: .seconds(300)),
+    microphone: SystemMicrophone(),
+    // A cold start of the microphone takes about 3 seconds.
+    firstAudioLimit: .seconds(10))
   private var quitsOnUnhide = false
   private var hud: HUDPanel?
 
