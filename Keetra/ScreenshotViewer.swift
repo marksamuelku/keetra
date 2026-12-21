@@ -104,6 +104,9 @@ struct ScreenshotViewer: View {
     .focusable()
     .focusEffectDisabled()
     .focused($isFocused)
+    // Tab and Shift-Tab would move the focus to the views behind the viewer, even to disabled or
+    // hidden ones. The toolbar's buttons all have their own shortcuts.
+    .onKeyPress(keys: [.tab, KeyEquivalent("\u{19}")]) { _ in .handled }
     .onAppear { isFocused = true }
     .task(id: index) {
       picture = .loading
