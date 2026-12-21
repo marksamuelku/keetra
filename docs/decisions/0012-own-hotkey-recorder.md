@@ -4,7 +4,8 @@
 - **Status:** accepted
 - **Supersedes:** two parts of earlier records. In `0005-hotkeys-and-region-screenshots.md`, that the
   shortcut recorder is not in v1. In `0006-hotkey-clashes-with-system-shortcuts.md`, that a changed
-  system shortcut is found only at the next launch: Keetra also looks each time a hotkey changes.
+  system shortcut is found only at the next launch: Keetra also looks each time a hotkey changes and
+  each time Keetra becomes active.
 
 ## Context
 

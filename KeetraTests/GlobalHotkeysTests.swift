@@ -60,6 +60,19 @@ struct GlobalHotkeysTests {
     UnregisterEventHotKey(freed)
   }
 
+  /// On Dvorak, the key that is T on a US keyboard types Y.
+  @Test func theSameKeysWithAnotherNameSurviveARelaunch() {
+    let dvorak = KeyCombination(
+      keyCode: kVK_ANSI_T, modifiers: controlKey | optionKey, key: "Y")
+    let hotkeys = GlobalHotkeys(defaults: defaults)
+    defer { clear(hotkeys) }
+
+    #expect(hotkeys.set(dvorak, for: .record) == nil)
+
+    #expect(hotkeys.keys[.record]?.label == "⌃⌥Y")
+    #expect(GlobalHotkeys(defaults: defaults).keys[.record]?.label == "⌃⌥Y")
+  }
+
   @Test func aPressGoesToTheRecorderInPlaceOfTheAction() {
     let hotkeys = GlobalHotkeys(defaults: defaults)
     var recorded: KeyCombination?

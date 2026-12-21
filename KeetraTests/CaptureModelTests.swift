@@ -989,11 +989,11 @@ struct CaptureModelTests {
 
   @Test func aGrantedPermissionKeepsOtherNotices() {
     let model = model(FakeRecognizer())
-    model.showTakenHotkeys(byTheMac: [.record], byAnotherApp: [])
+    model.showTakenHotkeys(byTheMac: [Hotkey.record.defaultKeys], byAnotherApp: [])
 
     model.clearPermissionProblem { _ in true }
 
-    #expect(model.problem == .hotkeysTaken(byTheMac: [.record], byAnotherApp: []))
+    #expect(model.problem == .hotkeysTaken(byTheMac: [Hotkey.record.defaultKeys], byAnotherApp: []))
   }
 
   private func model(

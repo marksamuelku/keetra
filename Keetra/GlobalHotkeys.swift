@@ -1,3 +1,4 @@
+import AppKit
 import Carbon.HIToolbox
 import Observation
 import os
@@ -64,6 +65,19 @@ final class GlobalHotkeys {
         return noErr
       }, 1, &pressed, Unmanaged.passUnretained(self).toOpaque(), nil)
     usedByTheMac = findUsedByTheMac()
+    // The person can come back from turning the Mac's shortcut off in System Settings.
+    NotificationCenter.default.addObserver(
+      forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
+    ) { [weak self] _ in
+      MainActor.assumeIsolated {
+        guard let self else { return }
+        let used = self.findUsedByTheMac()
+        if used != self.usedByTheMac {
+          self.usedByTheMac = used
+          self.onClashChange()
+        }
+      }
+    }
     usedByAnotherApp = Hotkey.allCases.filter { !register($0) }
     Task {
       // `set` never adds one, so once the list is empty it stays empty.
@@ -91,23 +105,25 @@ final class GlobalHotkeys {
   /// Changes a hotkey at once and saves it, or clears it with nil. When it is refused, the hotkey
   /// keeps the keys it has.
   func set(_ newKeys: KeyCombination?, for hotkey: Hotkey) -> Refusal? {
-    guard newKeys != keys[hotkey] else { return nil }
-    if let newKeys {
-      if let other = Hotkey.allCases.first(where: { keys[$0] == newKeys }) {
-        return .usedByKeetra(other)
+    if newKeys != keys[hotkey] {
+      if let newKeys {
+        if let other = Hotkey.allCases.first(where: { keys[$0] == newKeys }) {
+          return .usedByKeetra(other)
+        }
+        if newKeys.isUsed(by: Self.systemShortcuts()) { return .usedByTheMac }
+        guard register(newKeys, for: hotkey) else { return .usedByAnotherApp }
+      } else if let registration = registrations.removeValue(forKey: hotkey) {
+        UnregisterEventHotKey(registration)
       }
-      if newKeys.isUsed(by: Self.systemShortcuts()) { return .usedByTheMac }
-      guard register(newKeys, for: hotkey) else { return .usedByAnotherApp }
-    } else if let registration = registrations.removeValue(forKey: hotkey) {
-      UnregisterEventHotKey(registration)
+      usedByAnotherApp.removeAll { $0 == hotkey }
     }
+    // Also for the same keys: their name differs when the keyboard layout has changed.
     keys[hotkey] = newKeys
-    if newKeys == hotkey.defaultKeys {
+    if newKeys == hotkey.defaultKeys, newKeys?.key == hotkey.defaultKeys.key {
       defaults.removeObject(forKey: hotkey.defaultsKey)
     } else {
       defaults.set(try? JSONEncoder().encode(newKeys), forKey: hotkey.defaultsKey)
     }
-    usedByAnotherApp.removeAll { $0 == hotkey }
     usedByTheMac = findUsedByTheMac()
     onClashChange()
     return nil

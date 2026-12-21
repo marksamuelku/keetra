@@ -1,14 +1,32 @@
 import Carbon.HIToolbox
 import SwiftUI
 
+private enum HotkeyProblem: Equatable {
+  case tooFewModifiers
+  case refused(GlobalHotkeys.Refusal, KeyCombination)
+
+  var message: String {
+    switch self {
+    case .tooFewModifiers: "Use at least two of ⌃, ⌥ and ⌘."
+    case .refused(.usedByKeetra(let other), let keys):
+      "\(keys.label) is already the hotkey for “\(other.name)”."
+    case .refused(.usedByTheMac, let keys):
+      "Your Mac uses \(keys.label). Choose another, or turn it off in System Settings › Keyboard."
+    case .refused(.usedByAnotherApp, let keys): "Another app uses \(keys.label). Choose another."
+    }
+  }
+}
+
 /// Changes, clears and puts back the global hotkeys.
 struct HotkeySettings: View {
   @Environment(GlobalHotkeys.self) private var hotkeys
   @Environment(\.controlActiveState) private var controlActiveState
+  @Environment(\.openURL) private var openURL
   /// The hotkey that gets the next keys.
   @State private var recording: Hotkey?
+  /// Outlives `recording` from the mouse-down of a click that ends it to the mouse-up.
   @State private var monitor: Any?
-  @State private var failure: (hotkey: Hotkey, message: String)?
+  @State private var failure: (hotkey: Hotkey, problem: HotkeyProblem)?
 
   var body: some View {
     Form {
@@ -19,9 +37,17 @@ struct HotkeySettings: View {
           controls(for: hotkey)
         }
         if let problem = problem(of: hotkey) {
-          Label(problem, systemImage: "exclamationmark.triangle")
-            .font(.bodySmall)
-            .fixedSize(horizontal: false, vertical: true)
+          HStack(spacing: 16) {
+            Label(problem.message, systemImage: "exclamationmark.triangle")
+              .font(.bodySmall)
+              .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            if case .refused(.usedByTheMac, _) = problem {
+              Button("Open Keyboard Settings") { openURL(Self.keyboardSettings) }
+                .buttonStyle(CapsuleButtonStyle(kind: .primary))
+                .fixedSize()
+            }
+          }
         }
       }
     }
@@ -88,14 +114,17 @@ struct HotkeySettings: View {
     .help(title)
   }
 
-  private func problem(of hotkey: Hotkey) -> String? {
-    if let failure, failure.hotkey == hotkey { return failure.message }
+  private static let keyboardSettings = URL(
+    string: "x-apple.systempreferences:com.apple.Keyboard-Settings.extension")!
+
+  private func problem(of hotkey: Hotkey) -> HotkeyProblem? {
+    if let failure, failure.hotkey == hotkey { return failure.problem }
     guard let keys = hotkeys.keys[hotkey] else { return nil }
     if hotkeys.usedByTheMac.contains(hotkey) {
-      return GlobalHotkeys.Refusal.usedByTheMac.message(for: keys)
+      return .refused(.usedByTheMac, keys)
     }
     if hotkeys.usedByAnotherApp.contains(hotkey) {
-      return GlobalHotkeys.Refusal.usedByAnotherApp.message(for: keys)
+      return .refused(.usedByAnotherApp, keys)
     }
     return nil
   }
@@ -106,23 +135,36 @@ struct HotkeySettings: View {
     hotkeys.recorder = { set($0, for: hotkey) }
     // An Accessibility press on another hotkey sends no mouse-down that ends this one first.
     guard monitor == nil else { return }
-    monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown]) { event in
+    monitor = NSEvent.addLocalMonitorForEvents(
+      matching: [.keyDown, .leftMouseDown, .leftMouseUp]
+    ) { event in
       MainActor.assumeIsolated { handle(event) } ? nil : event
     }
   }
 
   /// Returns whether the recorder used the event up.
   private func handle(_ event: NSEvent) -> Bool {
-    guard event.type == .keyDown, let hotkey = recording else {
-      stopRecording()
+    if event.type == .leftMouseDown {
+      recording = nil
+      hotkeys.recorder = nil
       return false
     }
+    if event.type == .leftMouseUp {
+      // Only once the click has reached its button: without the advice the rows move up, and the
+      // button would no longer be under the pointer.
+      DispatchQueue.main.async {
+        // The button may have started a new recording, or ended this one itself.
+        if recording == nil, monitor != nil { stopRecording() }
+      }
+      return false
+    }
+    guard let hotkey = recording else { return false }
     if let keys = KeyCombination(event) {
       set(keys, for: hotkey)
     } else if Int(event.keyCode) == kVK_Escape {
       stopRecording()
     } else {
-      fail(hotkey, "Use at least two of ⌃, ⌥ and ⌘.")
+      fail(hotkey, .tooFewModifiers)
     }
     return true
   }
@@ -131,20 +173,21 @@ struct HotkeySettings: View {
     stopRecording()
     failure = nil
     let refusal = hotkeys.set(keys, for: hotkey)
-    if let refusal, let keys { fail(hotkey, refusal.message(for: keys)) }
+    if let refusal, let keys { fail(hotkey, .refused(refusal, keys)) }
   }
 
-  private func fail(_ hotkey: Hotkey, _ message: String) {
-    failure = (hotkey, message)
-    AccessibilityNotification.Announcement(message).post()
+  private func fail(_ hotkey: Hotkey, _ problem: HotkeyProblem) {
+    failure = (hotkey, problem)
+    AccessibilityNotification.Announcement(problem.message).post()
   }
 
   /// Takes the advice for the keys it waited for away. The reason for a refusal stays: that comes
   /// after the recording has ended.
   private func stopRecording() {
-    if recording != nil { failure = nil }
-    if let monitor { NSEvent.removeMonitor(monitor) }
-    monitor = nil
+    guard let monitor else { return }
+    failure = nil
+    NSEvent.removeMonitor(monitor)
+    self.monitor = nil
     recording = nil
     hotkeys.recorder = nil
   }
@@ -156,17 +199,6 @@ extension Hotkey {
     case .record: "Start or stop recording"
     case .screenshot: "Take a screenshot"
     case .star: "Star this moment"
-    }
-  }
-}
-
-extension GlobalHotkeys.Refusal {
-  fileprivate func message(for keys: KeyCombination) -> String {
-    switch self {
-    case .usedByKeetra(let other): "\(keys.label) is already the hotkey for “\(other.name)”."
-    case .usedByTheMac:
-      "Your Mac uses \(keys.label). Choose another, or turn it off in System Settings › Keyboard."
-    case .usedByAnotherApp: "Another app uses \(keys.label). Choose another."
     }
   }
 }
