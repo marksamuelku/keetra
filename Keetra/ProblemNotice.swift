@@ -76,9 +76,8 @@ extension CaptureModel.Problem {
     case .cannotStar: "The star wasn't added"
     case .hotkeysTaken(let byTheMac, []):
       byTheMac.count == 1 ? "Your Mac uses \(byTheMac[0].label)" : "Your Mac uses Keetra's hotkeys"
-    case .hotkeysTaken([], let byAnotherApp):
-      byAnotherApp.count == 1
-        ? "Another app uses \(byAnotherApp[0].label)" : "Another app uses Keetra's hotkeys"
+    case .hotkeysTaken([], let byAnotherApp) where byAnotherApp.count == 1:
+      "Another app uses \(byAnotherApp[0].label)"
     case .hotkeysTaken: "Keetra's hotkeys are taken"
     case .cannotSearch: "Search isn't working"
     }
@@ -137,11 +136,17 @@ extension CaptureModel.Problem {
       \(byTheMac.map(\.label).formatted(.list(type: .and))). Turn it off, then reopen Keetra. \
       Until then, use the buttons in the floating bar.
       """
+    case .hotkeysTaken([], let byAnotherApp) where byAnotherApp.count == 1:
+      """
+      Another app already uses \(byAnotherApp[0].label). Quit that app or change its shortcut, and \
+      Keetra's works within about 10 seconds. Until then, use the buttons in the floating bar.
+      """
     case .hotkeysTaken([], let byAnotherApp):
       """
-      Another app already uses \(byAnotherApp.map(\.label).formatted(.list(type: .and))). Quit that \
-      app or change its shortcut, and Keetra's works within about 10 seconds. Until then, use the \
-      buttons in the floating bar.
+      One or more other apps already use \
+      \(byAnotherApp.map(\.label).formatted(.list(type: .and))). Quit them or change their \
+      shortcuts, and each hotkey works in Keetra within about 10 seconds of becoming free. Until \
+      then, use the buttons in the floating bar.
       """
     case .hotkeysTaken(let byTheMac, let byAnotherApp):
       """
