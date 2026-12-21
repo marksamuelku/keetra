@@ -65,11 +65,14 @@ struct MainView: View {
       // the quit unanswered, and AppKit then ignores every later quit. A quit can also arrive while
       // SwiftUI still applies this change: it waits for a dialog that never opens, so it goes ahead.
       let isAsking = NSApp.windows.contains { $0.attachedSheet != nil }
-      // After this change is applied, or the answer could come before such a quit starts to wait.
-      RunLoop.main.perform(inModes: [.common]) {
+      // AppKit drops an answer that comes before the quit waits, and runs this mode only while one
+      // waits or an alert is open. So this stays ready until then, even for a later recording's quit.
+      // A block wouldn't run: Accessibility presses the menu item in a run loop block, and the blocks
+      // behind it wait for that one to end.
+      let answer = Timer(timeInterval: 0, repeats: false) { _ in
         MainActor.assumeIsolated {
-          // The question about a correction is open, and its answer also answers the quit.
-          guard NSApp.modalWindow == nil else { return }
+          // A new recording's quit dialog, or the question about a correction, answers the quit.
+          guard model.quitRisk == nil, NSApp.modalWindow == nil else { return }
           let isForSystem = NSApp.isQuittingForSystem
           // SwiftUI doesn't ask the app delegate about these quits, which would save the correction.
           if isForSystem { model.finishTranscriptEdit() }
@@ -77,6 +80,7 @@ struct MainView: View {
             toApplicationShouldTerminate: isForSystem || (!isAsking && model.transcriptEdit == nil))
         }
       }
+      RunLoop.main.add(answer, forMode: .modalPanel)
     }
   }
 
