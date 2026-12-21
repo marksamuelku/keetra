@@ -4,51 +4,22 @@ struct CaptureDetail: View {
   let model: CaptureModel
   let capture: Capture
 
+  /// The pane is too narrow for the full insets, and for things beside each other.
+  let isNarrow: Bool
+
   var body: some View {
     ScrollViewReader { proxy in
       ScrollView {
-        VStack(alignment: .leading, spacing: 24) {
-          if isRecording {
-            heading
-          } else {
-            let actions = CaptureActions(model: model, capture: capture)
-            ViewThatFits(in: .horizontal) {
-              HStack(alignment: .top, spacing: 16) {
-                heading
-                Spacer(minLength: 0)
-                actions
-              }
-              VStack(alignment: .leading, spacing: 16) {
-                heading
-                actions
-              }
-            }
-          }
-          if !capture.damagedFiles.isEmpty {
-            DamageNotice(
-              files: capture.damagedFiles, folder: capture.folder,
-              isTranscriptPending: model.transcriptStep(of: capture) != nil)
-          }
-          if let step = model.transcriptStep(of: capture) {
-            PendingBanner(step: step, modelStatus: model.speech.status) {
-              Task { await model.retryTranscripts() }
-            }
-          } else if !isRecording, !capture.damagedFiles.contains(.entries),
-            !capture.entries.contains(where: \.isTranscript)
-          {
-            Text("This capture has no transcript.")
-              .font(.bodyText)
-              .foregroundStyle(Color.onSurfaceMuted)
-          }
-          let screenshots = capture.screenshots
-          ForEach(TimelineItem.items(of: capture.entries)) { item in
-            EntryRow(
-              model: model, capture: capture, entry: item.entry, screenshots: screenshots,
-              screenshotIndex: item.screenshotIndex,
-              hasJustArrived: isRecording && item.index == newestTranscript)
-          }
+        VStack(alignment: .leading, spacing: 0) {
+          header
+            .padding(.horizontal, isNarrow ? 16 : 34)
+            .padding(.top, 12)
+            .padding(.bottom, 24)
+          Rectangle().fill(Color.outline).frame(height: 1)
+          timeline
+            .padding(.horizontal, isNarrow ? 16 : 52)
+            .padding(.vertical, 24)
         }
-        .padding(24)
         .frame(maxWidth: .infinity, alignment: .leading)
         .id("timeline")
       }
@@ -63,14 +34,62 @@ struct CaptureDetail: View {
     }
   }
 
-  private var heading: some View {
-    VStack(alignment: .leading, spacing: 4) {
-      Text(isRecording ? "Recording" : "Untitled capture")
-        .font(.headlineLarge).accessibilityAddTraits(.isHeader)
-      Text(capture.startedAt, format: .dateTime.weekday(.wide).month().day().hour().minute())
-        .font(.bodySmall)
+  private var header: some View {
+    let layout =
+      isNarrow
+      ? AnyLayout(VStackLayout(alignment: .leading, spacing: 16))
+      : AnyLayout(HStackLayout(alignment: .top, spacing: 16))
+    return layout {
+      VStack(alignment: .leading, spacing: 4) {
+        // A text without punctuation is one sentence, however long it is.
+        Text(isRecording ? "Recording" : capture.excerpt.heading)
+          .font(.headlineLarge)
+          .lineLimit(2)
+          .accessibilityAddTraits(.isHeader)
+        HStack(spacing: 10) {
+          Text(capture.startedAt, format: .dateTime.weekday(.wide).month().day().hour().minute())
+            .font(.bodySmall)
+          if !isRecording, let duration = capture.duration {
+            Text("·").accessibilityHidden(true)
+            Text(duration.timestamp).font(.mono)
+          }
+        }
         .foregroundStyle(Color.onSurfaceMuted)
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
+      if !isRecording { CaptureActions(model: model, capture: capture) }
     }
+  }
+
+  private var timeline: some View {
+    VStack(alignment: .leading, spacing: 16) {
+      if !capture.damagedFiles.isEmpty {
+        DamageNotice(
+          files: capture.damagedFiles, folder: capture.folder,
+          isTranscriptPending: model.transcriptStep(of: capture) != nil)
+      }
+      if let step = model.transcriptStep(of: capture) {
+        PendingBanner(step: step, modelStatus: model.speech.status) {
+          Task { await model.retryTranscripts() }
+        }
+      } else if let hint {
+        Text(hint).font(.bodyText).foregroundStyle(Color.onSurfaceMuted)
+      }
+      let screenshots = capture.screenshots
+      ForEach(TimelineItem.items(of: capture.entries)) { item in
+        EntryRow(
+          model: model, capture: capture, entry: item.entry, screenshots: screenshots,
+          screenshotIndex: item.screenshotIndex,
+          hasJustArrived: isRecording && item.index == newestTranscript)
+      }
+    }
+  }
+
+  private var hint: String? {
+    if isRecording { return capture.entries.isEmpty ? "Click Stop when you're done." : nil }
+    return capture.damagedFiles.contains(.entries)
+      || capture.entries.contains(where: \.isTranscript)
+      ? nil : "This capture has no transcript."
   }
 
   private var newestTranscript: Int? { capture.entries.lastIndex(where: \.isTranscript) }
@@ -174,10 +193,15 @@ private struct CaptureActions: View {
 
   var body: some View {
     HStack(spacing: 8) {
-      Button(finished == .exported ? "Exported" : "Export folder") { isChoosingFolder = true }
-        .buttonStyle(ControlButtonStyle(kind: .secondary))
-        .disabled(model.isCopyingFiles)
-      Button(finished == .copied ? "Copied" : "Copy as Markdown") {
+      Button {
+        isChoosingFolder = true
+      } label: {
+        Label(finished == .exported ? "Exported" : "Export folder", systemImage: "folder")
+          .foregroundStyle(Color.onSurfaceMuted)
+      }
+      .buttonStyle(ControlButtonStyle(kind: .toolbar))
+      .disabled(model.isCopyingFiles)
+      Button(finished == .copied ? "Copied" : "Copy as Markdown", systemImage: "doc.on.doc") {
         guard let markdown = model.markdown(of: capture) else { return }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(markdown, forType: .string)

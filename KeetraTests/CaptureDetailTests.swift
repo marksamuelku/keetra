@@ -90,7 +90,8 @@ struct CaptureDetailTests {
       contentRect: NSRect(x: 0, y: 0, width: 600, height: 300), styleMask: [.titled],
       backing: .buffered, defer: false)
     window.isReleasedWhenClosed = false
-    window.contentView = NSHostingView(rootView: CaptureDetail(model: model, capture: capture))
+    window.contentView = NSHostingView(
+      rootView: CaptureDetail(model: model, capture: capture, isNarrow: false))
     window.orderBack(nil)
     return (model, window, capture)
   }

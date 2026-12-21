@@ -3,59 +3,82 @@ import SwiftUI
 struct CaptureList: View {
   @Bindable var model: CaptureModel
 
+  @Environment(GlobalHotkeys.self) private var hotkeys
+
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
-      Text("Keetra")
-        .font(.wordmark)
-        .accessibilityAddTraits(.isHeader)
-        .padding(.horizontal, 16)
-        .padding(.vertical, 8)
+      HStack(spacing: 8) {
+        Image("KeetraMark").foregroundStyle(Color.accent).accessibilityHidden(true)
+        Text("Keetra").font(.wordmark).accessibilityAddTraits(.isHeader)
+      }
+      .padding(.horizontal, 20)
+      .padding(.vertical, 14)
       SearchField(text: Binding(get: { model.query }, set: { model.search($0) }))
         .padding([.horizontal, .bottom], 16)
       if case .failure = model.matches {
         SearchFailure().padding([.horizontal, .bottom], 16)
       }
-      List(selection: $model.selection) {
-        ForEach(CaptureDay.grouping(model.listedCaptures)) { day in
-          Section {
-            ForEach(day.captures) { capture in
-              CaptureRow(capture: capture, isSelected: capture.id == model.selection)
-            }
-          } header: {
-            Text(Self.dayFormatter.string(from: day.start))
-              .font(.labelText)
-              .foregroundStyle(Color.onSurfaceMuted)
-          }
-        }
-      }
-      .scrollContentBackground(.hidden)
-      .overlay(alignment: .top) {
-        if model.hasNoMatches {
-          Text("No captures match “\(model.query)”")
-            .font(.bodySmall)
-            .foregroundStyle(Color.onSurfaceMuted)
-            .padding(16)
-        }
-      }
+      list
       Rectangle().fill(Color.outline).frame(height: 1)
-      SpeechModelStatus(status: model.speech.status) {
-        Task { await model.retryTranscripts() }
-      }
-      .padding([.horizontal, .top], 16)
-      Button {
-        Task { await model.record() }
-      } label: {
-        Label {
-          Text("Record")
-        } icon: {
-          Circle().fill(Color.recording).frame(width: 10, height: 10)
+      VStack(alignment: .leading, spacing: 16) {
+        SpeechModelStatus(status: model.speech.status) {
+          Task { await model.retryTranscripts() }
         }
-        .frame(maxWidth: .infinity)
+        if !model.isRecording { recordButton }
       }
-      .buttonStyle(ControlButtonStyle(kind: .secondary))
-      .disabled(model.phase != .idle)
-      .padding(16)
+      .padding(18)
     }
+  }
+
+  private var list: some View {
+    // With the recording, whatever the search finds.
+    let days = CaptureDay.grouping(
+      model.listedCaptures + (model.recordingCapture.map { [$0] } ?? []))
+    return List(selection: $model.selectedRow) {
+      ForEach(days) { day in
+        // Not a section's header: that one floats, with a line under it.
+        Text(Self.dayFormatter.string(from: day.start))
+          .font(.labelText)
+          .foregroundStyle(Color.onSurfaceMuted)
+          .accessibilityAddTraits(.isHeader)
+          .padding(.top, day.id == days.first?.id ? 4 : 20)
+          .padding(.bottom, 8)
+          .listRowInsets(EdgeInsets(top: 0, leading: 5, bottom: 0, trailing: 5))
+          .listRowSeparator(.hidden)
+          .selectionDisabled()
+        ForEach(day.captures) { capture in
+          CaptureRow(
+            capture: capture, isSelected: capture.id == model.selectedRow,
+            recorder: capture.id == model.recordingCapture?.id ? model : nil)
+        }
+      }
+      if model.hasNoMatches {
+        Text("No captures match “\(model.query)”")
+          .font(.bodySmall)
+          .foregroundStyle(Color.onSurfaceMuted)
+          .selectionDisabled()
+          .listRowSeparator(.hidden)
+      }
+    }
+    .environment(\.defaultMinListRowHeight, 0)
+    .scrollContentBackground(.hidden)
+  }
+
+  private var recordButton: some View {
+    Button {
+      Task { await model.record() }
+    } label: {
+      HStack(spacing: 10) {
+        Circle().fill(Color.recording).frame(width: 10, height: 10)
+        Text("Record").font(.titleText)
+        Spacer(minLength: 0)
+        if let keys = hotkeys.keys[.record] {
+          keys.text.foregroundStyle(Color.onSurfaceMuted)
+        }
+      }
+    }
+    .buttonStyle(ControlButtonStyle(kind: .secondary))
+    .disabled(model.phase != .idle)
   }
 
   private static let dayFormatter = {
@@ -72,17 +95,17 @@ private struct SearchField: View {
   @FocusState private var isFocused: Bool
 
   var body: some View {
-    HStack(spacing: 4) {
+    HStack(spacing: 8) {
       Image(systemName: "magnifyingglass")
         .foregroundStyle(Color.onSurfaceMuted)
         .accessibilityHidden(true)
       TextField(
-        "Search", text: $text,
-        prompt: Text("Search").foregroundStyle(Color.onSurfaceMuted)
+        "Search captures", text: $text,
+        prompt: Text("Search captures").foregroundStyle(Color.onSurfaceMuted)
       )
       .textFieldStyle(.plain)
-      .accessibilityLabel("Search")
-      .font(.bodyText)
+      .accessibilityLabel("Search captures")
+      .font(.bodySmall)
       .focused($isFocused)
       .onKeyPress(.escape) {
         if text.isEmpty { return .ignored }
@@ -100,8 +123,9 @@ private struct SearchField: View {
         .help("Clear search")
       }
     }
-    .padding(8)
-    .background(Color.surface, in: .rect(cornerRadius: Radius.medium))
+    .padding(.horizontal, 10)
+    .frame(height: 34)
+    .background(Color.surfaceCard, in: .rect(cornerRadius: Radius.medium))
     .overlay {
       RoundedRectangle(cornerRadius: Radius.medium).strokeBorder(
         isFocused ? Color(nsColor: .keyboardFocusIndicatorColor) : Color.outline,
@@ -129,44 +153,63 @@ private struct SearchFailure: View {
 private struct CaptureRow: View {
   let capture: Capture
   let isSelected: Bool
+  /// Nil for a saved capture.
+  let recorder: CaptureModel?
+
+  var body: some View {
+    let excerpt = capture.excerpt
+    HStack(spacing: 8) {
+      VStack(alignment: .leading, spacing: 4) {
+        Text(recorder == nil ? excerpt.heading : "Recording")
+          .font(.titleText)
+          .foregroundStyle(isSelected ? Color.onAccentContainer : Color.onSurface)
+        if let preview = excerpt.preview { Text(preview).font(.bodySmall) }
+        HStack(spacing: 8) {
+          Text(capture.startedAt, format: .dateTime.hour().minute())
+            .font(.labelText.monospacedDigit())
+          if let recorder {
+            RecordedTime(model: recorder)
+          } else if capture.damagedFiles.isEmpty {
+            Text(capture.duration?.timestamp ?? "Unknown length").font(.mono)
+          } else {
+            Label("Damaged", systemImage: "exclamationmark.triangle").font(.labelText)
+          }
+          if capture.isStarred {
+            Image(systemName: "star.fill")
+              .font(.labelText)
+              .foregroundStyle(Color.accent)
+              .accessibilityLabel("Starred")
+          }
+        }
+      }
+      .lineLimit(1)
+      .foregroundStyle(Color.onSurfaceMuted)
+      Spacer(minLength: 0)
+      if let screenshot = capture.screenshots.first {
+        Thumbnail(image: screenshot, width: 44)
+      }
+    }
+    .padding(.horizontal, 11)
+    .padding(.vertical, 10)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .accessibilityElement(children: .combine)
+    .listRowInsets(EdgeInsets(top: 0, leading: -7, bottom: 0, trailing: -7))
+    .listRowSeparator(.hidden)
+    .listRowBackground(
+      RoundedRectangle(cornerRadius: Radius.control)
+        .fill(isSelected ? Color.accentContainer : .clear)
+        .padding(.horizontal, 9))
+  }
+}
+
+/// On its own, because the time changes many times a second.
+private struct RecordedTime: View {
+  let model: CaptureModel
 
   var body: some View {
     HStack(spacing: 8) {
-      VStack(alignment: .leading, spacing: 4) {
-        Text("Untitled capture")
-          .font(.titleText)
-          .foregroundStyle(Color.onSurface)
-        HStack(spacing: 8) {
-          Text(capture.startedAt, format: .dateTime.hour().minute())
-          if capture.damagedFiles.isEmpty {
-            Text(capture.duration?.timestamp ?? "Unknown length")
-          } else {
-            // Otherwise the time gets half of the width, and a thumbnail makes this word break.
-            Label("Damaged", systemImage: "exclamationmark.triangle").fixedSize()
-          }
-        }
-        .font(.mono)
-        .foregroundStyle(Color.onSurfaceMuted)
-      }
-      Spacer(minLength: 0)
-      if let screenshot {
-        Thumbnail(image: capture.folder.appending(path: screenshot), width: 40)
-      }
+      Circle().fill(Color.recording).frame(width: 7, height: 7)
+      Text(model.recordedTime.timestamp).font(.mono)
     }
-    .padding(10)
-    .frame(maxWidth: .infinity, alignment: .leading)
-    .accessibilityElement(children: .combine)
-    .listRowSeparator(.hidden)
-    .listRowBackground(
-      RoundedRectangle(cornerRadius: Radius.medium).fill(
-        isSelected ? Color.accentContainer : .clear
-      )
-      .padding(.horizontal, 8))
-  }
-
-  private var screenshot: String? {
-    capture.entries.lazy.compactMap { entry in
-      if case .screenshot(let path) = entry.content { path } else { nil }
-    }.first
   }
 }

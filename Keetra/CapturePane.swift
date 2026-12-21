@@ -5,30 +5,35 @@ struct CapturePane: View {
   @State private var draft = ""
 
   var body: some View {
-    VStack(spacing: 0) {
-      if let problem = model.problem {
-        ProblemNotice(problem: problem, dismiss: model.dismissProblem).padding(24)
-      }
-      content.frame(maxWidth: .infinity, maxHeight: .infinity)
-      if model.additionTarget != nil {
-        // Gets its height first, so a long notice or timeline can't push it out of a short window.
-        Composer(model: model, draft: $draft).padding(24).layoutPriority(1)
+    GeometryReader { pane in
+      let isNarrow = pane.size.width < 560
+      VStack(spacing: 0) {
+        if let problem = model.problem {
+          ProblemNotice(problem: problem, dismiss: model.dismissProblem)
+            .padding(isNarrow ? 16 : 34)
+        }
+        content(isNarrow: isNarrow).frame(maxWidth: .infinity, maxHeight: .infinity)
+        if model.additionTarget != nil {
+          // Gets its height first, so a long notice or timeline can't push it out of a short window.
+          Composer(model: model, draft: $draft)
+            .padding(.horizontal, isNarrow ? 16 : 34)
+            .padding(.top, 8)
+            .padding(.bottom, isNarrow ? 16 : 26)
+            .layoutPriority(1)
+        }
       }
     }
   }
 
-  @ViewBuilder private var content: some View {
-    if let capture = model.selectedCapture {
-      CaptureDetail(model: model, capture: capture).id(capture.id)
-    } else if let capture = model.recordingCapture, !capture.entries.isEmpty {
-      CaptureDetail(model: model, capture: capture).id(capture.id)
+  @ViewBuilder private func content(isNarrow: Bool) -> some View {
+    if let capture = model.selectedCapture ?? model.recordingCapture {
+      CaptureDetail(model: model, capture: capture, isNarrow: isNarrow).id(capture.id)
     } else {
       switch model.phase {
-      case .recording:
-        EmptyPane(title: "Recording", message: "Click Stop when you're done.")
       case .starting:
         ProgressView("Starting the microphone…")
-      case .saving:
+      // `recordingCapture` is shown while recording.
+      case .recording, .saving:
         ProgressView("Saving your capture…")
       case .loading:
         ProgressView()

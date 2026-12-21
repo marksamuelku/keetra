@@ -31,6 +31,51 @@ struct Capture: Identifiable, Sendable {
   }
 }
 
+extension Capture {
+  /// What the list and the open capture show in place of a title. It is only for display.
+  struct Excerpt {
+    var heading = "Untitled capture"
+    var preview: String?
+  }
+
+  var excerpt: Excerpt {
+    var texts = entries.lazy.compactMap { entry in
+      switch entry.content {
+      case .transcript(let text), .note(let text): text.isBlank ? nil : text
+      case .file, .screenshot, .star: nil
+      }
+    }.makeIterator()
+    guard let first = texts.next() else { return Excerpt() }
+    var heading = ""
+    var rest = first[...]
+    // Before the whitespace is collapsed, because a line break ends a sentence too.
+    first.enumerateSubstrings(in: first.startIndex..., options: .bySentences) {
+      sentence, _, range, stop in
+      guard let sentence, !sentence.isBlank else { return }
+      heading = sentence.collapsingWhitespace
+      rest = first[range.upperBound...]
+      stop = true
+    }
+    let withoutStop = heading.dropLast()
+    if heading.last == ".", let last = withoutStop.last, last != "." {
+      heading = String(withoutStop)
+    }
+    return Excerpt(
+      heading: heading,
+      preview: rest.isBlank ? texts.next()?.collapsingWhitespace : rest.collapsingWhitespace)
+  }
+
+  var isStarred: Bool { entries.contains { $0.content == .star } }
+}
+
+extension StringProtocol {
+  fileprivate var isBlank: Bool { allSatisfy(\.isWhitespace) }
+
+  fileprivate var collapsingWhitespace: String {
+    split(whereSeparator: \.isWhitespace).joined(separator: " ")
+  }
+}
+
 struct CaptureDay: Identifiable {
   let start: Date
   let captures: [Capture]
