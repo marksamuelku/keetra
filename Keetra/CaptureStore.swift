@@ -41,6 +41,8 @@ struct CaptureStore: Sendable {
             Metadata.self, from: Data(contentsOf: metadataFile(in: folder)))
           var capture = Capture(folder: folder, startedAt: metadata.startedAt)
           capture.entries = try entries(in: folder)
+          // Before the raw transcript is read, because this puts it in place.
+          capture.entries = finishSavingTranscript(of: capture)
           do {
             capture.rawTranscript = try JSONDecoder().decode(
               [Entry].self, from: Data(contentsOf: rawTranscriptFile(in: folder)))
@@ -59,6 +61,10 @@ struct CaptureStore: Sendable {
       }
   }
 
+  func folderNames() throws -> Set<String> {
+    try Set(FileManager.default.contentsOfDirectory(atPath: root.path))
+  }
+
   /// Saves the length of a recording that has stopped.
   func finish(_ capture: Capture, duration: TimeInterval) throws {
     try write(Metadata(startedAt: capture.startedAt, duration: duration), to: capture.folder)
@@ -75,19 +81,26 @@ struct CaptureStore: Sendable {
   }
 
   /// Keeps the live chunks until the final pass replaces them, or for good when Keetra quits first.
-  /// Like `add`, it must not run twice at
-  /// once for one capture.
-  func saveChunks(_ chunks: [Entry], to capture: Capture) throws {
-    try write(
-      entries(in: capture.folder).replacingTranscript(with: chunks), to: capture)
+  /// Returns all of the capture's entries. Like `add`, it must not run twice at once for one capture.
+  @discardableResult
+  func saveChunks(_ chunks: [Entry], to capture: Capture) throws -> [Entry] {
+    let entries = try entries(in: capture.folder).replacingTranscript(with: chunks)
+    try write(entries, to: capture)
+    return entries
   }
 
   /// Saves the final pass's output as the raw transcript, puts it in the timeline and returns all of
-  /// the capture's entries. Like `add`, it must not run twice at once for one capture.
+  /// the capture's entries. Like `add`, it must not run twice at once for one capture. When it fails
+  /// halfway or is cut off, the next `captures()` finishes it.
   func saveTranscript(_ transcript: [Entry], to capture: Capture) throws -> [Entry] {
     let entries = try entries(in: capture.folder).replacingTranscript(with: transcript)
-    try encode(transcript).write(to: rawTranscriptFile(in: capture.folder), options: .atomic)
+    let unfinished = unfinishedTranscriptFile(in: capture.folder)
+    try encode(transcript).write(to: unfinished, options: .atomic)
     try write(entries, to: capture)
+    // Last, because the hidden name tells `captures()` that the timeline can miss the transcript.
+    if rename(unfinished.path, rawTranscriptFile(in: capture.folder).path) != 0 {
+      throw lastError()
+    }
     return entries
   }
 
@@ -103,6 +116,17 @@ struct CaptureStore: Sendable {
     }
     try write(entries, to: capture)
     return entries
+  }
+
+  private func finishSavingTranscript(of capture: Capture) -> [Entry] {
+    let unfinished = unfinishedTranscriptFile(in: capture.folder)
+    guard FileManager.default.fileExists(atPath: unfinished.path) else { return capture.entries }
+    do {
+      return try saveTranscript(entries(from: unfinished), to: capture)
+    } catch {
+      Self.logger.error("Couldn't finish saving a transcript: \(error)")
+      return capture.entries
+    }
   }
 
   /// Copies a file into the capture's folder. `add` then puts it in the timeline.
@@ -265,6 +289,10 @@ struct CaptureStore: Sendable {
   private func entries(in folder: URL) throws -> [Entry] {
     let file = entriesFile(in: folder)
     guard FileManager.default.fileExists(atPath: file.path) else { return [] }
+    return try entries(from: file)
+  }
+
+  private func entries(from file: URL) throws -> [Entry] {
     let entries = try JSONDecoder().decode([Entry].self, from: Data(contentsOf: file))
     // Any tool can edit the file, and formatting an absurd time traps. 1e9 s is 31 years.
     guard entries.allSatisfy({ (0..<1e9).contains($0.time) }) else {
@@ -300,6 +328,9 @@ struct CaptureStore: Sendable {
   private var copyingFolder: URL { root.appending(path: ".copying") }
   private func metadataFile(in folder: URL) -> URL { folder.appending(path: "capture.json") }
   private func entriesFile(in folder: URL) -> URL { folder.appending(path: "entries.json") }
+  private func unfinishedTranscriptFile(in folder: URL) -> URL {
+    folder.appending(path: ".transcript.json")
+  }
   private func rawTranscriptFile(in folder: URL) -> URL {
     folder.appending(path: "transcript.json")
   }

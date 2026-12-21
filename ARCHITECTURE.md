@@ -42,9 +42,9 @@ time. The list is read from these folders; nothing else stores it.
 | File | Holds |
 |---|---|
 | `capture.json` | `startedAt`, and `duration` in seconds once the recording has stopped |
-| `entries.json` | The timeline's entries in time order. Missing until the first one is added |
+| `entries.json` | The timeline's entries in time order. Missing until the first one is added or the recording stops |
 | `capture.md` | The same entries as Markdown, with paths relative to the folder. Written from `entries.json` and never read back (`docs/decisions/0003-entries-in-json.md`) |
-| `transcript.json` | The raw transcript: the final pass's entries, in the same format. Never changed after it is written |
+| `transcript.json` | The raw transcript: the final pass's entries, in the same format. Never changed after it is written. Named `.transcript.json` until the timeline holds it |
 | `files/` | Copies of the files the person added |
 | `screenshots/` | Region screenshots, as PNG |
 
@@ -56,7 +56,7 @@ The speech model is in `~/Library/Application Support/Keetra/Models`.
 The search index is `~/Library/Application Support/Keetra/Search.sqlite`: one FTS5 row per capture,
 holding its transcript text, typed notes and file names. It holds nothing the folders don't, so it
 can be deleted at any time (`docs/decisions/0007-search-index.md`). A capture deleted in Finder is
-erased from it the next time Keetra reads the folders.
+erased from it when the next recording stops, or at the next launch.
 
 ## External services
 
@@ -71,11 +71,13 @@ Planned: GitHub Releases, for Sparkle's appcast and app downloads.
 **Recording.** Record creates the folder and `capture.json`, then the microphone's buffers are
 converted to 16 kHz mono and kept in memory (`RecordedAudio`), about 230 MB an hour. No audio is
 written to disk (`docs/decisions/0008-audio-stays-in-memory.md`). Stop adds the duration to
-`capture.json` and hands the samples to the final pass.
+`capture.json`, saves the live text again and hands the samples to the final pass. When Stop can't
+save, the final pass saves the duration, and an added entry or a quit before that tries both again.
 
 **After a crash.** `entries.json` holds the live text, notes and files saved so far, and
-`capture.json` has no duration. The next launch lists the capture like any other and repairs nothing.
-A quit during a recording saves the duration first.
+`capture.json` has no duration. The next launch lists the capture like any other. The only thing it
+repairs is a final transcript that was saved halfway: one still named `.transcript.json` is put in the
+timeline. A quit during a recording saves the live text and the duration first.
 
 **Adding.** A note or file gets the recording's current time, or the end of a finished capture. A file
 is first copied into the hidden `.copying/` folder beside the captures, then moved into `files/`, so a
@@ -95,10 +97,11 @@ Settings page.
 
 **Final pass.** `CaptureModel` holds the samples of every stopped recording until they are
 transcribed, newest first: after Stop, when a recording starts (it loads the model), and when a
-person retries. `transcript.json` is written first, then `capture.md` and `entries.json`, where the
-new entries replace the chunks. Then the samples are dropped. Without a model, or when the pass
+person retries. The transcript is written to `.transcript.json` first, then `capture.md` and
+`entries.json`, where the new entries replace the chunks. Then `.transcript.json` is renamed to
+`transcript.json`, and the samples are dropped. Without a model, or when the pass
 fails, the samples and the chunks stay until Keetra quits. While samples wait, closing the window or
-quitting asks first.
+quitting asks first. The question also says when Stop couldn't save the live text.
 
 **Correcting.** Once the final pass is done, a person can change a transcript entry's text. The new
 text replaces that entry's text in `entries.json`, and `capture.md` is written again; the time stays.
