@@ -49,12 +49,10 @@ final class CaptureModel {
   /// The microphone started but sent no audio.
   private struct NoAudio: Error {}
 
-  /// A correction the person is writing. It is here and not in the view, because the view goes away
-  /// when another capture opens or the app quits.
+  /// The transcript entry the person is correcting.
   struct TranscriptEdit: Equatable {
     let capture: Capture.ID
     let time: TimeInterval
-    var text: String
   }
 
   static let levelCount = 32
@@ -69,7 +67,11 @@ final class CaptureModel {
   var selection: Capture.ID? {
     didSet { if selection != oldValue { finishTranscriptEdit() } }
   }
-  var transcriptEdit: TranscriptEdit?
+  /// Here and not in the view, because the view goes away when another capture opens or the app quits.
+  private(set) var transcriptEdit: TranscriptEdit?
+  /// The text of the open correction. Apart from `transcriptEdit`, which every line reads: together,
+  /// each typed key would redraw them all.
+  var transcriptDraft = ""
   let speech: SpeechModel
 
   /// The live chunks of the current recording.
@@ -244,7 +246,8 @@ final class CaptureModel {
   /// that fails.
   func startTranscriptEdit(at time: TimeInterval, text: String, in capture: Capture) {
     guard finishTranscriptEdit() else { return }
-    transcriptEdit = TranscriptEdit(capture: capture.id, time: time, text: text)
+    transcriptDraft = text
+    transcriptEdit = TranscriptEdit(capture: capture.id, time: time)
   }
 
   func cancelTranscriptEdit() {
@@ -258,10 +261,10 @@ final class CaptureModel {
   func finishTranscriptEdit() -> Bool {
     guard let edit = transcriptEdit else { return true }
     if let capture = captures.first(where: { $0.id == edit.capture }),
-      !edit.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+      !transcriptDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
       !capture.entries.contains(
-        Entry(time: edit.time, content: .transcript(text: edit.text))),
-      !saveTranscriptText(edit.text, at: edit.time, in: capture)
+        Entry(time: edit.time, content: .transcript(text: transcriptDraft))),
+      !saveTranscriptText(transcriptDraft, at: edit.time, in: capture)
     {
       return false
     }

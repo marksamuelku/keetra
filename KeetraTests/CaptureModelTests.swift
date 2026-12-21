@@ -205,7 +205,23 @@ struct CaptureModelTests {
     #expect(await model.export(complete, to: directory))
     #expect(model.markdown(of: capture) == nil)
     #expect(await !model.export(capture, to: directory))
-    #expect(model.transcriptEdit == edit && model.problem == .cannotEditTranscript)
+    #expect(
+      model.transcriptEdit == edit && model.transcriptDraft == "Fixed."
+        && model.problem == .cannotEditTranscript)
+  }
+
+  @Test func typingACorrectionDoesNotUpdateTheOtherLines() async throws {
+    let (model, capture) = try await modelWithTranscript()
+    correct(capture, in: model)
+
+    await confirmation(expectedCount: 0) { otherLineUpdates in
+      withObservationTracking {
+        _ = model.transcriptEdit
+      } onChange: {
+        otherLineUpdates()
+      }
+      model.transcriptDraft = "Fixed again."
+    }
   }
 
   @Test func aCancelledCorrectionIsNotSaved() async throws {
@@ -247,7 +263,7 @@ struct CaptureModelTests {
     #expect(model.markdown(of: capture) == nil)
     model.selection = capture.id
     #expect(!model.addNote("a"))
-    #expect(model.transcriptEdit == edit)
+    #expect(model.transcriptEdit == edit && model.transcriptDraft == "Fixed.")
     #expect(model.captures.first?.entries == [final])
 
     try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder)
@@ -335,7 +351,7 @@ struct CaptureModelTests {
 
   private func correct(_ capture: Capture, in model: CaptureModel, to text: String = "Fixed.") {
     model.startTranscriptEdit(at: 1, text: "Final.", in: capture)
-    model.transcriptEdit?.text = text
+    model.transcriptDraft = text
   }
 
   private func modelWithTranscript() async throws -> (CaptureModel, Capture) {

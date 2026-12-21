@@ -297,10 +297,10 @@ private struct TranscriptText: View {
 
   private var draft: Binding<String> {
     Binding {
-      model.transcriptEdit?.text ?? ""
+      model.transcriptDraft
     } set: {
       // A field can still write as it goes away, when another line is already being edited.
-      if isEditing { model.transcriptEdit?.text = $0 }
+      if isEditing { model.transcriptDraft = $0 }
     }
   }
 
