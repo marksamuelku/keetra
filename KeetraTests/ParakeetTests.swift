@@ -4,8 +4,8 @@ import Testing
 @testable import Keetra
 
 struct ParakeetTests {
-  /// Live text takes its times from its place in this audio, and notes from a clock that starts with
-  /// the recording, so audio lost at the start or between two reads would move the text.
+  /// Live text takes its times from its place in this audio, and notes from the length of the saved
+  /// audio, so audio lost at the start or between two reads would move the text.
   @Test func readingAGrowingRecordingKeepsEverySoundAtItsTime() throws {
     let file = URL.temporaryDirectory.appending(path: "\(UUID().uuidString).caf")
     let writer = try AudioWriter(file: file)
