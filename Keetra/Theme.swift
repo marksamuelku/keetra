@@ -83,10 +83,8 @@ enum Radius {
   static let full: CGFloat = 9999
 }
 
-extension View {
-  /// The space that brings Geist's lines to the 22 pt of `body` in `DESIGN.md`.
-  func bodyLineSpacing() -> some View { lineSpacing(2.5) }
-}
+/// The space that brings Geist's lines to the 22 pt of `body` in `DESIGN.md`.
+let bodyLineSpacing: CGFloat = 2.5
 
 struct ControlButtonStyle: ButtonStyle {
   enum Kind {

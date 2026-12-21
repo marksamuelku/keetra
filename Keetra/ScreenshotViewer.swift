@@ -254,19 +254,23 @@ struct ScreenshotThumbnail: View {
   }
 
   private var thumbnail: some View {
-    Thumbnail(image: screenshots[index], width: 56)
-      // A very wide screenshot's thumbnail is only a few points high.
-      .frame(minHeight: 24)
-      .contentShape(.rect)
-      .focusable()
-      .onTapGesture(perform: open)
-      .onKeyPress(keys: [.space, .return]) { _ in
-        open()
-        return .handled
-      }
-      .accessibilityRepresentation {
-        Button("Open screenshot \(index + 1) of \(screenshots.count)", action: open)
-      }
+    // The height keeps a tall screenshot from filling the pane.
+    Thumbnail(
+      image: screenshots[index], maxSize: CGSize(width: 236, height: 320), radius: Radius.medium
+    )
+    // A very wide screenshot's thumbnail is only a few points high.
+    .frame(minHeight: 24)
+    .contentShape(.interaction, .rect)
+    .contentShape(.focusEffect, .rect(cornerRadius: Radius.medium))
+    .focusable()
+    .onTapGesture(perform: open)
+    .onKeyPress(keys: [.space, .return]) { _ in
+      open()
+      return .handled
+    }
+    .accessibilityRepresentation {
+      Button("Open screenshot \(index + 1) of \(screenshots.count)", action: open)
+    }
   }
 
   private var opening: ScreenshotViewer.Opening { .init(capture: capture, index: index) }

@@ -80,7 +80,7 @@ struct CaptureDetail: View {
         EntryRow(
           model: model, capture: capture, entry: item.entry, screenshots: screenshots,
           screenshotIndex: item.screenshotIndex,
-          hasJustArrived: isRecording && item.index == newestTranscript)
+          hasJustArrived: isRecording && item.index == newestTranscript, isNarrow: isNarrow)
       }
     }
   }
@@ -233,40 +233,41 @@ private struct CaptureActions: View {
   }
 }
 
-private struct TimelineRow<Content: View>: View {
-  let time: TimeInterval
-  /// Shown in the gutter, under the time.
-  let thumbnail: ScreenshotThumbnail?
-  @ViewBuilder let content: Content
+struct Thumbnail: View {
+  let image: URL
+  let maxSize: CGSize
+  let radius: CGFloat
 
   var body: some View {
-    HStack(alignment: .firstTextBaseline, spacing: 0) {
-      VStack(alignment: .leading, spacing: 8) {
-        Text(time.timestamp)
-          .font(.mono.monospacedDigit())
-          .foregroundStyle(Color.onSurfaceMuted)
-        thumbnail
+    FittedLayout(maxSize: maxSize) {
+      AsyncImage(url: image) { image in
+        image.resizable().scaledToFit()
+      } placeholder: {
+        Color.surface.aspectRatio(4 / 3, contentMode: .fit)
       }
-      .frame(width: 64, alignment: .leading)
-      content
+      .clipShape(.rect(cornerRadius: radius))
+      .overlay { RoundedRectangle(cornerRadius: radius).strokeBorder(Color.outline) }
     }
+    .accessibilityHidden(true)
   }
 }
 
-struct Thumbnail: View {
-  let image: URL
-  let width: CGFloat
+/// As large as its view gets within the limits. A flexible frame doesn't shrink to its view, and in a
+/// scroll view it doesn't limit the height.
+private struct FittedLayout: Layout {
+  let maxSize: CGSize
 
-  var body: some View {
-    AsyncImage(url: image) { image in
-      image.resizable().scaledToFit()
-    } placeholder: {
-      Color.surface.aspectRatio(4 / 3, contentMode: .fit)
-    }
-    .frame(width: width)
-    .clipShape(.rect(cornerRadius: Radius.small))
-    .overlay { RoundedRectangle(cornerRadius: Radius.small).strokeBorder(Color.outline) }
-    .accessibilityHidden(true)
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    subviews[0].sizeThatFits(
+      ProposedViewSize(
+        width: min(proposal.width ?? .infinity, maxSize.width),
+        height: min(proposal.height ?? .infinity, maxSize.height)))
+  }
+
+  func placeSubviews(
+    in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()
+  ) {
+    subviews[0].place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
   }
 }
 
@@ -277,45 +278,71 @@ private struct EntryRow: View {
   let screenshots: [URL]
   let screenshotIndex: Int?
   let hasJustArrived: Bool
+  let isNarrow: Bool
 
   var body: some View {
-    TimelineRow(time: entry.time, thumbnail: thumbnail) {
-      switch entry.content {
-      case .transcript(let text):
-        if model.rawText(at: entry.time, in: capture) != nil {
-          TranscriptText(model: model, capture: capture, time: entry.time, text: text)
-        } else {
-          Text(text).font(.bodyText)
-            .foregroundStyle(hasJustArrived ? Color.accent : Color.onSurface)
-        }
-      case .note(let text):
-        VStack(alignment: .leading, spacing: 4) {
-          Text("Typed note").font(.labelText).foregroundStyle(Color.onSurfaceMuted)
-          Text(text).font(.bodyText)
-        }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.surface, in: .rect(cornerRadius: Radius.medium))
-        .overlay { RoundedRectangle(cornerRadius: Radius.medium).strokeBorder(Color.outline) }
-      case .file(let path, let size):
-        FileChip(
-          symbol: "doc", name: URL(filePath: path).lastPathComponent,
-          detail: size?.formatted(.byteCount(style: .file)))
-      case .screenshot(let path):
-        HStack(spacing: 8) {
-          Text("Screenshot").font(.labelText).foregroundStyle(Color.onSurfaceMuted)
-          Text(URL(filePath: path).lastPathComponent).font(.mono).lineLimit(1)
-            .truncationMode(.middle)
-        }
-      case .star:
-        Label("Starred", systemImage: "star.fill").font(.titleText).foregroundStyle(Color.accent)
-      }
+    HStack(alignment: entry.isTranscript ? .firstTextBaseline : .center, spacing: 0) {
+      Text(entry.time.timestamp)
+        .font(.mono)
+        .foregroundStyle(entry.content == .star ? Color.accent : Color.onSurfaceMuted)
+        .frame(width: 64, alignment: .leading)
+      content
     }
   }
 
-  private var thumbnail: ScreenshotThumbnail? {
-    screenshotIndex.map {
-      ScreenshotThumbnail(capture: capture.id, screenshots: screenshots, index: $0)
+  @ViewBuilder private var content: some View {
+    switch entry.content {
+    case .transcript(let text):
+      Group {
+        if model.rawText(at: entry.time, in: capture) != nil {
+          TranscriptText(model: model, capture: capture, time: entry.time, text: text)
+        } else {
+          Text(text).foregroundStyle(hasJustArrived ? Color.accent : Color.onSurface)
+        }
+      }
+      .font(.bodyText)
+      .lineSpacing(bodyLineSpacing)
+      .frame(maxWidth: 636, alignment: .leading)
+    case .note(let text):
+      VStack(alignment: .leading, spacing: 5) {
+        Label("Typed note", systemImage: "square.and.pencil")
+          .font(.actionText)
+          .foregroundStyle(Color.accent)
+        Text(text).font(.bodyText).lineSpacing(bodyLineSpacing)
+      }
+      .padding(.horizontal, 15)
+      .padding(.vertical, 12)
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .background(Color.surfaceNote, in: .rect(cornerRadius: Radius.control))
+    case .file(let path, let size):
+      FileChip(
+        name: URL(filePath: path).lastPathComponent,
+        size: size?.formatted(.byteCount(style: .file)))
+    case .screenshot(let path):
+      screenshot(name: URL(filePath: path).lastPathComponent)
+    case .star:
+      Label("Starred", systemImage: "star.fill")
+        .font(.actionText)
+        .foregroundStyle(Color.accent)
+    }
+  }
+
+  private func screenshot(name: String) -> some View {
+    let layout =
+      isNarrow
+      ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+      : AnyLayout(HStackLayout(spacing: 16))
+    return layout {
+      if let screenshotIndex {
+        ScreenshotThumbnail(
+          capture: capture.id, screenshots: screenshots, index: screenshotIndex)
+      }
+      VStack(alignment: .leading, spacing: 8) {
+        Label("Screenshot", systemImage: "photo")
+          .font(.actionText)
+          .foregroundStyle(Color.onSurfaceMuted)
+        Text(name).font(.mono).lineLimit(1).truncationMode(.middle).help(name)
+      }
     }
   }
 }
@@ -331,32 +358,17 @@ private struct TranscriptText: View {
 
   var body: some View {
     if isEditing {
-      TextField("Transcript text", text: draft, axis: .vertical)
-        .textFieldStyle(.plain)
-        .accessibilityLabel("Transcript text")
-        .font(.bodyText)
-        .focused($isFocused)
-        .onSubmit(submit)
-        // Return and the keypad's Enter. Left to AppKit, they select all of the text, and after a
-        // failed save the next key would replace it.
-        .onKeyPress(keys: [.return, "\u{3}"]) { press in
-          // Option-Return adds a line, and an input method takes Return for the text it composes.
-          guard !press.modifiers.contains(.option), editor.textView?.hasMarkedText() != true else {
-            return .ignored
+      // Takes the room of the displayed text, because a field makes none for the space between lines.
+      // The space keeps an empty line's height.
+      Text(model.transcriptDraft + " ")
+        .hidden()
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .overlay {
+          GeometryReader { room in
+            // Enough of its own lower lines to reach the last one, or clicks there would miss it.
+            // It counts 19 pt for a line, and a single line is half a point higher.
+            field.lineLimit(Int(((room.size.height - 1) / 19).rounded(.up))...)
           }
-          submit()
-          return .handled
-        }
-        .onExitCommand { model.cancelTranscriptEdit() }
-        .onChange(of: isFocused) { if !isFocused { finish() } }
-        .onReceive(
-          NotificationCenter.default.publisher(for: NSTextView.didChangeSelectionNotification)
-        ) { notification in
-          // The note field posts this too.
-          guard let textView = notification.object as? NSTextView, textView.isFieldEditor,
-            textView.string == model.transcriptDraft
-          else { return }
-          editor.selectionChanged(in: textView)
         }
         // Outside the text's frame, so the text doesn't move when editing starts.
         .overlay {
@@ -369,7 +381,7 @@ private struct TranscriptText: View {
         }
     } else {
       Button(action: edit) {
-        Text(text).font(.bodyText).foregroundStyle(Color.onSurface)
+        Text(text).foregroundStyle(Color.onSurface)
           .frame(maxWidth: .infinity, alignment: .leading)
           .background {
             if isHovered { Color.surface.clipShape(.rect(cornerRadius: Radius.small)).padding(-4) }
@@ -385,6 +397,35 @@ private struct TranscriptText: View {
         }
       }
     }
+  }
+
+  private var field: some View {
+    TextField("Transcript text", text: draft, axis: .vertical)
+      .textFieldStyle(.plain)
+      .accessibilityLabel("Transcript text")
+      .focused($isFocused)
+      .onSubmit(submit)
+      // Return and the keypad's Enter. Left to AppKit, they select all of the text, and after a
+      // failed save the next key would replace it.
+      .onKeyPress(keys: [.return, "\u{3}"]) { press in
+        // Option-Return adds a line, and an input method takes Return for the text it composes.
+        guard !press.modifiers.contains(.option), editor.textView?.hasMarkedText() != true else {
+          return .ignored
+        }
+        submit()
+        return .handled
+      }
+      .onExitCommand { model.cancelTranscriptEdit() }
+      .onChange(of: isFocused) { if !isFocused { finish() } }
+      .onReceive(
+        NotificationCenter.default.publisher(for: NSTextView.didChangeSelectionNotification)
+      ) { notification in
+        // The note field posts this too.
+        guard let textView = notification.object as? NSTextView, textView.isFieldEditor,
+          textView.string == model.transcriptDraft
+        else { return }
+        editor.selectionChanged(in: textView)
+      }
   }
 
   private var isEditing: Bool {
@@ -418,7 +459,8 @@ private struct TranscriptText: View {
   }
 }
 
-/// Puts the caret at the end when a line opens. AppKit selects all of a field's text when it takes
+/// Gives the editor the line spacing of the displayed text, which `TextField` ignores, and puts the
+/// caret at the end when a line opens. AppKit selects all of a field's text when it takes
 /// the focus, and the next key would replace it. This acts inside AppKit's own change, because a key
 /// can arrive before the next SwiftUI update.
 @MainActor
@@ -430,6 +472,11 @@ private final class LineEditor {
   func selectionChanged(in textView: NSTextView) {
     self.textView = textView
     let length = textView.string.utf16.count
+    let style = NSMutableParagraphStyle()
+    style.lineSpacing = bodyLineSpacing
+    textView.typingAttributes[.paragraphStyle] = style
+    textView.textStorage?.addAttribute(
+      .paragraphStyle, value: style, range: NSRange(location: 0, length: length))
     guard isOpening, textView.selectedRange() == NSRange(location: 0, length: length) else {
       return
     }
@@ -439,21 +486,22 @@ private final class LineEditor {
 }
 
 private struct FileChip: View {
-  let symbol: String
   let name: String
-  let detail: String?
+  /// A folder has none.
+  let size: String?
 
   var body: some View {
     Label {
       HStack(spacing: 8) {
         Text(name).lineLimit(1).truncationMode(.middle).help(name)
-        if let detail { Text(detail).foregroundStyle(Color.onSurfaceMuted).fixedSize() }
+        if let size { Text(size).foregroundStyle(Color.onSurfaceMuted).fixedSize() }
       }
       .font(.mono)
     } icon: {
-      Image(systemName: symbol)
+      Image(systemName: "doc.text").foregroundStyle(Color.accent)
     }
-    .padding(8)
+    .padding(.horizontal, 11)
+    .padding(.vertical, 8)
     .background(Color.surface, in: .rect(cornerRadius: Radius.medium))
     .overlay { RoundedRectangle(cornerRadius: Radius.medium).strokeBorder(Color.outline) }
   }
