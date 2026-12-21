@@ -677,6 +677,25 @@ struct CaptureModelTests {
     #expect(try #require(model.selectedCapture?.duration) > 0.9)
   }
 
+  @Test func anEarlierUnsavedCaptureKeepsItsLiveTextAfterAnUnreadableList() async throws {
+    try FileManager.default.createDirectory(at: store.root, withIntermediateDirectories: true)
+    // Can be written to, but not listed.
+    try FileManager.default.setAttributes([.posixPermissions: 0o300], ofItemAtPath: store.root.path)
+    let recognizer = FakeRecognizer(failingPasses: 1, holdsLiveText: true)
+    let model = model(recognizer, microphone: FakeMicrophone())
+    await model.load()
+    let folder = try await recordCaptureThatStopCannotSave(with: model, recognizer)
+    #expect(model.isListUnreadable)
+    try setWritable(true, store.root)
+
+    try await recordCapture(with: model)
+
+    #expect(!model.isListUnreadable && model.captures.count == 2)
+    let earlier = try #require(model.captures.first { $0.id == folder.lastPathComponent })
+    #expect(earlier.entries == [live])
+    #expect(try #require(earlier.duration) > 0.9)
+  }
+
   @Test func anExportHoldsTheLiveTextThatStopCouldNotSave() async throws {
     let recognizer = FakeRecognizer(failingPasses: 1, holdsLiveText: true)
     let model = model(recognizer, microphone: FakeMicrophone())

@@ -815,8 +815,17 @@ final class CaptureModel {
   }
 
   private func reload() async {
+    // Before the read, because a final pass can end during it.
+    let waiting = Set(pending.map(\.capture.id))
     do {
-      list(try await store.captures())
+      let saved = try await store.captures()
+      // The list can hold live text that isn't on disk. The read can also finish a transcript that was
+      // saved only halfway, and that one replaces the live text.
+      list(
+        saved.map { capture in
+          guard waiting.contains(capture.id), capture.rawTranscript.isEmpty else { return capture }
+          return captures.first { $0.id == capture.id } ?? capture
+        })
       isListUnreadable = false
     } catch {
       logger.error("Couldn't read the captures folder: \(error)")
