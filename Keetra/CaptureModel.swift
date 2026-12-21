@@ -575,7 +575,12 @@ final class CaptureModel {
     do {
       // Or the copy would miss live text that is on screen.
       if let waiting = pending.firstIndex(where: { $0.capture.id == capture.id && !$0.isSaved }) {
-        _ = try savePending(at: waiting)
+        do {
+          _ = try savePending(at: waiting)
+        } catch is CaptureStore.UnreadableEntries {
+          // The text can't be saved, but `capture.md` can still have some of it.
+          checkDamage(of: capture)
+        }
       }
       try await store.export(capture, to: directory)
       return true

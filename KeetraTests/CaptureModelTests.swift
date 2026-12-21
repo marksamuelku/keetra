@@ -893,6 +893,25 @@ struct CaptureModelTests {
     #expect(model.quitRisk == .finalTranscript)
   }
 
+  @Test(arguments: [false, true])
+  func anUnsavedCaptureWithDamagedEntriesIsExportedAsItIs(isNoticed: Bool) async throws {
+    let recognizer = FakeRecognizer(failingPasses: 1, holdsLiveText: true)
+    let model = model(recognizer, microphone: FakeMicrophone())
+    await model.load()
+    let folder = try await recordCaptureThatStopCannotSave(with: model, recognizer)
+    try Data("cut short".utf8).write(to: folder.appending(path: "entries.json"))
+    if isNoticed { model.checkPendingFiles() }
+    let directory = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+
+    #expect(await model.export(try #require(model.captures.first), to: directory))
+
+    let copy = directory.appending(path: folder.lastPathComponent)
+    #expect(try contents(of: copy) == contents(of: folder))
+    #expect(model.captures.first?.damagedFiles == [.entries])
+    #expect(model.quitRisk == .unsavedText)
+  }
+
   @Test func quittingSavesTheLengthThatStopCouldNot() async throws {
     let recognizer = FakeRecognizer(failingPasses: 1, holdsLiveText: true)
     let model = model(recognizer, microphone: FakeMicrophone())
