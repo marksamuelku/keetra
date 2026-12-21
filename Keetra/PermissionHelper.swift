@@ -246,11 +246,15 @@ private final class DragTile: NSStackView, NSDraggingSource {
     grip.contentTintColor = NSColor(.onSurfaceMuted)
     icon.widthAnchor.constraint(equalToConstant: 40).isActive = true
     icon.heightAnchor.constraint(equalToConstant: 40).isActive = true
+    // The file icon is a 32 pt image, and an image view only scales down by default.
+    icon.imageScaling = .scaleProportionallyUpOrDown
     addView(icon, in: .leading)
     addView(name, in: .leading)
     addView(grip, in: .trailing)
     spacing = 8
-    edgeInsets = NSEdgeInsets(top: 8, left: 8, bottom: 8, right: 8)
+    edgeInsets = NSEdgeInsets(top: 0, left: 8, bottom: 0, right: 8)
+    // The stack view ignores top and bottom insets here, so the height keeps 8 pt around the icon.
+    heightAnchor.constraint(equalToConstant: 56).isActive = true
     toolTip = "Drag Keetra into System Settings"
     setAccessibilityElement(true)
     setAccessibilityRole(.group)
