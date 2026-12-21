@@ -15,9 +15,10 @@ final class SearchIndex {
 
   private let file: URL
   private var database: OpaquePointer?
-  /// Each capture's text, from the last update. Kept apart from `indexed`, so a failure never loses
-  /// what still has to be written. Nil before the first update, when the file must stay as it is.
-  private var wanted: [Capture.ID: String]?
+  /// Each capture's text, from the last update, with the entries it was made from. Kept apart from
+  /// `indexed`, so a failure never loses what still has to be written. Nil before the first update,
+  /// when the file must stay as it is.
+  private var wanted: [Capture.ID: (entries: [Entry], text: String)]?
   /// What the open file holds, so only what changed is written.
   private var indexed: [Capture.ID: String] = [:]
 
@@ -27,7 +28,16 @@ final class SearchIndex {
 
   /// Makes the index hold exactly these captures.
   func update(_ captures: [Capture]) throws {
-    wanted = Dictionary(uniqueKeysWithValues: captures.map { ($0.id, Self.text(of: $0)) })
+    // Composing text that isn't all ASCII takes 0.4 s for 800 captures of 5,000 words, so only the
+    // changed ones are made again.
+    let last = wanted ?? [:]
+    wanted = Dictionary(
+      uniqueKeysWithValues: captures.map { capture in
+        if let same = last[capture.id], same.entries == capture.entries {
+          return (capture.id, same)
+        }
+        return (capture.id, (capture.entries, Self.text(of: capture)))
+      })
     try repairingOnce {}
   }
 
@@ -82,7 +92,7 @@ final class SearchIndex {
   private func inStep<T>(_ body: () throws -> T) throws -> T {
     do {
       try open()
-      if let wanted { try write(wanted) }
+      if let wanted { try write(wanted.mapValues(\.text)) }
       return try body()
     } catch {
       sqlite3_close_v2(database)
