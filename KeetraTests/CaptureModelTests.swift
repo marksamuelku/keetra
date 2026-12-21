@@ -702,6 +702,31 @@ struct CaptureModelTests {
     #expect(try Data(contentsOf: markdown) == before)
   }
 
+  @Test(arguments: [false, true])
+  func anOpenCorrectionEndsWithANoticeWhenItsCaptureIsNoLongerListed(
+    isListUnreadable: Bool
+  ) async throws {
+    if isListUnreadable {
+      // Stop reads the folders again only after an unreadable list.
+      try FileManager.default.createDirectory(at: store.root, withIntermediateDirectories: true)
+      try FileManager.default.setAttributes(
+        [.posixPermissions: 0o300], ofItemAtPath: store.root.path)
+    }
+    let (model, capture) = try await modelWithTranscript()
+    try setWritable(true, store.root)
+    let recording = Task { await model.record() }
+    while model.quitRisk != .endOfRecording { try await Task.sleep(for: .milliseconds(5)) }
+    correct(capture, in: model)
+    try FileManager.default.removeItem(at: capture.folder)
+
+    await model.stop()
+    await recording.value
+
+    #expect(!model.captures.contains { $0.id == capture.id })
+    #expect(model.transcriptEdit == nil)
+    #expect(model.problem == .correctionDropped(time: 1, startedAt: capture.startedAt))
+  }
+
   @Test func aCorrectionThatCannotBeSavedStaysOpenUntilItIs() async throws {
     let (model, capture) = try await modelWithTranscript()
     let folder = capture.folder.path

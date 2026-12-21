@@ -129,15 +129,18 @@ struct CaptureStore: Sendable {
   }
 
   /// Puts the person's text in the transcript entry at `time` and returns all of the capture's
-  /// entries. The raw transcript doesn't change. Like `add`, it must not run twice at once for one
-  /// capture.
+  /// entries. Throws when another app has removed that entry. The raw transcript doesn't change. Like
+  /// `add`, it must not run twice at once for one capture.
   func editTranscript(at time: TimeInterval, to text: String, in capture: Capture) throws
     -> [Entry]
   {
-    let entries = try entries(in: capture.folder).map { entry in
-      entry.isTranscript && entry.time == time
-        ? Entry(time: time, content: .transcript(text: text)) : entry
+    var entries = try entries(in: capture.folder)
+    guard let index = entries.firstIndex(where: { $0.isTranscript && $0.time == time }) else {
+      throw CocoaError(
+        .fileReadCorruptFile,
+        userInfo: [NSFilePathErrorKey: entriesFile(in: capture.folder).path])
     }
+    entries[index] = Entry(time: time, content: .transcript(text: text))
     try write(entries, to: capture)
     return entries
   }

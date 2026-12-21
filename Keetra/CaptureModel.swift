@@ -26,7 +26,7 @@ final class CaptureModel {
     case cannotAddNote
     /// Says where the text is, because it can be in another capture than the one on screen.
     case cannotEditTranscript(time: TimeInterval, startedAt: Date)
-    /// The capture turned out to be damaged, so the open correction was closed.
+    /// The capture turned out to be damaged or gone, so the open correction was closed.
     case correctionDropped(time: TimeInterval, startedAt: Date)
     /// One message per file. Each names its file.
     case cannotAddFiles([String])
@@ -290,7 +290,22 @@ final class CaptureModel {
     } catch {
       logger.error("Couldn't look for deleted captures: \(error)")
     }
-    captures = listed + [capture]
+    list(listed + [capture])
+  }
+
+  /// Closes the open correction when its capture is gone or damaged, because it can't be saved then.
+  private func list(_ listed: [Capture]) {
+    let corrected = captureToCorrect
+    captures = listed
+    guard let edit = transcriptEdit else { return }
+    let capture = listed.first { $0.id == edit.capture }
+    if let capture, capture.damagedFiles.isEmpty { return }
+    cancelTranscriptEdit()
+    if let corrected {
+      // The list shows a damaged capture by another date.
+      let startedAt = (capture ?? corrected).startedAt
+      problem = .correctionDropped(time: edit.time, startedAt: startedAt)
+    }
   }
 
   /// Saves the live text and the length of a recording that a quit ends, and of those that Stop
@@ -724,18 +739,8 @@ final class CaptureModel {
 
   private func reload() async {
     do {
-      let loaded = try await store.captures()
-      let hasCorrection = captureToCorrect != nil
-      captures = loaded
+      list(try await store.captures())
       isListUnreadable = false
-      if let edit = transcriptEdit,
-        let damaged = loaded.first(where: { $0.id == edit.capture && !$0.damagedFiles.isEmpty })
-      {
-        cancelTranscriptEdit()
-        if hasCorrection {
-          problem = .correctionDropped(time: edit.time, startedAt: damaged.startedAt)
-        }
-      }
     } catch {
       logger.error("Couldn't read the captures folder: \(error)")
       problem = .cannotReadCaptures

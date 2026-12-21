@@ -181,6 +181,23 @@ struct CaptureStoreTests {
     #expect(try contents(of: capture) == before)
   }
 
+  @Test func aCorrectionOfAnEntryThatIsGoneIsNotSaved() async throws {
+    let capture = try store.create(startedAt: .now)
+    _ = try store.saveTranscript(
+      [Entry(time: 1, content: .transcript(text: "Final."))], to: capture)
+    // Without `capture.md` too, the missing timeline doesn't count as damaged.
+    for file in ["entries.json", "capture.md"] {
+      try FileManager.default.removeItem(at: capture.folder.appending(path: file))
+    }
+    let before = try contents(of: capture)
+
+    #expect(throws: (any Error).self) {
+      try store.editTranscript(at: 1, to: "Fixed.", in: capture)
+    }
+
+    #expect(try contents(of: capture) == before)
+  }
+
   @Test func aDamagedRawTranscriptDoesNotHideTheCapture() async throws {
     let capture = try store.create(startedAt: startedAt)
     let entry = Entry(time: 0, content: .transcript(text: "Final."))
