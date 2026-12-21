@@ -326,11 +326,88 @@ struct CaptureModelTests {
     let note = Entry(time: 0.5, content: .note(text: "a"))
     try JSONEncoder().encode([note]).write(to: entries)
 
-    model.checkForRepairs()
+    model.checkPendingFiles()
 
     #expect(model.captures.first?.damagedFiles == [])
     #expect(model.captures.first?.entries == [live, note])
     #expect(try await store.captures().first?.entries == [live, note])
+  }
+
+  @Test(arguments: [false, true])
+  func aRepairWithAnOlderFileKeepsNotesAndStars(runsFinalPass: Bool) async throws {
+    let model = model(FakeRecognizer(failingPasses: 1), microphone: FakeMicrophone())
+    await model.load()
+    let recording = Task { await model.record() }
+    while model.quitRisk != .endOfRecording { try await Task.sleep(for: .milliseconds(5)) }
+    let folder = try #require(model.recordingCapture).folder
+    let entries = folder.appending(path: "entries.json")
+    model.star()
+    let backup = try Data(contentsOf: entries)
+    #expect(model.addNote("a"))
+    model.star()
+    try FileManager.default.removeItem(at: entries)
+    await model.stop()
+    await recording.value
+    try backup.write(to: entries)
+
+    if runsFinalPass { await model.retryTranscripts() } else { model.checkPendingFiles() }
+
+    let kept = try #require(model.captures.first).entries
+    #expect(Set(kept.filter(\.isTranscript).map(\.time)) == [runsFinalPass ? 1 : 0])
+    #expect(kept.count { $0.content == .star } == 2)
+    #expect(kept.count { $0.content == .note(text: "a") } == 1)
+    let saved = try #require(try await store.captures().first)
+    #expect(saved.entries == kept)
+    let markdown = try String(contentsOf: folder.appending(path: "capture.md"), encoding: .utf8)
+    #expect(markdown == saved.markdown())
+  }
+
+  @Test func anOlderFileRestoredDuringARecordingKeepsItsNotes() async throws {
+    let recognizer = FakeRecognizer(failingPasses: 1, holdsLiveText: true)
+    let model = model(recognizer, microphone: FakeMicrophone())
+    await model.load()
+    let recording = Task { await model.record() }
+    while model.levels.isEmpty { try await Task.sleep(for: .milliseconds(5)) }
+    let folder = try #require(model.recordingCapture).folder
+    #expect(model.addNote("a"))
+    try Data("[]".utf8).write(to: folder.appending(path: "entries.json"))
+    await recognizer.releaseLiveText()
+    while model.quitRisk != .endOfRecording { try await Task.sleep(for: .milliseconds(5)) }
+    #expect(
+      try await store.captures().first?.entries.map(\.content) == [
+        live.content, .note(text: "a"),
+      ])
+
+    await model.stop()
+    await recording.value
+  }
+
+  @Test func aSecondDamageIsNoticedAndRepaired() async throws {
+    let model = model(FakeRecognizer(failingPasses: 1), microphone: FakeMicrophone())
+    await model.load()
+    try await recordCapture(with: model)
+    let entries = try #require(model.captures.first).folder.appending(path: "entries.json")
+    #expect(model.addNote("a"))
+
+    try Data("cut short".utf8).write(to: entries)
+    model.checkPendingFiles()
+    #expect(model.captures.first?.damagedFiles == [.entries])
+
+    try Data("[]".utf8).write(to: entries)
+    model.checkPendingFiles()
+    #expect(model.captures.first?.damagedFiles == [])
+    #expect(
+      try await store.captures().first?.entries.map(\.content) == [
+        live.content, .note(text: "a"),
+      ])
+
+    // Restored without Keetra having seen the damage.
+    try Data("[]".utf8).write(to: entries)
+    #expect(model.addNote("b"))
+    #expect(
+      model.captures.first?.entries.map(\.content) == [
+        live.content, .note(text: "a"), .note(text: "b"),
+      ])
   }
 
   @Test func stopKeepsDamagedCapturesListed() async throws {

@@ -13,14 +13,19 @@ then stayed marked as damaged after a repair, and reopening Keetra would have lo
 
 ## Decision
 
-Keetra checks the damaged captures that wait for their final pass each time it becomes active, and
+Keetra checks the files of the captures that wait for their final pass each time it becomes active, and
 when the person retries. A person repairs a file in another app, so coming back to Keetra follows a
 repair. Once the files can be read, the recording's live text and length are saved again, because a
 backup can be older than they are.
+
+For the same reason, every save keeps the notes, files, screenshots and stars that Keetra holds in
+memory and `entries.json` misses.
 
 Rejected: watching the folders. It would also notice a repair while Keetra stays in front, but Try
 again covers that.
 
 ## Consequences
 
+- An entry that another app removes from `entries.json` while Keetra is open comes back with the next
+  save, unless it is transcript text.
 - A damaged capture that waits for nothing is still only read again at the next launch.

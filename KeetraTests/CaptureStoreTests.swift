@@ -164,6 +164,17 @@ struct CaptureStoreTests {
     #expect(listed.entries == [final] && listed.rawTranscript == [final])
   }
 
+  @Test func aSaveKeepsEntriesThatTheFileMissesAndDuplicatesNone() async throws {
+    var capture = try store.create(startedAt: startedAt)
+    let note = Entry(time: 1, content: .note(text: "a"))
+    _ = try store.add(note, to: capture)
+    // A person can add the same note twice at the end of a capture.
+    capture.entries = [note, note, Entry(time: 2, content: .star)]
+
+    let last = Entry(time: 3, content: .star)
+    #expect(try store.add(last, to: capture) == capture.entries + [last])
+  }
+
   @Test func aCorrectionKeepsItsTimeAndTheRawTranscript() async throws {
     let capture = try store.create(startedAt: startedAt)
     let raw = [
