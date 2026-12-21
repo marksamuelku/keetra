@@ -4,6 +4,8 @@ import Testing
 
 @testable import Keetra
 
+// Some tests wait for a view without giving up, and CI doesn't say which test it stopped.
+@Suite(.timeLimit(.minutes(2)))
 struct CaptureDetailTests {
   @Test func aScreenshotKeepsItsRowWhenTextArrivesAboveIt() {
     let text = Entry(time: 1, content: .transcript(text: "Hello."))
@@ -101,25 +103,27 @@ struct CaptureDetailTests {
 
   /// All fields of a window share one text view.
   @MainActor
-  @Test func theNoteFieldKeepsItsSpacingAfterACorrection() async throws {
+  @Test(arguments: ["One\nTwo", "Hello."])
+  func theNoteFieldIsLeftAloneAfterACorrection(note: String) async throws {
     let (model, window, capture) = try await openCapture([
       Entry(time: 1, content: .transcript(text: "Hello."))
     ])
     defer { window.close() }
     window.contentView = NSHostingView(
       rootView: VStack(spacing: 0) {
-        TextField("Note", text: .constant("One\nTwo"), axis: .vertical).textFieldStyle(.plain)
+        TextField("Note", text: .constant(note), axis: .vertical).textFieldStyle(.plain)
         CaptureDetail(model: model, capture: capture, isNarrow: false)
       })
     let editor = try await openLine(of: model, in: window)
     try await Task.sleep(for: .milliseconds(100))
 
-    try click(NSPoint(x: 10, y: window.contentLayoutRect.height - 8), in: window)
+    try click(NSPoint(x: 1, y: window.contentLayoutRect.height - 8), in: window)
     try await Task.sleep(for: .milliseconds(200))
 
     #expect(window.firstResponder === editor)
     let text = try #require(editor.textStorage)
-    #expect(text.string == "One\nTwo")
+    #expect(text.string == note)
+    #expect(editor.selectedRange() == NSRange(location: 0, length: 0))
     for index in 0..<text.length {
       let style = text.attribute(.paragraphStyle, at: index, effectiveRange: nil)
       #expect((style as? NSParagraphStyle)?.lineSpacing ?? 0 == 0, "character \(index)")

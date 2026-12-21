@@ -38,6 +38,11 @@ import Testing
   ([.transcript(text: "日本語の文です。次の文です。👩‍👩‍👧‍👦")], "日本語の文です", "次の文です。👩‍👩‍👧‍👦"),
   ([.transcript(text: "等等。。。")], "等等。。。", nil),
   ([.transcript(text: ".")], ".", nil),
+  ([.note(text: "1. Buy milk\n2. Fix it")], "1. Buy milk", "2. Fix it"),
+  ([.note(text: "404\nThe page is gone.")], "404 The page is gone", nil),
+  (
+    [.transcript(text: "Open Dr. Smith's page. Then stop.")], "Open Dr. Smith's page", "Then stop."
+  ),
 ])
 func theHeadingIsTheFirstSentence(contents: [Entry.Content], heading: String, preview: String?) {
   var capture = Capture(folder: URL(filePath: "/capture"), startedAt: .now)
@@ -47,4 +52,14 @@ func theHeadingIsTheFirstSentence(contents: [Entry.Content], heading: String, pr
 
   #expect(excerpt.heading == heading)
   #expect(excerpt.preview == preview)
+}
+
+/// VoiceOver reads all of both, however little of them is drawn.
+@Test func aLongHeadingAndPreviewAreCut() {
+  var capture = Capture(folder: URL(filePath: "/capture"), startedAt: .now)
+  let long = String(repeating: "a", count: 300)
+  capture.entries = [Entry(time: 0, content: .note(text: "\(long)\n \n\(long)"))]
+
+  #expect(capture.excerpt.heading == long.prefix(200))
+  #expect(capture.excerpt.preview ?? "" == long.prefix(200))
 }

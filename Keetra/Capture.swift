@@ -1,4 +1,5 @@
 import Foundation
+import NaturalLanguage
 
 struct Capture: Identifiable, Sendable {
   enum DamagedFile: String {
@@ -46,16 +47,18 @@ extension Capture {
       }
     }.makeIterator()
     guard let first = texts.next() else { return Excerpt() }
-    var heading = ""
-    var rest = first[...]
     // Before the whitespace is collapsed, because a line break ends a sentence too.
-    first.enumerateSubstrings(in: first.startIndex..., options: .bySentences) {
-      sentence, _, range, stop in
-      guard let sentence, !sentence.isBlank else { return }
-      heading = sentence.collapsingWhitespace
-      rest = first[range.upperBound...]
-      stop = true
+    let sentences = NLTokenizer(unit: .sentence)
+    sentences.string = first
+    var end = first.endIndex
+    sentences.enumerateTokens(in: first.startIndex..<first.endIndex) { range, _ in
+      // The number of a list item is a sentence of its own.
+      guard first[range].contains(where: \.isLetter) else { return true }
+      end = range.upperBound
+      return false
     }
+    var heading = first[..<end].shortened
+    let rest = first[end...]
     let withoutStop = heading.dropLast()
     let stops: [Character?] = [".", "。"]
     // Two or more are an ellipsis.
@@ -64,7 +67,7 @@ extension Capture {
     }
     return Excerpt(
       heading: heading,
-      preview: rest.isBlank ? texts.next()?.collapsingWhitespace : rest.collapsingWhitespace)
+      preview: rest.isBlank ? texts.next()?.shortened : rest.shortened)
   }
 
   var isStarred: Bool { entries.contains { $0.content == .star } }
@@ -73,8 +76,10 @@ extension Capture {
 extension StringProtocol {
   fileprivate var isBlank: Bool { allSatisfy(\.isWhitespace) }
 
-  fileprivate var collapsingWhitespace: String {
-    split(whereSeparator: \.isWhitespace).joined(separator: " ")
+  /// The start of the text on one line. VoiceOver reads all of it, however little of it is drawn.
+  fileprivate var shortened: String {
+    drop(while: \.isWhitespace).prefix(200).split(whereSeparator: \.isWhitespace)
+      .joined(separator: " ")
   }
 }
 

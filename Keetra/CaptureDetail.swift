@@ -425,8 +425,10 @@ private struct TranscriptText: View {
       ) { notification in
         // The note field posts this too.
         guard let textView = notification.object as? NSTextView, textView.isFieldEditor,
-          // While a key is handled, the selection changes before the draft does.
-          textView.string == model.transcriptDraft || editor.isEditing(in: textView)
+          // The text tells only which field opens: the note can have the same, and while a key is
+          // handled, the selection changes before the draft does.
+          editor.hasField
+            ? editor.isEditing(in: textView) : textView.string == model.transcriptDraft
         else { return }
         editor.selectionChanged(in: textView)
       }
@@ -447,7 +449,7 @@ private struct TranscriptText: View {
 
   private func edit() {
     model.startTranscriptEdit(at: time, text: text, in: capture)
-    editor.isOpening = true
+    editor.open()
     // In the next update: asked for while the field is being added, SwiftUI drops the focus.
     DispatchQueue.main.async {
       isFocused = true
@@ -470,13 +472,18 @@ private struct TranscriptText: View {
 @MainActor
 private final class LineEditor {
   /// Until AppKit's select-all, so the person's own ⌘A still works.
-  var isOpening = false
+  private var isOpening = false
   private(set) weak var textView: NSTextView?
   private weak var field: (any NSTextDelegate)?
 
   /// All fields of a window share one text view, and its delegate is the field that has it.
-  func isEditing(in textView: NSTextView) -> Bool {
-    field != nil && textView.delegate === field
+  func isEditing(in textView: NSTextView) -> Bool { textView.delegate === field }
+
+  var hasField: Bool { field != nil }
+
+  func open() {
+    isOpening = true
+    field = nil
   }
 
   func selectionChanged(in textView: NSTextView) {
