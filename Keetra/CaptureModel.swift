@@ -847,11 +847,13 @@ final class CaptureModel {
       let saved = try await store.captures()
       // The list can hold live text that isn't on disk. The read can also finish a transcript that was
       // saved only halfway, and that one replaces the live text.
-      list(
-        saved.map { capture in
-          guard waiting.contains(capture.id), capture.rawTranscript.isEmpty else { return capture }
-          return captures.first { $0.id == capture.id } ?? capture
-        })
+      let listed = saved.map { capture in
+        guard waiting.contains(capture.id), capture.rawTranscript.isEmpty else { return capture }
+        return captures.first { $0.id == capture.id } ?? capture
+      }
+      // The folder of a recording that still waits can be away, and only the list offers a retry.
+      let missing = Set(pending.map(\.capture.id)).subtracting(saved.map(\.id))
+      list(listed + captures.filter { missing.contains($0.id) })
       isListUnreadable = false
     } catch {
       logger.error("Couldn't read the captures folder: \(error)")

@@ -796,6 +796,43 @@ struct CaptureModelTests {
     #expect(try #require(earlier.duration) > 0.9)
   }
 
+  @Test func aWaitingCaptureStaysListedWhenTheFirstReadableListMissesIt() async throws {
+    let recognizer = FakeRecognizer(failingPasses: 1, holdsLiveText: true)
+    let model = try await modelWithUnreadableList(recognizer)
+    let folder = try await recordCaptureThatStopCannotSave(with: model, recognizer)
+    try setListable(true)
+    let moved = store.root.deletingLastPathComponent().appending(path: "Moved")
+    try FileManager.default.moveItem(at: store.root, to: moved)
+
+    try await recordCapture(with: model)
+
+    #expect(!model.isListUnreadable)
+    let waiting = try #require(model.captures.first { $0.id == folder.lastPathComponent })
+    #expect(waiting.entries == [live] && model.transcriptStep(of: waiting) == .failed)
+
+    try FileManager.default.moveItem(
+      at: moved.appending(path: folder.lastPathComponent), to: folder)
+    await model.retryTranscripts()
+    #expect(model.captures.first { $0.id == waiting.id }?.entries == [final])
+    #expect(model.quitRisk == nil)
+  }
+
+  @Test(arguments: [false, true])
+  func aDeletedCaptureLeavesTheFirstReadableList(isFinished: Bool) async throws {
+    let model = try await modelWithUnreadableList(FakeRecognizer(failingPasses: isFinished ? 0 : 1))
+    try await recordCapture(with: model)
+    let deleted = try #require(model.selectedCapture)
+    #expect((model.transcriptStep(of: deleted) == nil) == isFinished)
+    try setListable(true)
+    try FileManager.default.removeItem(at: deleted.folder)
+
+    try await recordCapture(with: model)
+
+    #expect(!model.isListUnreadable)
+    #expect(model.captures.map(\.id) == [model.selection])
+    #expect(model.quitRisk == nil)
+  }
+
   @Test func anExportHoldsTheLiveTextThatStopCouldNotSave() async throws {
     let recognizer = FakeRecognizer(failingPasses: 1, holdsLiveText: true)
     let model = model(recognizer, microphone: FakeMicrophone())
@@ -1442,6 +1479,21 @@ struct CaptureModelTests {
   private func setWritable(_ isWritable: Bool, _ folder: URL) throws {
     try FileManager.default.setAttributes(
       [.posixPermissions: isWritable ? 0o755 : 0o555], ofItemAtPath: folder.path)
+  }
+
+  /// New captures can still be made in the folder.
+  private func modelWithUnreadableList(_ recognizer: FakeRecognizer) async throws -> CaptureModel {
+    try FileManager.default.createDirectory(at: store.root, withIntermediateDirectories: true)
+    try setListable(false)
+    let model = model(recognizer, microphone: FakeMicrophone())
+    await model.load()
+    #expect(model.isListUnreadable)
+    return model
+  }
+
+  private func setListable(_ isListable: Bool) throws {
+    try FileManager.default.setAttributes(
+      [.posixPermissions: isListable ? 0o755 : 0o300], ofItemAtPath: store.root.path)
   }
 
   private func modelWithOpenCapture() async throws -> CaptureModel {
