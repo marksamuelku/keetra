@@ -123,6 +123,30 @@ struct CaptureModelTests {
     #expect(model.isListUnreadable)
   }
 
+  @Test(arguments: [[], [Hotkey.star]])
+  func aHotkeyAnotherAppLetsGoOfLeavesTheNotice(byTheMac: [Hotkey]) {
+    let model = model(FakeRecognizer())
+    model.showTakenHotkeys(byTheMac: byTheMac, byAnotherApp: [.record, .screenshot])
+
+    model.updateTakenHotkeys(byAnotherApp: [.record])
+    #expect(model.problem == .hotkeysTaken(byTheMac: byTheMac, byAnotherApp: [.record]))
+
+    model.updateTakenHotkeys(byAnotherApp: [])
+    #expect(
+      model.problem
+        == (byTheMac.isEmpty ? nil : .hotkeysTaken(byTheMac: byTheMac, byAnotherApp: [])))
+  }
+
+  @Test func aDismissedHotkeyNoticeStaysAway() {
+    let model = model(FakeRecognizer())
+    model.showTakenHotkeys(byTheMac: [], byAnotherApp: [.record, .screenshot])
+    model.dismissProblem()
+
+    model.updateTakenHotkeys(byAnotherApp: [.record])
+
+    #expect(model.problem == nil)
+  }
+
   @Test func aMicrophoneThatSendsNoAudioStopsAndEnablesRecordAgain() async throws {
     let microphone = SilentMicrophone()
     let model = model(FakeRecognizer(), microphone: microphone)
