@@ -26,6 +26,8 @@ final class CaptureModel {
     case cannotAddNote
     /// Says where the text is, because it can be in another capture than the one on screen.
     case cannotEditTranscript(time: TimeInterval, startedAt: Date)
+    /// The capture turned out to be damaged, so the open correction was closed.
+    case correctionDropped(time: TimeInterval, startedAt: Date)
     /// One message per file. Each names its file.
     case cannotAddFiles([String])
     case cannotExport(String)
@@ -146,8 +148,11 @@ final class CaptureModel {
     capture.entries = capture.entries.replacingTranscript(with: chunks)
     return capture
   }
-  /// The capture that notes and files go to: the recording, even while another one is open.
-  var additionTarget: Capture? { recordingCapture ?? selectedCapture }
+  /// The capture that notes and files go to: the recording, even while another one is open. Nil for a
+  /// damaged capture: an addition rewrites `capture.md`, which can be the only good copy left.
+  var additionTarget: Capture? {
+    recordingCapture ?? selectedCapture.flatMap { $0.damagedFiles.isEmpty ? $0 : nil }
+  }
   var isCopyingFiles: Bool { filesBeingAdded > 0 }
 
   /// Nil when nothing is pending.
@@ -254,15 +259,19 @@ final class CaptureModel {
       isSaved = true
     } catch {
       logger.error("Couldn't save a capture: \(error)")
-      problem = .cannotSave
     }
     capture.duration = duration
+    // Only the listed copy is marked: the final pass still knows the start, and writes it.
+    var listed = capture
+    listed.damagedFiles = store.damagedFiles(in: capture.folder)
+    // A damaged capture says itself what is wrong.
+    if !isSaved, listed.damagedFiles.isEmpty { problem = .cannotSave }
     pending.append(
       PendingTranscript(
         capture: capture, duration: duration, samples: recorder.audio.samples, isSaved: isSaved))
     isSavingChunksFailing = false
     clearSaveNotice()
-    showStopped(capture)
+    showStopped(listed)
     // The person may have opened another capture during the save, and be writing a note in it.
     if selection == nil { selection = capture.id }
     phase = .idle
@@ -330,10 +339,13 @@ final class CaptureModel {
     }
   }
 
-  /// The final pass's text of the transcript entry at `time`. Nil while the pass can still replace the
-  /// text, and so a correction. Reading the folders can finish a pass that was saved only halfway.
+  /// The final pass's text of the transcript entry at `time`, or nil when the text can't be corrected.
+  /// The pass can still replace the text, and so a correction, while it is pending. Reading the folders
+  /// can finish a pass that was saved only halfway. In a damaged capture, a correction rewrites
+  /// `capture.md`, which can be the only good copy left.
   func rawText(at time: TimeInterval, in capture: Capture) -> String? {
-    guard !pending.contains(where: { $0.capture.id == capture.id }) else { return nil }
+    guard capture.damagedFiles.isEmpty, !pending.contains(where: { $0.capture.id == capture.id })
+    else { return nil }
     return capture.rawTranscript.first { $0.time == time }.flatMap {
       if case .transcript(let text) = $0.content { text } else { nil }
     }
@@ -357,16 +369,22 @@ final class CaptureModel {
   @discardableResult
   func finishTranscriptEdit() -> Bool {
     guard let edit = transcriptEdit else { return true }
-    if let capture = captures.first(where: { $0.id == edit.capture }),
-      !transcriptDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-      !capture.entries.contains(
-        Entry(time: edit.time, content: .transcript(text: transcriptDraft))),
+    if let capture = captureToCorrect,
       !saveTranscriptText(transcriptDraft, at: edit.time, in: capture)
     {
       return false
     }
     cancelTranscriptEdit()
     return true
+  }
+
+  /// The capture whose text the open correction changes. Nil when there is nothing to save.
+  private var captureToCorrect: Capture? {
+    guard let edit = transcriptEdit,
+      !transcriptDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    else { return nil }
+    let corrected = Entry(time: edit.time, content: .transcript(text: transcriptDraft))
+    return captures.first { $0.id == edit.capture && !$0.entries.contains(corrected) }
   }
 
   func restoreRawText(at time: TimeInterval, in capture: Capture) {
@@ -616,6 +634,7 @@ final class CaptureModel {
         }
         pending.removeAll { $0.capture.id == capture.id }
         clearSaveNotice()
+        checkDamage(of: capture)
       } catch is SpeechModel.LoadFailure {
         return
       } catch is CancellationError {
@@ -625,8 +644,15 @@ final class CaptureModel {
         if let index = pending.firstIndex(where: { $0.capture.id == capture.id }) {
           pending[index].hasFailed = true
         }
+        checkDamage(of: capture)
       }
     }
+  }
+
+  /// A person can repair or damage a file while the capture waits for its final pass.
+  private func checkDamage(of capture: Capture) {
+    guard let index = captures.firstIndex(where: { $0.id == capture.id }) else { return }
+    captures[index].damagedFiles = store.damagedFiles(in: capture.folder)
   }
 
   /// Returns once the first audio has arrived.
@@ -698,8 +724,18 @@ final class CaptureModel {
 
   private func reload() async {
     do {
-      captures = try await store.captures()
+      let loaded = try await store.captures()
+      let hasCorrection = captureToCorrect != nil
+      captures = loaded
       isListUnreadable = false
+      if let edit = transcriptEdit,
+        let damaged = loaded.first(where: { $0.id == edit.capture && !$0.damagedFiles.isEmpty })
+      {
+        cancelTranscriptEdit()
+        if hasCorrection {
+          problem = .correctionDropped(time: edit.time, startedAt: damaged.startedAt)
+        }
+      }
     } catch {
       logger.error("Couldn't read the captures folder: \(error)")
       problem = .cannotReadCaptures

@@ -146,6 +146,125 @@ struct CaptureModelTests {
     #expect(model.selectedCapture?.entries.count == 1)
   }
 
+  @Test(arguments: ["capture.json", "entries.json"])
+  func nothingIsAddedToADamagedCapture(file: String) async throws {
+    let capture = try store.create(startedAt: .now)
+    try Data("cut short".utf8).write(to: capture.folder.appending(path: file))
+    let before = try contents(of: capture.folder)
+    let model = model(FakeRecognizer())
+    await model.load()
+    model.selection = capture.id
+
+    #expect(model.selectedCapture != nil)
+    #expect(model.additionTarget == nil)
+    #expect(!model.addNote("a"))
+    #expect(try contents(of: capture.folder) == before)
+  }
+
+  @Test func aRetryAfterARepairClearsTheDamage() async throws {
+    let model = model(FakeRecognizer(), microphone: FakeMicrophone())
+    await model.load()
+    let recording = Task { await model.record() }
+    while model.quitRisk != .endOfRecording { try await Task.sleep(for: .milliseconds(5)) }
+    let entries = try #require(model.recordingCapture).folder.appending(path: "entries.json")
+    let saved = try Data(contentsOf: entries)
+    try Data("cut short".utf8).write(to: entries)
+
+    await model.stop()
+    await recording.value
+    #expect(model.captures.first?.damagedFiles == [.entries])
+    #expect(try String(contentsOf: entries, encoding: .utf8) == "cut short")
+
+    try saved.write(to: entries)
+    await model.retryTranscripts()
+    #expect(model.captures.first?.damagedFiles == [])
+    #expect(model.captures.first?.entries == [final])
+  }
+
+  @Test(arguments: [false, true])
+  func aRetryWhileTheDamagedFileIsGoneKeepsTheMarkdown(afterAnotherRecording: Bool) async throws {
+    let model = model(FakeRecognizer(), microphone: FakeMicrophone())
+    await model.load()
+    let recording = Task { await model.record() }
+    while model.quitRisk != .endOfRecording { try await Task.sleep(for: .milliseconds(5)) }
+    #expect(model.addNote("a"))
+    let folder = try #require(model.recordingCapture).folder
+    let entries = folder.appending(path: "entries.json")
+    let markdown = try Data(contentsOf: folder.appending(path: "capture.md"))
+    try Data("cut short".utf8).write(to: entries)
+    await model.stop()
+    await recording.value
+
+    try FileManager.default.removeItem(at: entries)
+    if afterAnotherRecording { try await recordCapture(with: model) }
+    await model.retryTranscripts()
+
+    let capture = try #require(model.captures.first { $0.id == folder.lastPathComponent })
+    #expect(capture.damagedFiles == [.entries])
+    #expect(model.quitRisk == .unsavedText)
+    #expect(try Data(contentsOf: folder.appending(path: "capture.md")) == markdown)
+  }
+
+  @Test func aRepairOfOneFileKeepsTheCaptureDamagedByTheOther() async throws {
+    let model = model(FakeRecognizer(), microphone: FakeMicrophone())
+    await model.load()
+    let recording = Task { await model.record() }
+    while model.quitRisk != .endOfRecording { try await Task.sleep(for: .milliseconds(5)) }
+    let folder = try #require(model.recordingCapture).folder
+    let entries = folder.appending(path: "entries.json")
+    let saved = try Data(contentsOf: entries)
+    try Data("cut short".utf8).write(to: entries)
+    // A folder, because Stop would write over a damaged file.
+    let metadata = folder.appending(path: "capture.json")
+    try FileManager.default.removeItem(at: metadata)
+    try FileManager.default.createDirectory(at: metadata, withIntermediateDirectories: false)
+    await model.stop()
+    await recording.value
+
+    #expect(model.captures.first?.damagedFiles == [.entries, .metadata])
+
+    try saved.write(to: entries)
+    await model.retryTranscripts()
+    #expect(model.captures.first?.damagedFiles == [.metadata])
+    #expect(model.selectedCapture != nil && model.additionTarget == nil)
+
+    try FileManager.default.removeItem(at: metadata)
+    await model.retryTranscripts()
+    let capture = try #require(model.captures.first)
+    #expect(capture.damagedFiles == [] && capture.entries == [final])
+    let markdown = try String(contentsOf: folder.appending(path: "capture.md"), encoding: .utf8)
+    #expect(markdown == capture.markdown())
+  }
+
+  @Test func aCaptureDamagedWhileRecordingIsMarkedBeforeAModelLoads() async throws {
+    let model = model(
+      FakeRecognizer(isDownloaded: false, failingLoads: 100), microphone: FakeMicrophone())
+    await model.load()
+    let recording = Task { await model.record() }
+    while !model.isRecording { try await Task.sleep(for: .milliseconds(5)) }
+    let folder = try #require(model.recordingCapture).folder
+    try Data("cut short".utf8).write(to: folder.appending(path: "entries.json"))
+
+    await model.stop()
+    await recording.value
+
+    let capture = try #require(model.selectedCapture)
+    #expect(model.transcriptStep(of: capture) == .waitingForModel)
+    #expect(capture.damagedFiles == [.entries] && model.additionTarget == nil)
+  }
+
+  @Test func stopKeepsDamagedCapturesListed() async throws {
+    let damaged = try store.create(startedAt: .now)
+    try Data("cut short".utf8).write(to: damaged.folder.appending(path: "capture.json"))
+    let model = model(FakeRecognizer(), microphone: FakeMicrophone())
+    await model.load()
+
+    try await recordCapture(with: model)
+
+    #expect(model.captures.count == 2)
+    #expect(model.captures.first { $0.id == damaged.id }?.damagedFiles == [.metadata])
+  }
+
   @Test func theFinalPassRunsFromMemoryAndNoAudioIsWritten() async throws {
     let model = model(FakeRecognizer(), microphone: FakeMicrophone())
     await model.load()
@@ -537,6 +656,50 @@ struct CaptureModelTests {
     let markdown = try String(
       contentsOf: directory.appending(path: "\(capture.id)/capture.md"), encoding: .utf8)
     #expect(markdown.contains("[0:01] Exported."))
+  }
+
+  @Test func theTextOfADamagedCaptureCannotBeCorrectedOrPutBack() async throws {
+    let (earlier, recorded) = try await modelWithTranscript()
+    correct(recorded, in: earlier)
+    #expect(earlier.finishTranscriptEdit())
+    try Data("cut short".utf8).write(to: recorded.folder.appending(path: "capture.json"))
+    let markdown = recorded.folder.appending(path: "capture.md")
+    let before = try Data(contentsOf: markdown)
+
+    let model = model(FakeRecognizer())
+    await model.load()
+    let capture = try #require(model.captures.first)
+    #expect(capture.entries == [corrected])
+    // The timeline offers a correction only for text that has a raw text.
+    #expect(model.rawText(at: 1, in: capture) == nil)
+    model.restoreRawText(at: 1, in: capture)
+
+    #expect(model.captures.first?.entries == [corrected])
+    #expect(try Data(contentsOf: markdown) == before)
+  }
+
+  @Test(arguments: ["capture.json", "entries.json"])
+  func anOpenCorrectionEndsWhenItsCaptureIsDamaged(file: String) async throws {
+    // Stop reads the folders again only after an unreadable list.
+    try FileManager.default.createDirectory(at: store.root, withIntermediateDirectories: true)
+    try FileManager.default.setAttributes([.posixPermissions: 0o300], ofItemAtPath: store.root.path)
+    let (model, capture) = try await modelWithTranscript()
+    try setWritable(true, store.root)
+    let recording = Task { await model.record() }
+    while model.quitRisk != .endOfRecording { try await Task.sleep(for: .milliseconds(5)) }
+    correct(capture, in: model)
+    try Data("cut short".utf8).write(to: capture.folder.appending(path: file))
+    let markdown = capture.folder.appending(path: "capture.md")
+    let before = try Data(contentsOf: markdown)
+
+    await model.stop()
+    await recording.value
+
+    #expect(model.transcriptEdit == nil)
+    let damaged = try #require(model.captures.first { $0.id == capture.id })
+    #expect(model.problem == .correctionDropped(time: 1, startedAt: damaged.startedAt))
+    #expect(model.finishTranscriptEdit())
+    #expect(try Data(contentsOf: markdown) == before)
   }
 
   @Test func aCorrectionThatCannotBeSavedStaysOpenUntilItIs() async throws {

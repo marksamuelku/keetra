@@ -48,6 +48,11 @@ time. The list is read from these folders; nothing else stores it.
 | `files/` | Copies of the files the person added |
 | `screenshots/` | Region screenshots, as PNG |
 
+A folder without `capture.json` isn't listed. When `capture.json` or `entries.json` can't be read,
+or `entries.json` is missing beside a `capture.md`, the capture is listed as damaged, and nothing in
+it can be added or changed
+(`docs/decisions/0009-damaged-captures-stay-listed.md`).
+
 Captures from before 2026-12-21 can also hold `audio.m4a`, `recording.caf` or `.transcript-pending`.
 Keetra leaves them as they are and doesn't read them.
 
@@ -77,7 +82,7 @@ save, the final pass saves the duration, and an added entry or a quit before tha
 **After a crash.** `entries.json` holds the live text, notes and files saved so far, and
 `capture.json` has no duration. The next launch lists the capture like any other. The only thing it
 repairs is a final transcript that was saved halfway: one still named `.transcript.json` is put in the
-timeline. A quit during a recording saves the live text and the duration first.
+timeline, unless the capture is damaged. A quit during a recording saves the live text and the duration first.
 
 **Adding.** A note or file gets the recording's current time, or the end of a finished capture. A file
 is first copied into the hidden `.copying/` folder beside the captures, then moved into `files/`, so a
@@ -111,7 +116,8 @@ When Keetra quits before the pass, the capture has no `transcript.json`, and its
 read-only.
 The open correction is held in `CaptureModel`, not in the view. It is saved when the person clicks
 elsewhere, opens another capture, starts another action, copies, exports or quits. When saving
-fails it stays open: quitting asks first, and closing the window brings it back.
+fails it stays open: quitting asks first, and closing the window brings it back. When the list is read
+again and its capture is damaged, it is closed without saving, with a notice.
 
 **Times.** Every entry counts from the moment the microphone runs. Notes and files take the length
 of the audio so far, and transcript text its place in that audio, so both skip the time no audio

@@ -38,6 +38,13 @@ struct EntryTests {
     #expect(capture.markdown().contains("File: `files/plan 2.txt`"))
   }
 
+  @Test func markdownGivesNoDateWhenItCannotBeRead() {
+    var capture = capture(entries: [Entry(time: 2, content: .star)])
+    capture.damagedFiles = [.metadata]
+
+    #expect(capture.markdown() == "# Capture, start date unknown\n\n[0:02] Starred\n")
+  }
+
   @Test(arguments: [
     ("```\nlet a = 1", "\n```"),
     ("````\n```\nlet a = 1\n```", "\n````"),

@@ -66,7 +66,7 @@ extension CaptureModel.Problem {
     case .cannotSave: "This capture isn't finished"
     case .cannotReadCaptures: "Keetra can't read your captures"
     case .cannotAddNote: "Your note wasn't added"
-    case .cannotEditTranscript: "Your correction wasn't saved"
+    case .cannotEditTranscript, .correctionDropped: "Your correction wasn't saved"
     case .cannotAddFiles(let reasons):
       reasons.count == 1 ? "A file wasn't added" : "\(reasons.count) files weren't added"
     case .cannotExport: "The folder wasn't exported"
@@ -103,6 +103,12 @@ extension CaptureModel.Problem {
       It is at \(time.timestamp) in the capture from \
       \(startedAt.formatted(date: .abbreviated, time: .shortened)). Check that your disk has free \
       space, then save it again. The raw transcript is kept.
+      """
+    case .correctionDropped(let time, let startedAt):
+      """
+      It was at \(time.timestamp) in the capture from \
+      \(startedAt.formatted(date: .abbreviated, time: .shortened)). A file of that capture is \
+      damaged, so its text can't be changed. The raw transcript is kept.
       """
     case .cannotAddFiles(let reasons):
       (reasons + ["The rest of the capture is kept."]).joined(separator: "\n")

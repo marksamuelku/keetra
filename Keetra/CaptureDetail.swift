@@ -24,11 +24,18 @@ struct CaptureDetail: View {
               }
             }
           }
+          if !capture.damagedFiles.isEmpty {
+            DamageNotice(
+              files: capture.damagedFiles, folder: capture.folder,
+              isTranscriptPending: model.transcriptStep(of: capture) != nil)
+          }
           if let step = model.transcriptStep(of: capture) {
             PendingBanner(step: step, modelStatus: model.speech.status) {
               Task { await model.retryTranscripts() }
             }
-          } else if !isRecording, !capture.entries.contains(where: \.isTranscript) {
+          } else if !isRecording, !capture.damagedFiles.contains(.entries),
+            !capture.entries.contains(where: \.isTranscript)
+          {
             Text("This capture has no transcript.")
               .font(.bodyText)
               .foregroundStyle(Color.onSurfaceMuted)
@@ -96,6 +103,65 @@ struct TimelineItem: Identifiable {
 
   static func items(of entries: [Entry]) -> [TimelineItem] {
     entries.enumerated().map { TimelineItem(index: $0, entry: $1) }
+  }
+}
+
+private struct DamageNotice: View {
+  let files: Set<Capture.DamagedFile>
+  let folder: URL
+  /// The recording's audio is only in memory then, so quitting loses it.
+  let isTranscriptPending: Bool
+
+  var body: some View {
+    HStack(alignment: .top, spacing: 16) {
+      Image(systemName: "exclamationmark.triangle").accessibilityHidden(true)
+      VStack(alignment: .leading, spacing: 4) {
+        Text(title).font(.titleText)
+        Text(advice).font(.bodySmall).foregroundStyle(Color.onSurfaceMuted)
+        Button("Show in Finder") {
+          // Not the file, which can be missing.
+          NSWorkspace.shared.open(folder)
+        }
+        .buttonStyle(CapsuleButtonStyle(kind: .record))
+        .padding(.top, 8)
+      }
+    }
+    .padding(16)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .background(Color.surface, in: .rect(cornerRadius: 12))
+    .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Color.outlineStrong) }
+  }
+
+  private var title: String {
+    if files.count > 1 {
+      "Keetra can't read this capture's details"
+    } else if files.contains(.metadata) {
+      "Keetra can't read this capture's date and length"
+    } else {
+      "Keetra can't read this capture's timeline"
+    }
+  }
+
+  private var advice: String {
+    let names = files.map(\.rawValue).sorted().formatted(.list(type: .and))
+    let damage = files.count > 1 ? "\(names) files are" : "\(names) file is"
+    let states =
+      files.contains(.entries) ? "missing, damaged or locked" : "damaged or locked"
+    let date = files.contains(.metadata) ? ", so the date above is when its folder was created" : ""
+    let restore = files.count > 1 ? "Restore the files" : "Restore the file"
+    // Names no button: the pending banner below has a different one, or none, in each of its states.
+    let next =
+      isTranscriptPending
+      ? """
+      \(restore) from a backup. Don't quit Keetra until the final transcript is done, or it is lost.
+      """ : "\(restore) from a backup, then reopen Keetra."
+    let text =
+      files.contains(.entries)
+      ? " The capture.md file in the same folder may still have the text." : ""
+    return """
+      Its \(damage) \(states)\(date). You can't change this capture until that is fixed. \
+      \(next)\(text)
+      """
   }
 }
 

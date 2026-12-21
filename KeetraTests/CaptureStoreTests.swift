@@ -35,6 +35,20 @@ struct CaptureStoreTests {
     #expect(try files(in: capture) == ["capture.json"])
   }
 
+  @Test func listsACaptureWithDamagedMetadataByItsFoldersDate() async throws {
+    let capture = try store.create(startedAt: startedAt)
+    let entry = Entry(time: 1, content: .note(text: "a"))
+    _ = try store.add(entry, to: capture)
+    try Data("cut short".utf8).write(to: capture.folder.appending(path: "capture.json"))
+    try FileManager.default.setAttributes(
+      [.creationDate: startedAt], ofItemAtPath: capture.folder.path)
+
+    let listed = try #require(try await store.captures().first)
+    #expect(listed.damagedFiles == [.metadata])
+    #expect(listed.startedAt == startedAt)
+    #expect(listed.entries == [entry])
+  }
+
   @Test func skipsFoldersThatAreNotCaptures() async throws {
     try FileManager.default.createDirectory(
       at: store.root.appending(path: "Other"), withIntermediateDirectories: true)
@@ -109,6 +123,25 @@ struct CaptureStoreTests {
 
     #expect(
       try files(in: capture) == ["capture.json", "capture.md", "entries.json", "transcript.json"])
+  }
+
+  @Test(arguments: ["capture.json", "entries.json"])
+  func aHalfSavedTranscriptWaitsUntilADamagedCaptureIsRepaired(file: String) async throws {
+    let capture = try store.create(startedAt: startedAt)
+    try store.saveChunks([Entry(time: 0, content: .transcript(text: "chunk"))], to: capture)
+    let final = Entry(time: 0, content: .transcript(text: "Final."))
+    try JSONEncoder().encode([final])
+      .write(to: capture.folder.appending(path: ".transcript.json"))
+    let damaged = capture.folder.appending(path: file)
+    let good = try Data(contentsOf: damaged)
+    try Data("cut short".utf8).write(to: damaged)
+    let before = try contents(of: capture)
+
+    #expect(try await store.captures().first?.damagedFiles.isEmpty == false)
+    #expect(try contents(of: capture) == before)
+
+    try good.write(to: damaged)
+    #expect(try await store.captures().first?.entries == [final])
   }
 
   @Test func aCorrectionKeepsItsTimeAndTheRawTranscript() async throws {
@@ -367,13 +400,28 @@ struct CaptureStoreTests {
     }
   }
 
+  @Test func aCaptureWhoseEntriesWereRemovedIsDamaged() async throws {
+    let capture = try store.create(startedAt: startedAt)
+    let note = Entry(time: 1, content: .note(text: "a"))
+    _ = try store.add(note, to: capture)
+    try FileManager.default.removeItem(at: capture.folder.appending(path: "entries.json"))
+    let markdown = capture.folder.appending(path: "capture.md")
+    let before = try Data(contentsOf: markdown)
+
+    #expect(try await store.captures().first?.damagedFiles == [.entries])
+    #expect(throws: CocoaError.self) { try store.add(note, to: capture) }
+    #expect(try Data(contentsOf: markdown) == before)
+  }
+
   @Test(arguments: ["cut short", #"[{"time": 1e300, "content": {"note": {"text": "a"}}}]"#])
   func neverOverwritesEntriesItCannotRead(contents: String) async throws {
     let capture = try store.create(startedAt: startedAt)
     let file = capture.folder.appending(path: "entries.json")
     try Data(contents.utf8).write(to: file)
 
-    #expect(try await store.captures().isEmpty)
+    let listed = try #require(try await store.captures().first)
+    #expect(listed.damagedFiles == [.entries])
+    #expect(listed.startedAt == startedAt)
     #expect(throws: (any Error).self) {
       try store.add(Entry(time: 1, content: .note(text: "a")), to: capture)
     }
@@ -411,6 +459,13 @@ struct CaptureStoreTests {
   private func filesAdded(to capture: Capture) throws -> [String] {
     try FileManager.default
       .contentsOfDirectory(atPath: capture.folder.appending(path: "files").path).sorted()
+  }
+
+  private func contents(of capture: Capture) throws -> [String: Data] {
+    try Dictionary(
+      uniqueKeysWithValues: files(in: capture).map {
+        ($0, try Data(contentsOf: capture.folder.appending(path: $0)))
+      })
   }
 
   private func files(in capture: Capture) throws -> [String] {
