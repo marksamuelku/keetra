@@ -107,9 +107,9 @@ struct MainView: View {
         """
       case .unsavedText:
         """
-        Keetra couldn't save some of the text, so it can be lost. Check that your disk has free \
-        space before you quit. Keetra doesn't save audio, so anything not transcribed yet will be \
-        lost.
+        Keetra couldn't save some of the text, so it can be lost. Before you quit, check that your \
+        disk has free space and that no capture is marked as damaged. Keetra doesn't save audio, so \
+        anything not transcribed yet will be lost.
         """
       case nil: ""
       }

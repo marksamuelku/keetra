@@ -15,24 +15,34 @@ final class CaptureModel {
     case saving
   }
 
+  /// Why something couldn't be saved in a capture, which decides what the person can do about it.
+  enum SaveFailure: Equatable {
+    case cannotWrite
+    case damagedFile
+
+    init(_ error: any Error) {
+      self = error is CaptureStore.UnreadableEntries ? .damagedFile : .cannotWrite
+    }
+  }
+
   enum Problem: Equatable {
     case permissionRefused(Permission)
     case noMicrophone
     case cannotStart
     case nothingRecorded
     case recordingInterrupted
-    case cannotSave
+    case cannotSave(SaveFailure)
     case cannotReadCaptures
-    case cannotAddNote
+    case cannotAddNote(SaveFailure)
     /// Says where the text is, because it can be in another capture than the one on screen.
-    case cannotEditTranscript(time: TimeInterval, startedAt: Date)
+    case cannotEditTranscript(time: TimeInterval, startedAt: Date, SaveFailure)
     /// The capture turned out to be damaged or gone, so the open correction was closed.
     case correctionDropped(time: TimeInterval, startedAt: Date)
     /// One message per file. Each names its file.
     case cannotAddFiles([String])
     case cannotExport(String)
-    case cannotAddScreenshot
-    case cannotStar
+    case cannotAddScreenshot(SaveFailure)
+    case cannotStar(SaveFailure)
     case hotkeysTaken(byTheMac: [KeyCombination], byAnotherApp: [KeyCombination])
     case cannotSearch
   }
@@ -58,7 +68,8 @@ final class CaptureModel {
 
   /// A recording that has stopped. Its audio exists only here, until the final pass has run.
   private struct PendingTranscript {
-    let capture: Capture
+    /// With the live text, and everything added since.
+    var capture: Capture
     let duration: TimeInterval
     let samples: [Float]
     /// Whether the live text and the length are on disk.
@@ -228,7 +239,7 @@ final class CaptureModel {
       isSavingChunksFailing = false
       phase = .recording
       onStart()
-      following = Task { await followSpeech(in: capture, audio: recorder.audio) }
+      following = Task { await followSpeech(in: capture.id, audio: recorder.audio) }
       // The recording loads the model, which captures from a failed load still wait for.
       Task { await transcribePending() }
     } catch {
@@ -273,9 +284,11 @@ final class CaptureModel {
     isSavingChunksFailing = false
     clearSaveNotice()
     showStopped(listed)
-    // After it, because this matters more than a dropped correction. A damaged capture says itself
-    // what is wrong.
-    if !isSaved, listed.damagedFiles.isEmpty { problem = .cannotSave }
+    // After it, because this matters more than a dropped correction. Also for a damaged capture: the
+    // HUD shows only the notice.
+    if !isSaved {
+      problem = .cannotSave(listed.damagedFiles.isEmpty ? .cannotWrite : .damagedFile)
+    }
     // The person may have opened another capture during the save, and be writing a note in it.
     if selection == nil { selection = capture.id }
     phase = .idle
@@ -330,6 +343,8 @@ final class CaptureModel {
 
   /// Downloads the model again if that failed, and runs the final passes that failed.
   func retryTranscripts() async {
+    // First, because nothing below runs when the model can't load.
+    checkPendingFiles()
     for index in pending.indices { pending[index].hasFailed = false }
     // `speech.status` shows a failure, and the pending captures would load the model again at once.
     guard (try? await speech.use { _ in }) != nil else { return }
@@ -358,7 +373,7 @@ final class CaptureModel {
       return true
     } catch {
       logger.error("Couldn't add a note: \(error)")
-      problem = .cannotAddNote
+      problem = .cannotAddNote(SaveFailure(error))
       return false
     }
   }
@@ -434,7 +449,8 @@ final class CaptureModel {
       return true
     } catch {
       logger.error("Couldn't save corrected transcript text: \(error)")
-      problem = .cannotEditTranscript(time: time, startedAt: capture.startedAt)
+      problem = .cannotEditTranscript(
+        time: time, startedAt: capture.startedAt, SaveFailure(error))
       return false
     }
   }
@@ -513,7 +529,7 @@ final class CaptureModel {
       return true
     } catch {
       logger.error("Couldn't add a screenshot: \(error)")
-      problem = .cannotAddScreenshot
+      problem = .cannotAddScreenshot(SaveFailure(error))
       return false
     }
   }
@@ -527,7 +543,7 @@ final class CaptureModel {
       return true
     } catch {
       logger.error("Couldn't add a star: \(error)")
-      problem = .cannotStar
+      problem = .cannotStar(SaveFailure(error))
       return false
     }
   }
@@ -590,13 +606,16 @@ final class CaptureModel {
   }
 
   private func add(_ entry: Entry, to capture: Capture) throws {
-    // Or the entries on disk, which the list takes below, would miss the live text.
-    if let index = pending.firstIndex(where: { $0.capture.id == capture.id && !$0.isSaved }) {
-      _ = try saveRecording(pending[index].capture, duration: pending[index].duration)
-      pending[index].isSaved = true
-      clearSaveNotice()
+    // Or the entries on disk, which are taken below, could miss some that Keetra holds: Stop couldn't
+    // save them, or the person restored an older file. `capture` can be from before a long copy.
+    let waiting = pending.firstIndex { $0.capture.id == capture.id }
+    if let waiting {
+      _ = try savePending(at: waiting)
+    } else if let recording = current?.capture, recording.id == capture.id {
+      try saveChunks(to: recording)
     }
     let entries = try store.add(entry, to: capture)
+    if let waiting { pending[waiting].capture.entries = entries }
     if capture.id == current?.capture.id {
       current?.capture.entries = entries
     } else if let index = captures.firstIndex(where: { $0.id == capture.id }) {
@@ -610,26 +629,43 @@ final class CaptureModel {
     return try store.saveChunks(capture.entries.filter(\.isTranscript), to: capture)
   }
 
+  /// Saves the live text and the length of a recording that waits for its final pass. Returns all of
+  /// the capture's entries.
+  private func savePending(at index: Int) throws -> [Entry] {
+    // Or a quit after a failure here would neither warn nor try again.
+    pending[index].isSaved = false
+    let entries = try saveRecording(pending[index].capture, duration: pending[index].duration)
+    pending[index].isSaved = true
+    clearSaveNotice()
+    return entries
+  }
+
   /// Takes the notice away once every recording is on disk.
   private func clearSaveNotice() {
-    if problem == .cannotSave, !isSavingChunksFailing, !hasUnsavedText { problem = nil }
+    if case .cannotSave = problem, !isSavingChunksFailing, !hasUnsavedText { problem = nil }
+  }
+
+  /// Saves the live text of the current recording, and what was added to it.
+  private func saveChunks(to recording: Capture) throws {
+    try store.saveChunks(chunks, to: recording)
+    hasSavedChunks = !chunks.isEmpty
+    isSavingChunksFailing = false
+    clearSaveNotice()
   }
 
   /// Saves the live text as it changes, because it is all that a crash leaves of the recording.
-  private func followSpeech(in capture: Capture, audio: RecordedAudio) async {
+  private func followSpeech(in id: Capture.ID, audio: RecordedAudio) async {
     do {
       try await speech.follow(audio) { [weak self] words in
-        guard let self, current?.capture.id == capture.id else { return }
+        // Read again, because it holds what was added since.
+        guard let self, let capture = current?.capture, capture.id == id else { return }
         chunks = .transcript(from: words)
         do {
-          try store.saveChunks(chunks, to: capture)
-          hasSavedChunks = !chunks.isEmpty
-          isSavingChunksFailing = false
-          clearSaveNotice()
+          try saveChunks(to: capture)
         } catch {
           // The next update saves them all again, so only the first failure shows a notice.
           logger.error("Couldn't save the live chunks: \(error)")
-          if !isSavingChunksFailing { problem = .cannotSave }
+          if !isSavingChunksFailing { problem = .cannotSave(SaveFailure(error)) }
           isSavingChunksFailing = true
         }
       }
@@ -659,7 +695,9 @@ final class CaptureModel {
         }
         if !next.isSaved { try store.finish(capture, duration: next.duration) }
         let transcript = [Entry].transcript(from: words)
-        let entries = try store.saveTranscript(transcript, to: capture)
+        // Not `capture`, which misses what was added during the pass.
+        let latest = pending.first { $0.capture.id == capture.id }?.capture ?? capture
+        let entries = try store.saveTranscript(transcript, to: latest)
         if let index = captures.firstIndex(where: { $0.id == capture.id }) {
           captures[index].entries = entries
           captures[index].rawTranscript = transcript
@@ -681,10 +719,27 @@ final class CaptureModel {
     }
   }
 
+  /// Looks again at the captures that wait for their final pass. The pass looks too, but it
+  /// can't run while the model doesn't load.
+  func checkPendingFiles() {
+    for transcript in pending { checkDamage(of: transcript.capture) }
+  }
+
   /// A person can repair or damage a file while the capture waits for its final pass.
   private func checkDamage(of capture: Capture) {
     guard let index = captures.firstIndex(where: { $0.id == capture.id }) else { return }
+    let wasDamaged = !captures[index].damagedFiles.isEmpty
     captures[index].damagedFiles = store.damagedFiles(in: capture.folder)
+    guard wasDamaged, captures[index].damagedFiles.isEmpty,
+      let waiting = pending.firstIndex(where: { $0.capture.id == capture.id })
+    else { return }
+    // The restored file can be older than the recording's live text.
+    do {
+      captures[index].entries = try savePending(at: waiting)
+    } catch {
+      logger.error("Couldn't save a repaired capture: \(error)")
+      problem = .cannotSave(SaveFailure(error))
+    }
   }
 
   /// Returns once the first audio has arrived.

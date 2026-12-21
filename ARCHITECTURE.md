@@ -47,7 +47,8 @@ time. The list is read from these folders; nothing else stores it.
 | `capture.json` | `startedAt`, and `duration` in seconds once the recording has stopped |
 | `entries.json` | The timeline's entries in time order. Missing until the first one is added or the recording stops |
 | `capture.md` | The same entries as Markdown, with paths relative to the folder. Written from `entries.json` and never read back (`docs/decisions/0003-entries-in-json.md`) |
-| `transcript.json` | The raw transcript: the final pass's entries, in the same format. Never changed after it is written. Named `.transcript.json` until the timeline holds it |
+| `transcript.json` | The raw transcript: the final pass's entries, in the same format. Never changed after it is written |
+| `.transcript.json` | The whole timeline with the final transcript, from the start of its save until `entries.json` and `transcript.json` hold it |
 | `files/` | Copies of the files the person added |
 | `screenshots/` | Region screenshots, as PNG |
 
@@ -97,8 +98,10 @@ save, the final pass saves the duration, and an added entry or a quit before tha
 
 **After a crash.** `entries.json` holds the live text, notes and files saved so far, and
 `capture.json` has no duration. The next launch lists the capture like any other. The only thing it
-repairs is a final transcript that was saved halfway: one still named `.transcript.json` is put in the
-timeline, unless the capture is damaged. A quit during a recording saves the live text and the duration first.
+repairs is a final transcript that was saved halfway: the entries in `.transcript.json` are put in
+the timeline, with the notes and stars that a restored `entries.json` misses. In a damaged capture
+it waits for the first launch after a repair. A quit during a recording saves the live text and the
+duration first.
 
 **Adding.** A note or file gets the recording's current time, or the end of a finished capture. A file
 is first copied into the hidden `.copying/` folder beside the captures, then moved into `files/`, so a
@@ -122,11 +125,20 @@ and the Welcome window's Permissions screen reads both every second.
 
 **Final pass.** `CaptureModel` holds the samples of every stopped recording until they are
 transcribed, newest first: after Stop, when a recording starts (it loads the model), and when a
-person retries. The transcript is written to `.transcript.json` first, then `capture.md` and
-`entries.json`, where the new entries replace the chunks. Then `.transcript.json` is renamed to
-`transcript.json`, and the samples are dropped. Without a model, or when the pass
-fails, the samples and the chunks stay until Keetra quits. While samples wait, closing the window or
-quitting asks first. The question also says when Stop couldn't save the live text.
+person retries. The timeline with the transcript is written to `.transcript.json` first, then
+`capture.md` and `entries.json`, where the new entries replace the chunks. Then `transcript.json` is
+written, `.transcript.json` is deleted, and the samples are dropped. When `entries.json` is damaged,
+`.transcript.json` is still written, so a quit keeps the transcript and the notes. Without a model,
+or when the pass fails, the samples and the chunks stay until Keetra quits. While samples wait,
+closing the window or quitting asks first. The question also says when Stop couldn't save the live
+text.
+
+**Repairs.** The files of a capture that waits for its final pass are checked again when Keetra
+becomes active and when a person retries, also without a model. Once damaged files can be read, the
+live text and duration are saved again. A restored `entries.json` can be older than what Keetra
+holds, so while a capture records or waits for its final pass, every save also writes the notes,
+files, screenshots and stars in memory that the file misses. In a finished capture the folder decides
+(`docs/decisions/0013-repairs-are-noticed-while-open.md`).
 
 **Correcting.** Once the final pass is done, a person can change a transcript entry's text. The new
 text replaces that entry's text in `entries.json`, and `capture.md` is written again; the time stays.
