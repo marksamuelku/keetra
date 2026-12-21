@@ -25,7 +25,9 @@ struct CaptureDetail: View {
             }
           }
           if let file = capture.damagedFile {
-            DamageNotice(file: file, folder: capture.folder)
+            DamageNotice(
+              file: file, folder: capture.folder,
+              isTranscriptPending: model.transcriptStep(of: capture) != nil)
           }
           if let step = model.transcriptStep(of: capture) {
             PendingBanner(step: step, modelStatus: model.speech.status) {
@@ -107,6 +109,8 @@ struct TimelineItem: Identifiable {
 private struct DamageNotice: View {
   let file: Capture.DamagedFile
   let folder: URL
+  /// The recording's audio is only in memory then, so quitting loses it.
+  let isTranscriptPending: Bool
 
   var body: some View {
     HStack(alignment: .top, spacing: 16) {
@@ -139,13 +143,29 @@ private struct DamageNotice: View {
     case .metadata:
       """
       Its capture.json file is damaged or locked, so the date above is when its folder was created. You can't \
-      add to this capture until that is fixed. Restore the file from a backup, then reopen Keetra.
+      add to this capture until that is fixed. \(repair)
       """
     case .entries:
       """
       Its entries.json file is damaged or locked. You can't add to this capture until that is fixed. \
-      Restore the file from a backup, then reopen Keetra. The capture.md file beside it may still have \
+      \(repair) The capture.md file beside it may still have \
       the text.
+      """
+    }
+  }
+
+  private var repair: String {
+    if !isTranscriptPending {
+      "Restore the file from a backup, then reopen Keetra."
+    } else if file == .entries {
+      """
+      Restore the file from a backup, then click Transcribe again. Don't quit Keetra before that, or \
+      the final transcript is lost.
+      """
+    } else {
+      """
+      Restore the file from a backup. Reopen Keetra only once the transcript below is done, or it is \
+      lost.
       """
     }
   }
