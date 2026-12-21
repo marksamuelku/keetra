@@ -28,6 +28,7 @@ what a person could still restore.
 ## Consequences
 
 - A folder copied from another place can show the date of the copy while its `capture.json` is damaged.
-- A repaired file is read at the next launch, or when the next recording stops.
+- A repaired file is read at the next launch, or when the capture's waiting final pass runs again.
+- A transcript that was saved only halfway stays that way until the capture is repaired.
 - A folder whose `capture.json` is missing is still not listed: it can't be told from a folder that
   isn't a capture.

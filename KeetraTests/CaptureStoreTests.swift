@@ -104,6 +104,46 @@ struct CaptureStoreTests {
     #expect(markdown == listed.markdown() && markdown.contains("[0:00] Final."))
   }
 
+  @Test func aTranscriptSavedOnlyHalfwayReachesTheTimelineAtTheNextLaunch() async throws {
+    let capture = try store.create(startedAt: startedAt)
+    let note = Entry(time: 1, content: .note(text: "a"))
+    _ = try store.add(note, to: capture)
+    try store.saveChunks([Entry(time: 0, content: .transcript(text: "chunk"))], to: capture)
+    let final = Entry(time: 0, content: .transcript(text: "Final."))
+    let entries = capture.folder.appending(path: "entries.json").path
+    try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: entries)
+    #expect(throws: (any Error).self) { try store.saveTranscript([final], to: capture) }
+    try FileManager.default.setAttributes([.immutable: false], ofItemAtPath: entries)
+
+    // The second read shows what the first one saved.
+    for _ in 0..<2 {
+      let listed = try #require(try await store.captures().first)
+      #expect(listed.entries == [final, note] && listed.rawTranscript == [final])
+    }
+
+    #expect(
+      try files(in: capture) == ["capture.json", "capture.md", "entries.json", "transcript.json"])
+  }
+
+  @Test(arguments: ["capture.json", "entries.json"])
+  func aHalfSavedTranscriptWaitsUntilADamagedCaptureIsRepaired(file: String) async throws {
+    let capture = try store.create(startedAt: startedAt)
+    try store.saveChunks([Entry(time: 0, content: .transcript(text: "chunk"))], to: capture)
+    let final = Entry(time: 0, content: .transcript(text: "Final."))
+    try JSONEncoder().encode([final])
+      .write(to: capture.folder.appending(path: ".transcript.json"))
+    let damaged = capture.folder.appending(path: file)
+    let good = try Data(contentsOf: damaged)
+    try Data("cut short".utf8).write(to: damaged)
+    let before = try contents(of: capture)
+
+    #expect(try await store.captures().first?.damagedFiles.isEmpty == false)
+    #expect(try contents(of: capture) == before)
+
+    try good.write(to: damaged)
+    #expect(try await store.captures().first?.entries == [final])
+  }
+
   @Test func aCorrectionKeepsItsTimeAndTheRawTranscript() async throws {
     let capture = try store.create(startedAt: startedAt)
     let raw = [
@@ -419,6 +459,13 @@ struct CaptureStoreTests {
   private func filesAdded(to capture: Capture) throws -> [String] {
     try FileManager.default
       .contentsOfDirectory(atPath: capture.folder.appending(path: "files").path).sorted()
+  }
+
+  private func contents(of capture: Capture) throws -> [String: Data] {
+    try Dictionary(
+      uniqueKeysWithValues: files(in: capture).map {
+        ($0, try Data(contentsOf: capture.folder.appending(path: $0)))
+      })
   }
 
   private func files(in capture: Capture) throws -> [String] {

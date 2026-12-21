@@ -124,7 +124,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
     return .terminateCancel
   }
 
-  func applicationWillTerminate(_ notification: Notification) { model.saveLengthBeforeQuit() }
+  func applicationWillTerminate(_ notification: Notification) { model.saveBeforeQuit() }
 
   func applicationDidUnhide(_ notification: Notification) {
     guard quitsOnUnhide else { return }
