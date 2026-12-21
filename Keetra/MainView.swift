@@ -62,7 +62,9 @@ struct MainView: View {
       let isAsking = NSApp.windows.contains { $0.attachedSheet != nil }
       // After this change is applied, or the answer could come before such a quit starts to wait.
       RunLoop.main.perform(inModes: [.common]) {
-        MainActor.assumeIsolated { NSApp.reply(toApplicationShouldTerminate: !isAsking) }
+        MainActor.assumeIsolated {
+          NSApp.reply(toApplicationShouldTerminate: !isAsking || NSApp.isQuittingForSystem)
+        }
       }
     }
   }

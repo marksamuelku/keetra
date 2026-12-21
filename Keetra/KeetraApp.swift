@@ -24,6 +24,15 @@ struct KeetraApp: App {
 /// The tests run inside the app.
 private let isTesting = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
 
+extension NSApplication {
+  /// Whether the quit that waits for an answer comes from a log out, restart or shutdown.
+  /// Cancelling it cancels that too.
+  var isQuittingForSystem: Bool {
+    NSAppleEventManager.shared().currentAppleEvent?
+      .attributeDescriptor(forKeyword: AEKeyword(kAEQuitReason)) != nil
+  }
+}
+
 @MainActor
 private final class AppDelegate: NSObject, NSApplicationDelegate {
   let model = CaptureModel(
@@ -68,10 +77,9 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
   /// SwiftUI skips the window's quit dialog while the app is hidden, so the quit starts again once
   /// the window is back.
   func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-    // Cancelling a quit that comes from a log out, restart or shutdown cancels that too.
-    let systemReason = NSAppleEventManager.shared().currentAppleEvent?
-      .attributeDescriptor(forKeyword: AEKeyword(kAEQuitReason))
-    guard model.quitRisk != nil, sender.isHidden, systemReason == nil else { return .terminateNow }
+    guard model.quitRisk != nil, sender.isHidden, !sender.isQuittingForSystem else {
+      return .terminateNow
+    }
     quitsOnUnhide = true
     sender.unhide(nil)
     return .terminateCancel
