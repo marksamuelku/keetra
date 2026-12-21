@@ -16,7 +16,6 @@ struct SettingsView: View {
           .foregroundStyle(Color.onSurfaceMuted)
       }
       .toggleStyle(.switch)
-      .listRowBackground(Color.surfaceCard)
       if let problem {
         HStack(spacing: 16) {
           Label(problem, systemImage: "exclamationmark.triangle")
@@ -29,12 +28,12 @@ struct SettingsView: View {
               .fixedSize()
           }
         }
-        .listRowBackground(Color.surfaceCard)
       }
     }
     .formStyle(.grouped)
     .scrollContentBackground(.hidden)
-    .background(Color.surface)
+    // The form ignores `listRowBackground` and draws its own row colour over this.
+    .background(Color.surfaceCard)
     .foregroundStyle(Color.onSurface)
     .tint(Color.accent)
     .frame(width: 560)
