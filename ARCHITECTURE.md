@@ -25,7 +25,7 @@ The sections below say what is planned; the ticket that builds a part moves it i
 | Search index | `Keetra/SearchIndex.swift` | The SQLite full-text index the list's search reads, and replacing it when it is damaged |
 | Entries | `Keetra/Entry.swift` | What a timeline entry is, and turning a capture into Markdown |
 | File drops | `Keetra/FileDropTarget.swift` | Files dropped anywhere on the window |
-| HUD | `Keetra/HUD.swift` | The floating bar, in a panel that never takes the focus and shows on every Space |
+| HUD | `Keetra/HUD.swift`, `Keetra/HUDPanel.swift`, `Keetra/HUDPosition.swift` | The line and its capsule, in a panel that never takes the focus and shows on every Space. A second panel beside it holds problems and the live text |
 | Permissions | `Keetra/Permission.swift`, `Keetra/PermissionHelper.swift` | Reading the Microphone and Screen Recording permissions, opening their System Settings pages, and the panel the person drags Keetra from |
 | Hotkeys | `Keetra/GlobalHotkeys.swift`, `Keetra/Hotkey.swift` | Registering the global hotkeys through Carbon, changing and saving them, and finding clashes with other apps and the Mac's own shortcuts |
 | Settings | `Keetra/SettingsView.swift`, `Keetra/HotkeySettings.swift` | The Settings window: launch at login through `SMAppService`, whose state is read from the system and not stored, and the hotkey recorder |
@@ -64,6 +64,9 @@ The speech model is in `~/Library/Application Support/Keetra/Models`.
 
 A hotkey the person changed or cleared is in the app's user defaults, one key each. One with its
 default keys isn't saved.
+
+The HUD's edge and its place along it are in the app's user defaults as `hud.position`, once the person
+has dragged it.
 
 Once the Welcome window is finished, skipped or closed, or a launch finds captures, the app's user
 defaults hold `welcomeCompleted`.
@@ -121,6 +124,11 @@ loaded isn't lost. Every update of the chunks is saved in `entries.json`.
 added. The image is then copied into `screenshots/` like a file. Without Screen Recording
 permission, a press shows a notice and opens its System Settings page, with the permission helper
 beside it.
+
+**HUD.** The panel is as small as what it shows, and grows when the pointer enters it, so everything
+around it stays clickable. It tells a drag from a click before its buttons get the events: after 4 pt,
+the button under the pointer is let go without being pressed. It moves to the display that holds the
+pointer when another app comes to the front, on a hotkey, and when the displays change.
 
 **Permissions.** Keetra reads a refused permission again each time it becomes active, and drops the
 notice once the permission is granted. The permission helper reads it every second while it is open,

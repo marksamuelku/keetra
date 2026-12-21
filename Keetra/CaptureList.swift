@@ -261,13 +261,14 @@ private struct NameField: View {
       .onExitCommand(perform: model.cancelRename)
       .onChange(of: isFocused) { if !isFocused { model.finishRename() } }
       .padding(.horizontal, 4)
-      .background {
+      .padding(.vertical, 3)
+      .background(Color.surfaceCard, in: .rect(cornerRadius: Radius.small))
+      .overlay {
         RoundedRectangle(cornerRadius: Radius.small)
-          .fill(Color.surfaceCard)
           .strokeBorder(Color(nsColor: .keyboardFocusIndicatorColor), lineWidth: 2)
-          .padding(.vertical, -3)
       }
       .padding(.horizontal, -4)
+      .padding(.vertical, -3)
       .foregroundStyle(Color.onSurface)
       .onAppear {
         // In the next update: asked for while the field is being added, SwiftUI drops the focus.

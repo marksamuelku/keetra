@@ -17,20 +17,32 @@ struct RecordingControls: View {
         }
       }
       .buttonStyle(ControlButtonStyle(kind: .inset))
-      HStack(spacing: 2) {
-        ForEach(0..<CaptureModel.levelCount, id: \.self) { index in
-          let missing = CaptureModel.levelCount - model.levels.count
-          let level = index < missing ? 0 : model.levels[index - missing]
-          Capsule().fill(Color.recording).frame(width: 3, height: 3 + 21 * CGFloat(level))
-        }
-      }
-      .frame(height: 24)
-      .accessibilityHidden(true)
+      LevelBars(model: model, count: CaptureModel.levelCount, height: 24)
       Text(model.recordedTime.timestamp)
         .font(.timer)
         .accessibilityLabel("Recording time")
         .accessibilityValue(model.recordedTime.timestamp)
     }
     .fixedSize()
+  }
+}
+
+/// The newest levels, at most `CaptureModel.levelCount` of them.
+struct LevelBars: View {
+  let model: CaptureModel
+  let count: Int
+  let height: CGFloat
+
+  var body: some View {
+    HStack(spacing: 2) {
+      ForEach(0..<count, id: \.self) { index in
+        let place = model.levels.count - count + index
+        let level = place < 0 ? 0 : model.levels[place]
+        Capsule().fill(Color.recording)
+          .frame(width: 3, height: 3 + (height - 3) * CGFloat(level))
+      }
+    }
+    .frame(height: height)
+    .accessibilityHidden(true)
   }
 }

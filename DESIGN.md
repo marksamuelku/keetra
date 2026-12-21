@@ -216,7 +216,8 @@ Both show "Paper stack": a voice note with three level bars, on top of another p
   It closes when the pointer leaves. Idle, it holds Record and Screenshot. While recording, it holds
   Stop, levels, the timer, a divider, Star and Screenshot. The buttons are icons with tooltips, which
   name the configured hotkey. The latest transcript text shows in a small panel beside the capsule,
-  on the side away from the screen's edge, and only while the capsule is open.
+  on the side away from the screen's edge, and only while the capsule is open. In the vertical capsule
+  the timer is 11 pt, and the seconds of an hour-long time go on a second line.
 - **HUD, position:** the person drags the line or the capsule. On release it moves to the nearest edge
   of that display. It is vertical at the left and right edges, and horizontal at the top and bottom.
   It keeps its edge and its place along it on every display and after a relaunch. It starts at the

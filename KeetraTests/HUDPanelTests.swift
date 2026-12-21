@@ -1,0 +1,134 @@
+import AppKit
+import Testing
+
+@testable import Keetra
+
+/// Drives a real panel with mouse events of its own. Nothing of it can be seen.
+@MainActor
+final class HUDPanelTests {
+  private let model: CaptureModel
+  private let panel: HUDPanel
+  private let mouse: Mouse
+  private let suite = UUID().uuidString
+  private let area: CGRect
+
+  private final class Mouse { var location = CGPoint.zero }
+
+  init() async throws {
+    area = try #require(NSScreen.screens.first).visibleFrame
+    let store = CaptureStore(
+      root: .temporaryDirectory.appending(path: "\(UUID().uuidString)/Captures"))
+    model = CaptureModel(
+      store: store, speech: SpeechModel(recognizer: FakeRecognizer(), idleTime: .seconds(60)),
+      microphone: RefusedMicrophone(), firstAudioLimit: .milliseconds(50))
+    await model.load()
+    let mouse = Mouse()
+    mouse.location = CGPoint(x: area.midX, y: area.midY)
+    self.mouse = mouse
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    panel = HUDPanel(model: model, hotkeys: GlobalHotkeys(defaults: defaults), defaults: defaults) {
+      mouse.location
+    }
+    // SwiftUI's buttons take no clicks in a window that isn't on screen.
+    panel.alphaValue = 0
+    panel.orderFrontRegardless()
+    try await settle()
+  }
+
+  isolated deinit {
+    panel.orderOut(nil)
+    UserDefaults.standard.removePersistentDomain(forName: suite)
+  }
+
+  @Test func theLineOpensUnderThePointerAndClosesBehindIt() async throws {
+    #expect(panel.frame.size == CGSize(width: 66, height: 19))
+    #expect(panel.frame.midX == area.midX.rounded() && panel.frame.minY == area.minY)
+
+    try await hover()
+    #expect(panel.state.isOpen && panel.frame.height == 38)
+    #expect(panel.frame.minY == area.minY)
+
+    mouse.location = CGPoint(x: area.midX, y: area.midY)
+    panel.mouseExited(with: try event(.mouseMoved))
+    try await settle()
+    #expect(!panel.state.isOpen && panel.frame.height == 19)
+  }
+
+  @Test func aClickPressesTheButtonAndDoesNotMoveTheHUD() async throws {
+    try await hover()
+    let frame = panel.frame
+
+    try click(at: recordButton, movingBy: CGVector(dx: 2, dy: 1))
+    try await settle()
+
+    // The refused microphone shows that Record was pressed.
+    #expect(model.problem == .permissionRefused(.microphone))
+    model.dismissProblem()
+    try await settle()
+    #expect(panel.frame == frame)
+  }
+
+  @Test func aDragFromAButtonMovesTheHUDAndPressesNothing() async throws {
+    try await hover()
+
+    try click(at: recordButton, movingBy: CGVector(dx: area.width / 2, dy: area.height / 4))
+    try await settle()
+
+    #expect(model.problem == nil && model.phase == .idle)
+    #expect(panel.state.edge == .right)
+    #expect(panel.frame.maxX == area.maxX && panel.frame.height > panel.frame.width)
+
+    // The next launch.
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    let next = HUDPanel(
+      model: model, hotkeys: GlobalHotkeys(defaults: defaults), defaults: defaults)
+    #expect(next.state.edge == .right)
+  }
+
+  @Test func aProblemOpensTheHUDUntilItIsDismissed() async throws {
+    model.showTakenHotkeys(byTheMac: [], byAnotherApp: [Hotkey.record.defaultKeys])
+    try await settle()
+    #expect(panel.frame.height == 38)
+
+    model.dismissProblem()
+    try await settle()
+    #expect(panel.frame.height == 19)
+  }
+
+  private var recordButton: CGPoint {
+    CGPoint(x: panel.frame.minX + 19, y: panel.frame.midY)
+  }
+
+  private func hover() async throws {
+    mouse.location = CGPoint(x: panel.frame.midX, y: panel.frame.midY)
+    panel.mouseEntered(with: try event(.mouseMoved))
+    try await settle()
+  }
+
+  private func click(at point: CGPoint, movingBy move: CGVector) throws {
+    mouse.location = point
+    panel.sendEvent(try event(.leftMouseDown))
+    for step in 1...10 {
+      mouse.location = CGPoint(
+        x: point.x + move.dx * CGFloat(step) / 10, y: point.y + move.dy * CGFloat(step) / 10)
+      panel.sendEvent(try event(.leftMouseDragged))
+    }
+    panel.sendEvent(try event(.leftMouseUp))
+  }
+
+  private func event(_ type: NSEvent.EventType) throws -> NSEvent {
+    try #require(
+      NSEvent.mouseEvent(
+        with: type, location: panel.convertPoint(fromScreen: mouse.location), modifierFlags: [],
+        timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: panel.windowNumber,
+        context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+  }
+
+  /// SwiftUI updates its views in a later turn of the run loop.
+  private func settle() async throws { try await Task.sleep(for: .milliseconds(200)) }
+}
+
+private struct RefusedMicrophone: Microphone {
+  func requestAccess() async -> Bool { false }
+  func start() async throws -> any Recording { throw CancellationError() }
+}
