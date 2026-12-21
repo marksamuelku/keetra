@@ -89,7 +89,7 @@ struct CaptureModelTests {
     #expect(model.problem == .nothingRecorded)
     #expect(model.phase == .idle)
     #expect(await microphone.recording.isStopped)
-    #expect(model.captures.isEmpty)
+    #expect(try await store.captures().isEmpty)
   }
 
   @Test func aNoteThatCannotBeSavedIsReported() async throws {
