@@ -29,6 +29,7 @@ The sections below say what is planned; the ticket that builds a part moves it i
 | Permissions | `Keetra/Permission.swift`, `Keetra/PermissionHelper.swift` | Reading the Microphone and Screen Recording permissions, opening their System Settings pages, and the panel the person drags Keetra from |
 | Hotkeys | `Keetra/GlobalHotkeys.swift`, `Keetra/Hotkey.swift` | Registering the global hotkeys through Carbon, changing and saving them, and finding clashes with other apps and the Mac's own shortcuts |
 | Settings | `Keetra/SettingsView.swift`, `Keetra/HotkeySettings.swift` | The Settings window: launch at login through `SMAppService`, whose state is read from the system and not stored, and the hotkey recorder |
+| Welcome window | `Keetra/WelcomeView.swift` | The Welcome, Permissions and Try It screens, and when they show |
 | Recorder | `Keetra/MicrophoneRecorder.swift`, `Keetra/RecordedAudio.swift` | The microphone, and holding its audio in memory |
 | Speech model | `Keetra/SpeechModel.swift`, `Keetra/Parakeet.swift` | When Parakeet is downloaded, loaded and unloaded, and running it through FluidAudio |
 | Transcript | `Keetra/Transcript.swift` | Grouping words into timeline entries |
@@ -63,6 +64,9 @@ The speech model is in `~/Library/Application Support/Keetra/Models`.
 A hotkey the person changed or cleared is in the app's user defaults, one key each. One with its
 default keys isn't saved.
 
+Once the Welcome window is finished, skipped or closed, or a launch finds captures, the app's user
+defaults hold `welcomeCompleted`.
+
 The search index is `~/Library/Application Support/Keetra/Search.sqlite`: one FTS5 row per capture,
 holding its transcript text, typed notes and file names. It holds nothing the folders don't, so it
 can be deleted at any time (`docs/decisions/0007-search-index.md`). A capture deleted in Finder is
@@ -77,6 +81,12 @@ erased from it when the next recording stops, or at the next launch.
 Planned: GitHub Releases, for Sparkle's appcast and app downloads.
 
 ## Flows
+
+**First launch.** The main window opens and starts the model's download. Once the captures are read,
+the Welcome window opens over it when there are none, they could be read, and `welcomeCompleted` isn't
+set. The main window stays open, because only it asks before a quit loses a recording. Quitting from
+the Welcome window doesn't complete it, because macOS can quit and reopen Keetra after a Screen
+Recording grant.
 
 **Recording.** Record creates the folder and `capture.json`, then the microphone's buffers are
 converted to 16 kHz mono and kept in memory (`RecordedAudio`), about 230 MB an hour. No audio is
@@ -106,7 +116,8 @@ permission, a press shows a notice and opens its System Settings page, with the 
 beside it.
 
 **Permissions.** Keetra reads a refused permission again each time it becomes active, and drops the
-notice once the permission is granted. The permission helper reads it every second while it is open.
+notice once the permission is granted. The permission helper reads it every second while it is open,
+and the Welcome window's Permissions screen reads both every second.
 
 **Final pass.** `CaptureModel` holds the samples of every stopped recording until they are
 transcribed, newest first: after Stop, when a recording starts (it loads the model), and when a

@@ -341,6 +341,15 @@ final class CaptureModel {
     if case .permissionRefused(let permission) = problem, isGranted(permission) { problem = nil }
   }
 
+  /// Whether pressing the hotkey now does what it is for.
+  func canAct(on hotkey: Hotkey, isGranted: (Permission) -> Bool) -> Bool {
+    switch hotkey {
+    case .record: isRecording || (phase == .idle && isGranted(.microphone))
+    case .screenshot: additionTarget != nil && isGranted(.screenRecording)
+    case .star: isRecording
+    }
+  }
+
   func search(_ text: String) {
     query = text
     findMatches()

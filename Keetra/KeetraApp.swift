@@ -4,6 +4,8 @@ import SwiftUI
 struct KeetraApp: App {
   @NSApplicationDelegateAdaptor private var delegate: AppDelegate
   @Environment(\.openWindow) private var openWindow
+  @AppStorage(WelcomeView.completedKey) private var isWelcomeCompleted = false
+  @State private var welcomeStarts = 0
 
   init() {
     Font.registerFraunces()
@@ -16,11 +18,38 @@ struct KeetraApp: App {
         .onAppear { delegate.openMainWindow = { openWindow(id: "main") } }
         .task {
           // Loading would download the speech model on every test run.
-          if !isTesting { await delegate.model.load() }
+          guard !isTesting else { return }
+          let model = delegate.model
+          await model.load()
+          // Or it would show once this person has deleted every capture.
+          if !model.captures.isEmpty { isWelcomeCompleted = true }
+          if WelcomeView.shows(
+            isCompleted: isWelcomeCompleted, hasCaptures: !model.captures.isEmpty,
+            isListUnreadable: model.isListUnreadable)
+          {
+            openWindow(id: "welcome")
+          }
         }
     }
     .windowStyle(.hiddenTitleBar)
     .defaultSize(width: 1200, height: 800)
+    .commands {
+      CommandGroup(after: .help) {
+        Button("Welcome to Keetra") {
+          welcomeStarts += 1
+          openWindow(id: "welcome")
+        }
+      }
+    }
+    Window("Welcome to Keetra", id: "welcome") {
+      WelcomeView(model: delegate.model, starts: welcomeStarts).environment(delegate.hotkeys)
+    }
+    .windowStyle(.hiddenTitleBar)
+    .windowResizability(.contentSize)
+    .defaultPosition(.center)
+    .defaultLaunchBehavior(.suppressed)
+    // Restored, one opened from Help would show again at the next launch.
+    .restorationBehavior(.disabled)
     Settings { SettingsView().environment(delegate.hotkeys) }
   }
 }
@@ -98,7 +127,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
       return event
     }
     // Keetra quits with its last window, and only the main window asks before a recording is lost. So
-    // Settings and the permission helper can't stay open without it.
+    // Settings, Welcome and the permission helper can't stay open without it.
     NotificationCenter.default.addObserver(
       forName: NSWindow.willCloseNotification, object: nil, queue: .main
     ) { notification in
@@ -114,8 +143,9 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
     let hud = HUDPanel(model: model, hotkeys: hotkeys)
     hud.orderFrontRegardless()
     self.hud = hud
-    hotkeys.start { [model] hotkey in
+    hotkeys.start { [model, hotkeys] hotkey in
       hud.moveToActiveDisplay()
+      if model.canAct(on: hotkey, isGranted: \.isGranted) { hotkeys.used.insert(hotkey) }
       switch hotkey {
       case .record:
         switch model.phase {

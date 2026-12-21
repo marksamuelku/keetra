@@ -996,6 +996,26 @@ struct CaptureModelTests {
     #expect(model.problem == .hotkeysTaken(byTheMac: [Hotkey.record.defaultKeys], byAnotherApp: []))
   }
 
+  @Test func aHotkeyActsOnlyWhenItsPermissionAndCaptureAreThere() async throws {
+    let model = model(FakeRecognizer(), microphone: FakeMicrophone())
+    let acting = { (granted: [Permission]) in
+      Hotkey.allCases.filter { model.canAct(on: $0, isGranted: granted.contains) }
+    }
+    #expect(acting([.microphone, .screenRecording]) == [])
+    await model.load()
+    #expect(acting([]) == [])
+    #expect(acting([.microphone, .screenRecording]) == [.record])
+
+    let recording = Task { await model.record() }
+    while !model.isRecording { try await Task.sleep(for: .milliseconds(5)) }
+    #expect(acting([.microphone]) == [.record, .star])
+    #expect(acting([.microphone, .screenRecording]) == Hotkey.allCases)
+
+    await model.stop()
+    await recording.value
+    #expect(acting([.microphone, .screenRecording]) == [.record, .screenshot])
+  }
+
   private func model(
     _ recognizer: FakeRecognizer, microphone: any Microphone = SilentMicrophone()
   ) -> CaptureModel {

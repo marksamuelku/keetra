@@ -33,6 +33,15 @@ struct GlobalHotkeysTests {
     #expect(relaunched.keys[.star] == nil)
   }
 
+  @Test func aClearedHotkeyIsNotWorking() {
+    let hotkeys = GlobalHotkeys(defaults: defaults)
+    defer { clear(hotkeys) }
+
+    #expect(hotkeys.set(nil, for: .star) == nil)
+
+    #expect(hotkeys.working == [.record, .screenshot])
+  }
+
   @Test func keysOfAnotherKeetraHotkeyAreRefused() {
     let hotkeys = GlobalHotkeys(defaults: defaults)
     defer { clear(hotkeys) }

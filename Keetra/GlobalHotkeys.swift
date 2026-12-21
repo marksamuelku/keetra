@@ -23,6 +23,8 @@ final class GlobalHotkeys {
   private(set) var usedByTheMac: [Hotkey] = []
   /// They are tried again until they are free.
   private(set) var usedByAnotherApp: [Hotkey] = []
+  /// The hotkeys whose press did something since the Welcome window last started.
+  var used: Set<Hotkey> = []
   /// While it is set, it gets the keys of a pressed hotkey, and the hotkey does nothing else.
   @ObservationIgnored var recorder: ((KeyCombination) -> Void)?
 
@@ -90,6 +92,13 @@ final class GlobalHotkeys {
           onClashChange()
         }
       }
+    }
+  }
+
+  /// The hotkeys that have keys nothing else uses.
+  var working: [Hotkey] {
+    Hotkey.allCases.filter {
+      keys[$0] != nil && !usedByTheMac.contains($0) && !usedByAnotherApp.contains($0)
     }
   }
 

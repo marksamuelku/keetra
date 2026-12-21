@@ -216,6 +216,20 @@ Both show "Paper stack": a voice note with three level bars, on top of another p
   draws its own rows, a shade off that colour. A row has a name, at most one line under it, and its
   control at the trailing end. A problem gets its own row below, with a warning triangle and the
   button that helps. Each group of settings is a toolbar tab: General and Hotkeys.
+- **Welcome window:** 720 × 540 pt on `surface-card`, not resizable, with a hidden title bar. It opens
+  over the main window.
+  - The header has the window's title in `title`, one 7 pt dot per screen, the current one in
+    `on-surface` and the others in `outline-strong`, and a borderless "Skip" at the trailing end.
+  - The footer is 64 pt high, with Back in `button-record`, except on the first screen, and one
+    `button-primary` per screen: "Get Started", "Continue", "Done". ↩ presses it.
+  - A screen has a `headline-lg` title and one line under it. Rows sit in a 520 pt wide `lg` box on
+    `surface` with an `outline` border. A row has a name and at most one short line.
+  - Welcome: the Keetra mark at 90 pt in `primary`, and the model status.
+  - Permissions: a row each for Microphone and Screen Recording, with "Granted" and a check mark, or a
+    button. Three `body-sm` lines under them say what stays on the Mac and what doesn't.
+  - Try It: a row per hotkey with its keys in mono, and a circle that becomes a filled check mark once
+    the hotkey has done something. A hotkey that is cleared or used elsewhere is left out. The model
+    status is under them.
 - **Hotkey recorder:** a `button-record` capsule at the trailing end of the hotkey's row, with the keys
   in mono, or "Record hotkey" when there are none. A click turns it into "Type hotkey…" with a
   `primary` outline until the next keys, Escape or a click elsewhere. To its left, "Clear hotkey" and,
