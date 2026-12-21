@@ -267,14 +267,15 @@ final class CaptureModel {
     // Only the listed copy is marked: the final pass still knows the start, and writes it.
     var listed = capture
     listed.damagedFiles = store.damagedFiles(in: capture.folder)
-    // A damaged capture says itself what is wrong.
-    if !isSaved, listed.damagedFiles.isEmpty { problem = .cannotSave }
     pending.append(
       PendingTranscript(
         capture: capture, duration: duration, samples: recorder.audio.samples, isSaved: isSaved))
     isSavingChunksFailing = false
     clearSaveNotice()
     showStopped(listed)
+    // After it, because this matters more than a dropped correction. A damaged capture says itself
+    // what is wrong.
+    if !isSaved, listed.damagedFiles.isEmpty { problem = .cannotSave }
     // The person may have opened another capture during the save, and be writing a note in it.
     if selection == nil { selection = capture.id }
     phase = .idle

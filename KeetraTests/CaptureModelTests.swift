@@ -727,6 +727,22 @@ struct CaptureModelTests {
     #expect(model.problem == .correctionDropped(time: 1, startedAt: capture.startedAt))
   }
 
+  @Test func aRecordingThatCannotBeSavedMattersMoreThanADroppedCorrection() async throws {
+    let (model, capture) = try await modelWithTranscript()
+    let recording = Task { await model.record() }
+    while model.quitRisk != .endOfRecording { try await Task.sleep(for: .milliseconds(5)) }
+    correct(capture, in: model)
+    try FileManager.default.removeItem(at: capture.folder)
+    let folder = try #require(model.recordingCapture).folder
+    try setWritable(false, folder)
+    defer { try? setWritable(true, folder) }
+
+    await model.stop()
+    await recording.value
+
+    #expect(model.transcriptEdit == nil && model.problem == .cannotSave)
+  }
+
   @Test func aCorrectionThatCannotBeSavedStaysOpenUntilItIs() async throws {
     let (model, capture) = try await modelWithTranscript()
     let folder = capture.folder.path
