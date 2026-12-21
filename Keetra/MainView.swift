@@ -55,9 +55,15 @@ struct MainView: View {
       Text(quitMessage)
     }
     .onChange(of: model.quitRisk == nil) { _, isSafe in
+      guard isSafe else { return }
       // When the last transcript finishes under the quit dialog, SwiftUI closes the dialog but leaves
-      // the quit unanswered, and AppKit then ignores every later quit.
-      if isSafe { NSApp.reply(toApplicationShouldTerminate: false) }
+      // the quit unanswered, and AppKit then ignores every later quit. A quit can also arrive while
+      // SwiftUI still applies this change: it waits for a dialog that never opens, so it goes ahead.
+      let isAsking = NSApp.windows.contains { $0.attachedSheet != nil }
+      // After this change is applied, or the answer could come before such a quit starts to wait.
+      RunLoop.main.perform(inModes: [.common]) {
+        MainActor.assumeIsolated { NSApp.reply(toApplicationShouldTerminate: !isAsking) }
+      }
     }
   }
 
