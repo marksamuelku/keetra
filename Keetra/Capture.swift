@@ -8,6 +8,9 @@ struct Capture: Identifiable, Sendable {
   var duration: TimeInterval?
   /// In time order.
   var entries: [Entry] = []
+  /// The final pass's output, which corrections never change. Empty until the pass is done,
+  /// and when its file can't be read.
+  var rawTranscript: [Entry] = []
 
   var id: String { folder.lastPathComponent }
 }

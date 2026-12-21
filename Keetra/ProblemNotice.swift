@@ -66,6 +66,7 @@ extension CaptureModel.Problem {
     case .cannotSave: "This capture isn't finished"
     case .cannotReadCaptures: "Keetra can't read your captures"
     case .cannotAddNote: "Your note wasn't added"
+    case .cannotEditTranscript: "Your correction wasn't saved"
     case .cannotAddFiles(let reasons):
       reasons.count == 1 ? "A file wasn't added" : "\(reasons.count) files weren't added"
     case .cannotExport: "The folder wasn't exported"
@@ -75,6 +76,7 @@ extension CaptureModel.Problem {
     case .cannotStar: "The star wasn't added"
     case .hotkeysTaken(let hotkeys):
       hotkeys.count == 1 ? "Your Mac uses \(hotkeys[0].label)" : "Your Mac uses Keetra's hotkeys"
+    case .cannotSearch: "Search isn't working"
     }
   }
 
@@ -96,6 +98,12 @@ extension CaptureModel.Problem {
       "Check that you can open Library/Application Support/Keetra in Finder, then reopen Keetra."
     case .cannotAddNote:
       "Check that your disk has free space, then add it again. The rest of the capture is kept."
+    case .cannotEditTranscript(let time, let startedAt):
+      """
+      It is at \(time.timestamp) in the capture from \
+      \(startedAt.formatted(date: .abbreviated, time: .shortened)). Check that your disk has free \
+      space, then save it again. The raw transcript is kept.
+      """
     case .cannotAddFiles(let reasons):
       (reasons + ["The rest of the capture is kept."]).joined(separator: "\n")
     case .cannotExport(let reason): "\(reason) The capture itself is unchanged."
@@ -119,6 +127,8 @@ extension CaptureModel.Problem {
       \(hotkeys.map(\.label).formatted(.list(type: .and))). Turn it off, then reopen Keetra. \
       Until then, use the buttons in the floating bar.
       """
+    case .cannotSearch:
+      "Check that your disk has free space, then reopen Keetra. Your captures are unchanged."
     }
   }
 }

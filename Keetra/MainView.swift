@@ -50,7 +50,12 @@ struct MainView: View {
       model.isRecording ? "Stop recording and quit Keetra?" : "Quit before the transcript is done?",
       shouldPresent: model.quitRisk != nil
     ) {
-      Button(model.isRecording ? "Stop and Quit" : "Quit") {}
+      // Here too, because after this dialog SwiftUI quits without asking the app delegate.
+      Button(model.isRecording ? "Stop and Quit" : "Quit") {
+        if !model.finishTranscriptEditBeforeQuit() {
+          NSApp.reply(toApplicationShouldTerminate: false)
+        }
+      }
     } message: {
       Text(quitMessage)
     }
@@ -63,7 +68,13 @@ struct MainView: View {
       // After this change is applied, or the answer could come before such a quit starts to wait.
       RunLoop.main.perform(inModes: [.common]) {
         MainActor.assumeIsolated {
-          NSApp.reply(toApplicationShouldTerminate: !isAsking || NSApp.isQuittingForSystem)
+          // The question about a correction is open, and its answer also answers the quit.
+          guard NSApp.modalWindow == nil else { return }
+          let isForSystem = NSApp.isQuittingForSystem
+          // SwiftUI doesn't ask the app delegate about these quits, which would save the correction.
+          if isForSystem { model.finishTranscriptEdit() }
+          NSApp.reply(
+            toApplicationShouldTerminate: isForSystem || (!isAsking && model.transcriptEdit == nil))
         }
       }
     }

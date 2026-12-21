@@ -11,7 +11,7 @@ docs/decisions/, not here.
 
 One native macOS app with no server. Today it records the microphone into capture
 folders, transcribes them on the Mac, adds typed notes, files, screenshots and stars to them, lists
-them, and copies them as Markdown. Global hotkeys and the HUD do the same from any app.
+them, searches them, and copies them as Markdown. Global hotkeys and the HUD do the same from any app.
 The sections below say what is planned; the ticket that builds a part moves it into Parts.
 
 ## Parts
@@ -22,6 +22,7 @@ The sections below say what is planned; the ticket that builds a part moves it i
 | Theme | `Keetra/Theme.swift`, `Keetra/Fonts/` | `DESIGN.md`'s colour and type tokens, button styles, and the bundled Fraunces (OFL) |
 | Capture model | `Keetra/CaptureModel.swift` | What the window shows: the recording's state, the list, the selection and the current problem |
 | Capture store | `Keetra/CaptureStore.swift` | Reading, writing and exporting capture folders |
+| Search index | `Keetra/SearchIndex.swift` | The SQLite full-text index the list's search reads, and replacing it when it is damaged |
 | Entries | `Keetra/Entry.swift` | What a timeline entry is, and turning a capture into Markdown |
 | File drops | `Keetra/FileDropTarget.swift` | Files dropped anywhere on the window |
 | HUD | `Keetra/HUD.swift` | The floating bar, in a panel that never takes the focus and shows on every Space |
@@ -52,7 +53,10 @@ Keetra leaves them as they are and doesn't read them.
 
 The speech model is in `~/Library/Application Support/Keetra/Models`.
 
-Planned: a local SQLite index serves search and can be rebuilt from the folders.
+The search index is `~/Library/Application Support/Keetra/Search.sqlite`: one FTS5 row per capture,
+holding its transcript text, typed notes and file names. It holds nothing the folders don't, so it
+can be deleted at any time (`docs/decisions/0007-search-index.md`). A capture deleted in Finder is
+erased from it the next time Keetra reads the folders.
 
 ## External services
 
@@ -74,8 +78,10 @@ written to disk (`docs/decisions/0008-audio-stays-in-memory.md`). Stop adds the 
 A quit during a recording saves the duration first.
 
 **Adding.** A note or file gets the recording's current time, or the end of a finished capture. A file
-is first copied into `files/` under a hidden name, then renamed, so a copy that is cut off never looks
-complete. Then `capture.md` and, last, `entries.json` are written.
+is first copied into the hidden `.copying/` folder beside the captures, then moved into `files/`, so a
+copy cut off by a quit or a crash never looks complete and never ends up in an export. The next launch
+deletes it once the captures are listed, unless a file lock shows that another copy of the app is
+still copying. Then `capture.md` and, last, `entries.json` are written.
 
 **Live text.** While recording, `Parakeet` reads `RecordedAudio` as it grows and FluidAudio
 transcribes it in 3-second chunks. It starts from the beginning, so speech from before the model was
@@ -94,10 +100,24 @@ new entries replace the chunks. Then the samples are dropped. Without a model, o
 fails, the samples and the chunks stay until Keetra quits. While samples wait, closing the window or
 quitting asks first.
 
+**Correcting.** Once the final pass is done, a person can change a transcript entry's text. The new
+text replaces that entry's text in `entries.json`, and `capture.md` is written again; the time stays.
+`transcript.json` doesn't change, and putting an entry back copies its text from there, matched by
+time. Until the pass is done the text can't be changed, because the pass would replace it.
+When Keetra quits before the pass, the capture has no `transcript.json`, and its live text stays
+read-only.
+The open correction is held in `CaptureModel`, not in the view. It is saved when the person clicks
+elsewhere, opens another capture, starts another action, copies, exports or quits. When saving
+fails it stays open: quitting asks first, and closing the window brings it back.
+
 **Times.** Every entry counts from the moment the microphone runs. Notes and files take the length
 of the audio so far, and transcript text its place in that audio, so both skip the time no audio
-arrives, such as while the Mac sleeps.
+arrives, such as while the Mac sleeps. The recording timer shows the length of the audio too.
 `capture.json`'s `startedAt` is when the person pressed Record, which can be seconds earlier.
+
+**Search.** Every time the list changes, the index is brought in line with it: only the captures
+whose text changed are written. Typing runs a query on each change. A file that fails to open or to
+answer is deleted, made again and filled from the list in memory.
 
 **Model memory.** `SpeechModel` loads Parakeet for the first user, a recording or a final pass, and
 unloads it 5 minutes after the last one ends.

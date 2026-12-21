@@ -10,8 +10,10 @@ struct CaptureList: View {
         .accessibilityAddTraits(.isHeader)
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
+      SearchField(text: Binding(get: { model.query }, set: { model.search($0) }))
+        .padding([.horizontal, .bottom], 16)
       List(selection: $model.selection) {
-        ForEach(CaptureDay.grouping(model.captures)) { day in
+        ForEach(CaptureDay.grouping(model.listedCaptures)) { day in
           Section {
             ForEach(day.captures) { capture in
               CaptureRow(capture: capture, isSelected: capture.id == model.selection)
@@ -24,6 +26,14 @@ struct CaptureList: View {
         }
       }
       .scrollContentBackground(.hidden)
+      .overlay(alignment: .top) {
+        if model.hasNoMatches {
+          Text("No captures match “\(model.query)”")
+            .font(.bodySmall)
+            .foregroundStyle(Color.onSurfaceMuted)
+            .padding(16)
+        }
+      }
       Rectangle().fill(Color.outline).frame(height: 1)
       SpeechModelStatus(status: model.speech.status) {
         Task { await model.retryTranscripts() }
@@ -51,6 +61,50 @@ struct CaptureList: View {
     formatter.doesRelativeDateFormatting = true
     return formatter
   }()
+}
+
+/// Escape clears it, like the system's search fields.
+private struct SearchField: View {
+  @Binding var text: String
+  @FocusState private var isFocused: Bool
+
+  var body: some View {
+    HStack(spacing: 4) {
+      Image(systemName: "magnifyingglass")
+        .foregroundStyle(Color.onSurfaceMuted)
+        .accessibilityHidden(true)
+      TextField(
+        "Search", text: $text,
+        prompt: Text("Search").foregroundStyle(Color.onSurfaceMuted)
+      )
+      .textFieldStyle(.plain)
+      .accessibilityLabel("Search")
+      .font(.bodyText)
+      .focused($isFocused)
+      .onKeyPress(.escape) {
+        if text.isEmpty { return .ignored }
+        text = ""
+        return .handled
+      }
+      if !text.isEmpty {
+        Button {
+          text = ""
+        } label: {
+          Image(systemName: "xmark.circle.fill").accessibilityLabel("Clear search")
+        }
+        .buttonStyle(.borderless)
+        .foregroundStyle(Color.onSurfaceMuted)
+        .help("Clear search")
+      }
+    }
+    .padding(8)
+    .background(Color.surface, in: .rect(cornerRadius: 8))
+    .overlay {
+      RoundedRectangle(cornerRadius: 8).strokeBorder(
+        isFocused ? Color(nsColor: .keyboardFocusIndicatorColor) : Color.outline,
+        lineWidth: isFocused ? 3 : 1)
+    }
+  }
 }
 
 private struct CaptureRow: View {

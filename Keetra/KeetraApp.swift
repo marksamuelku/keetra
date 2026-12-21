@@ -3,6 +3,7 @@ import SwiftUI
 @main
 struct KeetraApp: App {
   @NSApplicationDelegateAdaptor private var delegate: AppDelegate
+  @Environment(\.openWindow) private var openWindow
 
   init() {
     Font.registerFraunces()
@@ -11,6 +12,7 @@ struct KeetraApp: App {
   var body: some Scene {
     Window("Keetra", id: "main") {
       MainView(model: delegate.model)
+        .onAppear { delegate.openMainWindow = { openWindow(id: "main") } }
         .task {
           // Loading would download the speech model on every test run.
           if !isTesting { await delegate.model.load() }
@@ -33,6 +35,24 @@ extension NSApplication {
   }
 }
 
+extension CaptureModel {
+  /// Asks before a correction that can't be saved is lost. Returns false when the person cancels the
+  /// quit, and keeps the correction open.
+  func finishTranscriptEditBeforeQuit() -> Bool {
+    if finishTranscriptEdit() { return true }
+    let alert = NSAlert()
+    alert.messageText = "Quit without saving your correction?"
+    alert.informativeText =
+      "Keetra couldn't save the transcript text you changed. If you quit now, the change is lost."
+    alert.addButton(withTitle: "Cancel")
+    alert.addButton(withTitle: "Quit Anyway").hasDestructiveAction = true
+    guard alert.runModal() == .alertSecondButtonReturn else { return false }
+    // Or the closed window comes back for it.
+    cancelTranscriptEdit()
+    return true
+  }
+}
+
 @MainActor
 private final class AppDelegate: NSObject, NSApplicationDelegate {
   let model = CaptureModel(
@@ -44,12 +64,25 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
     microphone: SystemMicrophone(),
     // A cold start of the microphone takes about 3 seconds.
     firstAudioLimit: .seconds(10))
+  var openMainWindow: (() -> Void)?
   private var quitsOnUnhide = false
   private var hud: HUDPanel?
 
   func applicationDidFinishLaunching(_ notification: Notification) {
     // A test run would take the person's hotkeys from the copy of Keetra they use.
     guard !isTesting else { return }
+    // SwiftUI takes the focus from a field only when the click lands on something that wants it.
+    NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [model] event in
+      MainActor.assumeIsolated {
+        // A panel, such as Spelling and Grammar, can act on the open field.
+        guard event.window?.canBecomeMain == true else { return }
+        let field = event.window?.firstResponder as? NSTextView
+        let isInField =
+          field.map { $0.bounds.contains($0.convert(event.locationInWindow, from: nil)) } ?? false
+        if !isInField { model.finishTranscriptEdit() }
+      }
+      return event
+    }
     let hud = HUDPanel(model: model)
     hud.orderFrontRegardless()
     self.hud = hud
@@ -74,9 +107,23 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
     if !usedByTheMac.isEmpty { model.showTakenHotkeys(usedByTheMac) }
   }
 
+  /// Asking here, before the quit starts, brings the window back with its notice. The quit's own alert
+  /// would be the last window by then: AppKit asks to quit again each time that one closes.
+  func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+    if model.finishTranscriptEdit() { return true }
+    // In the next update, once the window has finished closing.
+    DispatchQueue.main.async { [self] in openMainWindow?() }
+    return false
+  }
+
   /// SwiftUI skips the window's quit dialog while the app is hidden, so the quit starts again once
   /// the window is back.
   func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+    if sender.isQuittingForSystem {
+      model.finishTranscriptEdit()
+    } else if !model.finishTranscriptEditBeforeQuit() {
+      return .terminateCancel
+    }
     guard model.quitRisk != nil, sender.isHidden, !sender.isQuittingForSystem else {
       return .terminateNow
     }
