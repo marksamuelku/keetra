@@ -14,7 +14,7 @@ meaning changes. Alphabetical.
 | Export folder | Saving a copy of a capture's folder somewhere else. | share |
 | Final pass | The transcription of the whole recording after it stops, which replaces the chunks. | cleanup, reprocessing |
 | HUD | The horizontal floating bar at the bottom centre of the active display. | overlay, widget, pill |
-| Pending transcript | Audio that is saved but not transcribed yet, because the model isn't ready. | queued, processing |
+| Pending transcript | A recording that has stopped and waits for its final pass, such as while the model isn't ready. Its audio is only in memory. | queued, processing |
 | Raw transcript | The final pass's output, kept unchanged when the user edits the text. | original, backup |
 | Search index | The SQLite file the list's search reads. It is made from the capture folders, and can be deleted. | database, cache |
 | Speech model | The on-device model that turns audio into text. In v1 that is Parakeet TDT v3. | AI, engine |

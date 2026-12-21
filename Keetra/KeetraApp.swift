@@ -68,15 +68,16 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
   /// SwiftUI skips the window's quit dialog while the app is hidden, so the quit starts again once
   /// the window is back.
   func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-    // Cancelling a quit that comes from a log out, restart or shutdown cancels that too. The next
-    // launch recovers the audio.
+    // Cancelling a quit that comes from a log out, restart or shutdown cancels that too.
     let systemReason = NSAppleEventManager.shared().currentAppleEvent?
       .attributeDescriptor(forKeyword: AEKeyword(kAEQuitReason))
-    guard model.isRecording, sender.isHidden, systemReason == nil else { return .terminateNow }
+    guard model.quitRisk != nil, sender.isHidden, systemReason == nil else { return .terminateNow }
     quitsOnUnhide = true
     sender.unhide(nil)
     return .terminateCancel
   }
+
+  func applicationWillTerminate(_ notification: Notification) { model.saveLengthBeforeQuit() }
 
   func applicationDidUnhide(_ notification: Notification) {
     guard quitsOnUnhide else { return }
