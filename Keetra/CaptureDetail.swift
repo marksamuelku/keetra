@@ -24,11 +24,16 @@ struct CaptureDetail: View {
               }
             }
           }
+          if let file = capture.damagedFile {
+            DamageNotice(file: file, folder: capture.folder)
+          }
           if let step = model.transcriptStep(of: capture) {
             PendingBanner(step: step, modelStatus: model.speech.status) {
               Task { await model.retryTranscripts() }
             }
-          } else if !isRecording, !capture.entries.contains(where: \.isTranscript) {
+          } else if !isRecording, capture.damagedFile != .entries,
+            !capture.entries.contains(where: \.isTranscript)
+          {
             Text("This capture has no transcript.")
               .font(.bodyText)
               .foregroundStyle(Color.onSurfaceMuted)
@@ -96,6 +101,53 @@ struct TimelineItem: Identifiable {
 
   static func items(of entries: [Entry]) -> [TimelineItem] {
     entries.enumerated().map { TimelineItem(index: $0, entry: $1) }
+  }
+}
+
+private struct DamageNotice: View {
+  let file: Capture.DamagedFile
+  let folder: URL
+
+  var body: some View {
+    HStack(alignment: .top, spacing: 16) {
+      Image(systemName: "exclamationmark.triangle").accessibilityHidden(true)
+      VStack(alignment: .leading, spacing: 4) {
+        Text(title).font(.titleText)
+        Text(advice).font(.bodySmall).foregroundStyle(Color.onSurfaceMuted)
+        Button("Show in Finder") {
+          NSWorkspace.shared.activateFileViewerSelecting([folder.appending(path: file.rawValue)])
+        }
+        .buttonStyle(CapsuleButtonStyle(kind: .record))
+        .padding(.top, 8)
+      }
+    }
+    .padding(16)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .background(Color.surface, in: .rect(cornerRadius: 12))
+    .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Color.outlineStrong) }
+  }
+
+  private var title: String {
+    switch file {
+    case .metadata: "Keetra can't read this capture's date and length"
+    case .entries: "Keetra can't read this capture's timeline"
+    }
+  }
+
+  private var advice: String {
+    switch file {
+    case .metadata:
+      """
+      Its capture.json file is damaged or locked, so the date above is when its folder was created. You can't \
+      add to this capture until that is fixed. Restore the file from a backup, then reopen Keetra.
+      """
+    case .entries:
+      """
+      Its entries.json file is damaged or locked. You can't add to this capture until that is fixed. \
+      Restore the file from a backup, then reopen Keetra. The capture.md file beside it may still have \
+      the text.
+      """
+    }
   }
 }
 

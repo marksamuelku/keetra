@@ -65,7 +65,11 @@ private struct CaptureRow: View {
           .foregroundStyle(Color.onSurface)
         HStack(spacing: 8) {
           Text(capture.startedAt, format: .dateTime.hour().minute())
-          Text(capture.duration?.timestamp ?? "Unknown length")
+          if capture.damagedFile == nil {
+            Text(capture.duration?.timestamp ?? "Unknown length")
+          } else {
+            Label("Damaged", systemImage: "exclamationmark.triangle")
+          }
         }
         .font(.mono)
         .foregroundStyle(Color.onSurfaceMuted)

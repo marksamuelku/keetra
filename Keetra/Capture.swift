@@ -1,6 +1,11 @@
 import Foundation
 
 struct Capture: Identifiable, Sendable {
+  enum DamagedFile: String {
+    case metadata = "capture.json"
+    case entries = "entries.json"
+  }
+
   let folder: URL
   let startedAt: Date
   /// The recording's length. Nil when `capture.json` doesn't hold a usable one, as after a crash
@@ -8,6 +13,9 @@ struct Capture: Identifiable, Sendable {
   var duration: TimeInterval?
   /// In time order.
   var entries: [Entry] = []
+  /// A file that exists but can't be read. With `metadata`, `startedAt` is when the folder was
+  /// created. With `entries`, `entries` is empty. When both are damaged, it is `entries`.
+  var damagedFile: DamagedFile?
 
   var id: String { folder.lastPathComponent }
 }

@@ -36,18 +36,28 @@ struct CaptureStore: Sendable {
     return try FileManager.default
       .contentsOfDirectory(at: root, includingPropertiesForKeys: nil, options: .skipsHiddenFiles)
       .compactMap { folder in
+        let metadataFile = metadataFile(in: folder)
+        // A person can keep other folders here.
+        guard FileManager.default.fileExists(atPath: metadataFile.path) else { return nil }
+        var capture: Capture
         do {
-          let metadata = try decoder.decode(
-            Metadata.self, from: Data(contentsOf: metadataFile(in: folder)))
-          var capture = Capture(folder: folder, startedAt: metadata.startedAt)
-          capture.entries = try entries(in: folder)
+          let metadata = try decoder.decode(Metadata.self, from: Data(contentsOf: metadataFile))
+          capture = Capture(folder: folder, startedAt: metadata.startedAt)
           // Any tool can edit the file, and formatting an absurd duration traps. 1e9 s is 31 years.
           capture.duration = metadata.duration.flatMap { (0..<1e9).contains($0) ? $0 : nil }
-          return capture
         } catch {
-          Self.logger.error("Skipped a folder with unreadable metadata or entries: \(error)")
-          return nil
+          Self.logger.error("Couldn't read a capture's metadata: \(error)")
+          let created = try? folder.resourceValues(forKeys: [.creationDateKey]).creationDate
+          capture = Capture(folder: folder, startedAt: created ?? .distantPast)
+          capture.damagedFile = .metadata
         }
+        do {
+          capture.entries = try entries(in: folder)
+        } catch {
+          Self.logger.error("Couldn't read a capture's entries: \(error)")
+          capture.damagedFile = .entries
+        }
+        return capture
       }
   }
 

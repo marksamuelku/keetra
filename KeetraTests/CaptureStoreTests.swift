@@ -35,6 +35,20 @@ struct CaptureStoreTests {
     #expect(try files(in: capture) == ["capture.json"])
   }
 
+  @Test func listsACaptureWithDamagedMetadataByItsFoldersDate() async throws {
+    let capture = try store.create(startedAt: startedAt)
+    let entry = Entry(time: 1, content: .note(text: "a"))
+    _ = try store.add(entry, to: capture)
+    try Data("cut short".utf8).write(to: capture.folder.appending(path: "capture.json"))
+    try FileManager.default.setAttributes(
+      [.creationDate: startedAt], ofItemAtPath: capture.folder.path)
+
+    let listed = try #require(try await store.captures().first)
+    #expect(listed.damagedFile == .metadata)
+    #expect(listed.startedAt == startedAt)
+    #expect(listed.entries == [entry])
+  }
+
   @Test func skipsFoldersThatAreNotCaptures() async throws {
     try FileManager.default.createDirectory(
       at: store.root.appending(path: "Other"), withIntermediateDirectories: true)
@@ -322,7 +336,9 @@ struct CaptureStoreTests {
     let file = capture.folder.appending(path: "entries.json")
     try Data(contents.utf8).write(to: file)
 
-    #expect(try await store.captures().isEmpty)
+    let listed = try #require(try await store.captures().first)
+    #expect(listed.damagedFile == .entries)
+    #expect(listed.startedAt == startedAt)
     #expect(throws: (any Error).self) {
       try store.add(Entry(time: 1, content: .note(text: "a")), to: capture)
     }
