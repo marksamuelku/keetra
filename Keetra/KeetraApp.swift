@@ -86,7 +86,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
     let hud = HUDPanel(model: model)
     hud.orderFrontRegardless()
     self.hud = hud
-    Hotkey.register { [model] hotkey in
+    let heldByAnotherApp = Hotkey.register { [model] hotkey in
       hud.moveToActiveDisplay()
       switch hotkey {
       case .record:
@@ -102,9 +102,13 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
         if !model.isRecording { NSSound.beep() }
         model.star()
       }
+    } onRelease: { [model] stillHeld in
+      model.updateTakenHotkeys(byAnotherApp: stillHeld)
     }
     let usedByTheMac = Hotkey.usedByTheMac()
-    if !usedByTheMac.isEmpty { model.showTakenHotkeys(usedByTheMac) }
+    if !usedByTheMac.isEmpty || !heldByAnotherApp.isEmpty {
+      model.showTakenHotkeys(byTheMac: usedByTheMac, byAnotherApp: heldByAnotherApp)
+    }
   }
 
   /// Asking here, before the quit starts, brings the window back with its notice. The quit's own alert
