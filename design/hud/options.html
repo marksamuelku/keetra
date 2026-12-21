@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Keetra recording pill options</title>
+<meta name="claude:search" content="Interactive mock-up comparing four smaller recording pills for Keetra, a macOS capture app, with the current one. Pick a style, drag it to any screen edge, hover to open it and press Record. Shown on a mock desktop in teal and raspberry, with resting sizes compared below.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#FCFEFD,#1C1C1E);--side:light-dark(#ECF4F2,#141416);--sf:light-dark(#F3F8F7,#27272A);--ink:light-dark(#162B2A,#F4F4F5);--mut:light-dark(#485F5E,#B8B8BF);--line:light-dark(#D3E2DF,#363639);--line2:light-dark(#708884,#77777F);--teal:light-dark(#00685F,#68DCC6);--on:light-dark(#fff,#141416);--sel:light-dark(#CFE9E3,#1E4442);--rec:light-dark(#C12159,#FF749F);--desk:light-dark(#8FBDB4,#24504B)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Geist,system-ui,sans-serif;overflow-x:clip}
+header,section{max-width:1240px;margin:auto;padding:24px 20px}
+h1{font-size:34px;line-height:1.1;font-weight:600;margin:0 0 6px;letter-spacing:-.02em}
+h2{font-size:22px;font-weight:600;margin:0 0 14px}h3{font-size:16px;font-weight:600;margin:0 0 4px}p{margin:0;color:var(--mut);max-width:68ch}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0}
+:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0 12px}
+.bar button{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--sf);font-weight:500}
+.bar button[aria-pressed=true]{background:var(--teal);color:var(--on);border-color:var(--teal)}
+#about{min-height:3em}
+#stage{position:relative;height:540px;background:var(--desk);overflow:hidden;border-radius:14px;touch-action:none;user-select:none;-webkit-user-select:none}
+.win{position:absolute;inset:44px 12% 64px 9%;background:var(--bg);border:1px solid var(--line);border-radius:12px;overflow:hidden;display:flex}
+.win i{display:block;height:9px;border-radius:5px;background:var(--line);margin-bottom:15px}
+.win aside{width:25%;background:var(--side);padding:42px 16px}.win div{flex:1;padding:42px 28px}
+.menu{position:absolute;inset:0 0 auto;height:24px;background:color-mix(in srgb,var(--bg) 70%,transparent);font-size:13px;padding:2px 14px;font-weight:500}
+/* the pill */
+.hud{position:absolute;z-index:2;cursor:grab;touch-action:none;color:var(--ink)}
+.hud.drag{cursor:grabbing}
+.row{display:flex;align-items:center;gap:3px;background:var(--bg);border:1px solid var(--line);box-shadow:0 3px 12px #0003;padding:4px;border-radius:99px;width:max-content}
+.v .row{flex-direction:column}
+.b{width:28px;height:28px;border-radius:8px;display:grid;place-items:center;flex:none}.b:hover{background:var(--sf)}
+.b svg,.mk svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.mk{width:26px;height:26px;display:grid;place-items:center;color:var(--teal);flex:none}.mk svg{fill:currentColor;stroke:none}
+.dot{width:11px;height:11px;border-radius:50%;background:var(--rec)}.stop{width:11px;height:11px;border-radius:3px;background:var(--rec)}
+.sep{width:1px;height:16px;background:var(--line);margin:0 3px;flex:none}.v .sep{width:16px;height:1px;margin:3px 0}
+.t{font:12px/1 "Geist Mono",monospace;padding:0 4px}.v .t{padding:4px 0;font-size:11px}
+.lv{display:flex;align-items:center;justify-content:center;gap:2px;height:16px;padding:0 3px;color:var(--rec)}
+.lv i{width:2.5px;height:100%;border-radius:2px;background:currentColor;transform:scaleY(.4)}
+.on .lv i{animation:l .7s ease-in-out infinite alternate}.lv i:nth-child(2){animation-delay:-.4s!important}.lv i:nth-child(3){animation-delay:-.2s!important}.lv i:nth-child(4){animation-delay:-.55s!important}.lv i:nth-child(5){animation-delay:-.1s!important}
+@keyframes l{to{transform:scaleY(1)}}
+.idle .lv{color:var(--teal)}.idle .lv i:nth-child(1){transform:scaleY(.45)}.idle .lv i:nth-child(2){transform:scaleY(.9)}.idle .lv i:nth-child(3){transform:scaleY(.65)}
+.words{position:absolute;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:13px;width:210px;color:var(--mut);box-shadow:0 3px 12px #0003;pointer-events:none}
+.e-right .words{right:calc(100% + 8px);top:50%;translate:0 -50%}.e-left .words{left:calc(100% + 8px);top:50%;translate:0 -50%}
+.e-bottom .words{bottom:calc(100% + 8px);left:50%;translate:-50%}.e-top .words{top:calc(100% + 8px);left:50%;translate:-50%}
+.side{transition:opacity .2s}.side.rest{opacity:.55}
+/* paper stack */
+.stack{display:flex;align-items:center;gap:8px}.v.stack{flex-direction:column}.stack .row{border-radius:9px}
+.card{position:relative;width:34px;height:40px;flex:none;margin:3px 6px 3px 3px}
+.card b,.card u{position:absolute;inset:0;border-radius:8px;border:1px solid var(--line);background:var(--bg);box-shadow:0 2px 7px #0003}
+.card u{background:var(--sel);transform:rotate(9deg) translate(3px,-2px)}.card u+u{transform:rotate(16deg) translate(6px,-3px)}.card u+u+u{transform:rotate(23deg) translate(8px,-3px)}
+.card b{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px}.card .t{font-size:9.5px;padding:0;font-weight:400}
+.card .lv i{width:4px}
+/* edge tab */
+.tab .row{border-radius:10px;gap:2px}
+.tab.e-right .row{border-radius:10px 0 0 10px;border-right:0}.tab.e-left .row{border-radius:0 10px 10px 0;border-left:0}.tab.e-bottom .row{border-radius:10px 10px 0 0;border-bottom:0}.tab.e-top .row{border-radius:0 0 10px 10px;border-top:0}
+.tab.rest .row{padding:0;width:52px;height:16px;justify-content:center}.tab.rest.v .row{width:16px;height:52px}
+.tab.rest .lv{height:9px}.tab.rest.v .lv{rotate:90deg}
+/* thin line */
+.thin.rest{padding:7px}.ln{width:56px;height:5px;border-radius:5px;background:var(--bg);box-shadow:0 0 0 1px var(--line2)}.v .ln{width:5px;height:56px}
+.on .ln{background:var(--rec);animation:p 1.4s ease-in-out infinite alternate}@keyframes p{to{opacity:.55}}
+/* today */
+.now .row{gap:8px;padding:8px;font-weight:600;font-size:14px}.now .big{display:flex;align-items:center;gap:8px;border:1px solid var(--line);background:var(--sf);border-radius:99px;height:30px;padding:0 13px}.now .say{font-weight:400;font-size:13px;width:246px;white-space:nowrap;overflow:hidden}.now .wide i{width:3px}
+@media(prefers-reduced-motion:reduce){.hud *{animation:none!important;transition:none!important}}
+.sizes{background:var(--side);max-width:none}.sizes>div{max-width:1200px;margin:auto}
+.opt{display:grid;grid-template-columns:minmax(0,1.5fr) 120px minmax(0,1.2fr);gap:24px;align-items:center;padding:18px 0;border-top:1px solid var(--line)}
+.opt p{font-size:15px}.opt .hud{position:relative;cursor:default;pointer-events:none;width:max-content}.pair{display:flex;gap:22px;align-items:center;flex-wrap:wrap}.num{font-size:22px;font-weight:600;line-height:1.15}.num small{display:block;font-size:13px;font-weight:400;color:var(--mut)}
+@media(max-width:700px){.opt{grid-template-columns:minmax(0,1fr) 110px}.opt .pair{grid-column:1/-1}#stage{height:460px}.win{inset:44px 8% 64px}}
+</style></head><body>
+<header><h1>Which recording pill should Keetra have?</h1>
+<p>Drag it to any edge, hover to open it, and press the dot to record. It turns vertical at the sides.</p>
+<div class="bar" id="pick" role="group" aria-label="Style"></div>
+<p id="about" aria-live="polite"></p>
+<div class="bar" id="ctl" role="group" aria-label="State and position"></div>
+<div id="stage"><div class="menu">Keetra</div><div class="win"><aside></aside><div id="code"></div></div><div id="hud"></div></div></header>
+<section class="sizes"><div><h2>How much screen each one takes at rest</h2><div id="list"></div><p style="font-size:14px;padding-top:12px">Idle, then recording, at rest. Sizes are in points. Today’s are approximate, and its transcript is sample text.</p></div></section>
+<script>{
+const $=s=>document.querySelector(s);
+const MARK='<svg viewBox="0 0 18 18"><path d="M7.87 1.07L14.8 2.05C15.89 2.2 16.66 3.21 16.5 4.3L15.39 12.23C15.28 13.02 14.72 13.64 14 13.86L14 5C14 3.34 12.66 2 11 2L5.89 2C6.29 1.35 7.06.96 7.87 1.07Z"/><path fill-rule="evenodd" d="M3 3h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM3 9v2a1 1 0 0 0 2 0V9a1 1 0 0 0-2 0ZM6 7v6a1 1 0 0 0 2 0V7a1 1 0 0 0-2 0ZM9 8v4a1 1 0 0 0 2 0V8a1 1 0 0 0-2 0Z"/></svg>';
+const SHOT='<svg viewBox="0 0 18 18"><path d="M2 6V4a2 2 0 0 1 2-2h2M12 2h2a2 2 0 0 1 2 2v2M16 12v2a2 2 0 0 1-2 2h-2M6 16H4a2 2 0 0 1-2-2v-2"/><path d="M5 7h2l1-1.4h2L11 7h2v5H5z"/><circle cx="9" cy="9.4" r="1.2"/></svg>';
+const STAR='<svg viewBox="0 0 18 18"><path d="M9 2l2.1 4.6 5 .5-3.8 3.3 1.1 4.9L9 12.8l-4.400 2.500 1.100-4.900L1.900 7.100l5-.5z"/></svg>';
+const O={
+ stack:{n:'Paper stack',w:[43,46],a:'Keetra’s own mark becomes the control. The bars move with your voice, and each screenshot tucks another sheet behind it. Hover to get the buttons.'},
+ tab:{n:'Edge tab',w:[52,16],a:'A small tab attached to the screen edge, with square sides instead of a round pill. Hover and it slides out.'},
+ thin:{n:'Thin line',w:[56,5],a:'Closest to the collapsed idea: only a line at the edge, raspberry while recording. Hover and it becomes a pill.'},
+ side:{n:'Small pill',w:[108,38],a:'Closest to the Chief Companion pill. The buttons are always there, and it fades when you aren’t using it.'},
+ now:{n:'Today',w:[213,46],a:'What Keetra has now, for comparison. It stays horizontal at the bottom centre and can’t be moved.'}};
+const s={o:'thin',rec:false,edge:'right',f:.5,open:false,sec:52,shots:1,star:false};
+const btn=(a,l,h,live)=>live?`<button class="b" data-a="${a}" aria-label="${l}" title="${l}">${h}</button>`:`<span class="b">${h}</span>`;
+const lv=n=>`<span class="lv">${'<i></i>'.repeat(n)}</span>`;
+const clock=()=>`<span class="t">${Math.floor(s.sec/60)}:${String(s.sec%60).padStart(2,'0')}</span>`;
+function ctl(rec,live,bare){return rec?btn('rec','Stop','<span class="stop"></span>',live)+(bare?'':lv(5)+clock()+'<span class="sep"></span>')+btn('star','Star this moment',s.star?STAR.replace('<svg','<svg style="fill:currentColor;color:var(--teal)"'):STAR,live)+btn('shot','Take a screenshot',SHOT,live):btn('rec','Record','<span class="dot"></span>',live)+btn('shot','Take a screenshot',SHOT,live)}
+function draw(o,rec,edge,open,live){
+ const v=o!=='now'&&(edge==='left'||edge==='right');let h='';
+ const row=x=>`<div class="row">${x}</div>`,mk=`<span class="mk">${MARK}</span>`;
+ if(o==='now')h=row(rec?`<button class="big" data-a="rec"><span class="stop"></span>Stop</button><span class="wide">${lv(5)}</span>${clock()}<span class="sep"></span><span class="say">…so we catch this next time.</span>${btn('star','Star',STAR,live)}${btn('shot','Screenshot',SHOT,live)}`:`${mk}<button class="big" data-a="rec"><span class="dot"></span>Record <span style="font-weight:400;color:var(--mut)">⌃⌥T</span></button>${btn('shot','Screenshot',SHOT,live)}`);
+ if(o==='side')h=row((rec?'':mk+'<span class="sep"></span>')+ctl(rec,live));
+ if(o==='stack'){const c=`<div class="card">${'<u></u>'.repeat(Math.min(3,live?s.shots:1))}<b>${lv(3)}${rec?clock():''}</b></div>`;h=c+(open?row(ctl(rec,live,true)):'')}
+ if(o==='tab')h=row(open?ctl(rec,live):lv(3));
+ if(o==='thin')h=open?row(ctl(rec,live)):'<div class="ln"></div>';
+ if(open&&rec&&live&&o!=='now')h+='<div class="words">…a snapshot test at 540 pixels so we catch this next time.</div>';
+ return `<div class="hud ${o} e-${edge} ${v?'v':''} ${rec?'on':'idle'} ${open?'open':'rest'}"${live?' tabindex="0" role="group" aria-label="Recording pill"':''}>${h}</div>`}
+function place(){const e=$('#hud>.hud'),d=s.o==='now'?'bottom':s.edge,g=s.o==='tab'?0:s.o==='thin'?0:12,p=s.o==='now'?50:s.f*100;e.style.cssText=d==='left'||d==='right'?`${d}:${g}px;top:${p}%;transform:translateY(-50%)`:`${d}:${d==='top'?g+24:g}px;left:${p}%;transform:translateX(-50%)`}
+let drag=null,quiet=false;
+function show(){const foc=document.activeElement?.closest?.('#hud')?document.activeElement.dataset.a||'hud':0;quiet=true;$('#hud').innerHTML=draw(s.o,s.rec,s.o==='now'?'bottom':s.edge,s.open||s.o==='now'||s.o==='side'&&s.open,true);place();
+ if(!foc)quiet=false;if(foc)(foc!=='hud'&&$(`#hud [data-a=${foc}]`)||$('#hud>.hud')).focus({preventScroll:true});quiet=false;
+ document.querySelectorAll('#pick button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.o===s.o));
+ $('#about').textContent=O[s.o].a;$('#ctl [data-c=rec]').textContent=s.rec?'Stop recording':'Start recording';
+ document.querySelectorAll('#ctl [data-e]').forEach(b=>b.setAttribute('aria-pressed',s.o!=='now'&&b.dataset.e===s.edge))}
+function act(a){if(a==='rec'){s.rec=!s.rec;s.sec=s.rec?0:52;s.shots=1;s.star=false}if(a==='shot')s.shots=Math.min(3,s.shots+1);if(a==='star')s.star=!s.star;show()}
+$('#pick').innerHTML=Object.entries(O).map(([k,x])=>`<button id="p-${k}" data-o="${k}">${x.n}</button>`).join('');
+$('#ctl').innerHTML='<button id="c-rec" data-c="rec"></button>'+['left','right','top','bottom'].map(e=>`<button id="e-${e}" data-e="${e}">${e[0].toUpperCase()+e.slice(1)} edge</button>`).join('');
+$('#pick').onclick=e=>{const b=e.target.closest('button');if(b){s.o=b.dataset.o;s.open=false;show()}};
+$('#ctl').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.c)act('rec');else{s.edge=b.dataset.e;s.f=.5;show()}};
+const H=$('#hud'),S=$('#stage');
+H.addEventListener('pointerover',e=>{if(e.pointerType==='mouse'&&!s.open&&!drag){s.open=true;show()}});
+S.addEventListener('pointermove',e=>{
+ if(drag){if(Math.hypot(e.clientX-drag.x,e.clientY-drag.y)>5)drag.moved=true;
+  if(drag.moved&&s.o!=='now'){const r=S.getBoundingClientRect(),h=$('#hud>.hud');h.classList.add('drag');h.style.cssText=`left:${e.clientX-r.left}px;top:${e.clientY-r.top}px;transform:translate(-50%,-50%)`}return}
+ if(s.open&&e.pointerType==='mouse'){const r=$('#hud>.hud').getBoundingClientRect();if(e.clientX<r.left-10||e.clientX>r.right+10||e.clientY<r.top-10||e.clientY>r.bottom+10){s.open=false;show()}}});
+S.addEventListener('pointerleave',()=>{if(!drag&&s.open){s.open=false;show()}});
+H.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY,a:e.target.closest('[data-a]')?.dataset.a};S.setPointerCapture(e.pointerId)});
+S.addEventListener('pointerup',e=>{if(!drag)return;const d=drag;drag=null;
+ if(d.moved){const r=S.getBoundingClientRect(),x=(e.clientX-r.left)/r.width,y=(e.clientY-r.top)/r.height,m={left:x*r.width,right:(1-x)*r.width,top:y*r.height,bottom:(1-y)*r.height};
+  if(s.o!=='now'){s.edge=Object.keys(m).sort((a,b)=>m[a]-m[b])[0];s.f=Math.min(.82,Math.max(.18,s.edge==='left'||s.edge==='right'?y:x))}s.open=false;show()}
+ else if(d.a)act(d.a);else{s.open=e.pointerType==='mouse'||!s.open;show()}});
+S.addEventListener('pointercancel',()=>{drag=null;show()});
+H.addEventListener('focusin',()=>{if(!s.open&&!drag&&!quiet){s.open=true;show()}});
+H.addEventListener('focusout',e=>{if(!quiet&&!drag&&!H.contains(e.relatedTarget)&&!H.matches(':hover')&&s.open){s.open=false;setTimeout(show)}});
+H.addEventListener('keydown',e=>{const a=e.target.dataset.a;if(a&&(e.key==='Enter'||e.key===' ')){e.preventDefault();act(a)}});
+$('.win aside').innerHTML=[70,90,55,80,62,88].map(w=>`<i style="width:${w}%"></i>`).join('');$('#code').innerHTML=[40,72,64,86,30,58,77,46,69,35,60].map((w,i)=>`<i style="width:${w}%;margin-left:${i%4*3}%"></i>`).join('');
+$('#list').innerHTML=Object.entries(O).map(([k,x])=>`<div class="opt"><div><h3>${x.n}</h3><p>${x.a}</p></div><div class="num">${k==='now'?'~':''}${x.w[0]} × ${x.w[1]}<small>idle</small></div><div class="pair">${draw(k,false,'bottom',false,false).replaceAll('<button','<span').replaceAll('</button','</span')}${k==='now'?'<small>Recording grows to about 630 wide</small>':draw(k,true,'bottom',false,false)}</div></div>`).join('');
+setInterval(()=>{if(s.rec){s.sec++;document.querySelectorAll('#hud .t').forEach(t=>t.textContent=`${Math.floor(s.sec/60)}:${String(s.sec%60).padStart(2,'0')}`)}},1000);
+show()}
+</script></body></html>
