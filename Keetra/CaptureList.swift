@@ -77,6 +77,7 @@ private struct SearchField: View {
         prompt: Text("Search").foregroundStyle(Color.onSurfaceMuted)
       )
       .textFieldStyle(.plain)
+      .accessibilityLabel("Search")
       .font(.bodyText)
       .onKeyPress(.escape) {
         if text.isEmpty { return .ignored }
