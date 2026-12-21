@@ -17,41 +17,83 @@ struct CaptureDetailTests {
     #expect(Set(after).count == 3)
   }
 
-  /// Taking the focus selects all of the text, sometimes late, so one click proves little.
+  /// A long capture makes each view update slow, so a key can arrive between two of them.
   @MainActor
-  @Test func clickingALineAlwaysPutsTheCaretAtItsEnd() async throws {
+  @Test func aKeyTypedAsSoonAsALineOpensGoesToItsEnd() async throws {
+    let lines = (1...300).map {
+      Entry(time: TimeInterval($0), content: .transcript(text: "Hello."))
+    }
+    let (model, window, _) = try await openCapture(lines)
+    defer { window.close() }
+
+    for _ in 0..<10 {
+      let editor = try await openLine(of: model, in: window)
+      try press("!", keyCode: 18, in: window)
+      try await Task.sleep(for: .milliseconds(50))
+
+      #expect(editor.string == "Hello.!")
+      // As ⌘A does.
+      editor.selectAll(nil)
+      try await Task.sleep(for: .milliseconds(50))
+      #expect(editor.selectedRange() == NSRange(location: 0, length: 7))
+      model.cancelTranscriptEdit()
+      while window.firstResponder is NSTextView { try await Task.sleep(for: .milliseconds(5)) }
+    }
+  }
+
+  @MainActor
+  @Test func returnKeepsTheCaretWhenTheCorrectionCannotBeSaved() async throws {
+    let (model, window, capture) = try await openCapture([
+      Entry(time: 1, content: .transcript(text: "Hello."))
+    ])
+    defer { window.close() }
+    let entries = capture.folder.appending(path: "entries.json").path
+    try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: entries)
+    defer { try? FileManager.default.setAttributes([.immutable: false], ofItemAtPath: entries) }
+    let editor = try await openLine(of: model, in: window)
+    try press("!", keyCode: 18, in: window)
+    try await Task.sleep(for: .milliseconds(50))
+    editor.setSelectedRange(NSRange(location: 2, length: 0))
+
+    for (typed, submit) in [("Hea", ("\r", 36)), ("Heab", ("\u{3}", 76))] {
+      try press(submit.0, keyCode: UInt16(submit.1), in: window)
+      try press(String(typed.suffix(1)), keyCode: 0, in: window)
+      try await Task.sleep(for: .milliseconds(100))
+      #expect((window.firstResponder as? NSTextView)?.string == typed + "llo.!")
+    }
+    #expect(model.transcriptDraft == "Heabllo.!" && model.problem != nil)
+  }
+
+  @MainActor
+  private func openCapture(_ lines: [Entry]) async throws -> (CaptureModel, NSWindow, Capture) {
     let store = CaptureStore(
       root: .temporaryDirectory.appending(path: "\(UUID().uuidString)/Captures"))
-    _ = try store.saveTranscript(
-      [Entry(time: 1, content: .transcript(text: "Hello."))], to: store.create(startedAt: .now))
+    _ = try store.saveTranscript(lines, to: store.create(startedAt: .now))
     let model = CaptureModel(
       store: store, speech: SpeechModel(recognizer: FakeRecognizer(), idleTime: .seconds(60)),
       microphone: SystemMicrophone(), firstAudioLimit: .seconds(1))
     await model.load()
+    let capture = try #require(model.captures.first)
     let window = NSWindow(
       contentRect: NSRect(x: 0, y: 0, width: 600, height: 300), styleMask: [.titled],
       backing: .buffered, defer: false)
     window.isReleasedWhenClosed = false
-    window.contentView = NSHostingView(
-      rootView: CaptureDetail(model: model, capture: try #require(model.captures.first)))
+    window.contentView = NSHostingView(rootView: CaptureDetail(model: model, capture: capture))
     window.orderBack(nil)
-    defer { window.close() }
+    return (model, window, capture)
+  }
 
-    for _ in 0..<30 {
-      while model.transcriptEdit == nil {
-        for y in stride(from: 20, to: 280, by: 8) where model.transcriptEdit == nil {
-          try click(NSPoint(x: 200, y: y), in: window)
-        }
-        try await Task.sleep(for: .milliseconds(5))
+  /// Returns as soon as the line has the focus.
+  @MainActor
+  private func openLine(of model: CaptureModel, in window: NSWindow) async throws -> NSTextView {
+    while model.transcriptEdit == nil {
+      for y in stride(from: 20, to: 280, by: 8) where model.transcriptEdit == nil {
+        try click(NSPoint(x: 200, y: y), in: window)
       }
-      while !(window.firstResponder is NSTextView) { try await Task.sleep(for: .milliseconds(5)) }
-      try await Task.sleep(for: .milliseconds(50))
-
-      let editor = try #require(window.firstResponder as? NSTextView)
-      #expect(editor.selectedRange() == NSRange(location: 6, length: 0))
-      model.cancelTranscriptEdit()
-      while window.firstResponder is NSTextView { try await Task.sleep(for: .milliseconds(5)) }
+      try await Task.sleep(for: .milliseconds(5))
     }
+    while !(window.firstResponder is NSTextView) { try await Task.sleep(for: .milliseconds(1)) }
+    return try #require(window.firstResponder as? NSTextView)
   }
 
   /// Sent to the window itself, so the person's pointer doesn't move.
@@ -65,5 +107,18 @@ struct CaptureDetailTests {
             timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
             context: nil, eventNumber: 0, clickCount: 1, pressure: 1)))
     }
+  }
+
+  @MainActor
+  private func press(
+    _ key: String, keyCode: UInt16, in window: NSWindow
+  ) throws {
+    window.sendEvent(
+      try #require(
+        NSEvent.keyEvent(
+          with: .keyDown, location: .zero, modifierFlags: [],
+          timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+          context: nil, characters: key, charactersIgnoringModifiers: key, isARepeat: false,
+          keyCode: keyCode)))
   }
 }
