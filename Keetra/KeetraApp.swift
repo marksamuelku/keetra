@@ -32,6 +32,15 @@ extension NSWindow {
   var isMainKeetraWindow: Bool { identifier?.rawValue == "main" }
 }
 
+extension NSApplication {
+  /// Whether the quit that waits for an answer comes from a log out, restart or shutdown.
+  /// Cancelling it cancels that too.
+  var isQuittingForSystem: Bool {
+    NSAppleEventManager.shared().currentAppleEvent?
+      .attributeDescriptor(forKeyword: AEKeyword(kAEQuitReason)) != nil
+  }
+}
+
 extension CaptureModel {
   /// Asks before a correction that can't be saved is lost. Returns false when the person cancels the
   /// quit, and keeps the correction open.
@@ -129,15 +138,14 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
   /// SwiftUI skips the window's quit dialog while the app is hidden, so the quit starts again once
   /// the window is back.
   func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-    // Cancelling a quit that comes from a log out, restart or shutdown cancels that too.
-    let systemReason = NSAppleEventManager.shared().currentAppleEvent?
-      .attributeDescriptor(forKeyword: AEKeyword(kAEQuitReason))
-    if systemReason != nil {
+    if sender.isQuittingForSystem {
       model.finishTranscriptEdit()
     } else if !model.finishTranscriptEditBeforeQuit() {
       return .terminateCancel
     }
-    guard model.quitRisk != nil, sender.isHidden, systemReason == nil else { return .terminateNow }
+    guard model.quitRisk != nil, sender.isHidden, !sender.isQuittingForSystem else {
+      return .terminateNow
+    }
     quitsOnUnhide = true
     sender.unhide(nil)
     return .terminateCancel
