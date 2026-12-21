@@ -13,6 +13,8 @@ struct Capture: Identifiable, Sendable {
   var audio = Audio.missing
   /// In time order.
   var entries: [Entry] = []
+  /// The final pass's output, which corrections never change. Empty until the pass is done.
+  var rawTranscript: [Entry] = []
   /// The audio is saved, and the final pass hasn't transcribed it yet.
   var isTranscriptPending = false
 

@@ -130,6 +130,31 @@ struct CaptureModelTests {
     #expect(model.captures.first?.entries == [final])
   }
 
+  @Test func transcriptTextCanBeCorrectedAndPutBack() async throws {
+    _ = try await pendingCapture()
+    let model = model(FakeRecognizer())
+    await model.load()
+    let capture = try #require(model.captures.first)
+    #expect(capture.rawTranscript == [final])
+
+    #expect(model.editTranscript(at: 1, to: "Fixed.", in: capture))
+    #expect(model.captures.first?.entries == [Entry(time: 1, content: .transcript(text: "Fixed."))])
+
+    #expect(model.editTranscript(at: 1, to: "Final.", in: try #require(model.captures.first)))
+    #expect(try await store.captures().first?.entries == [final])
+  }
+
+  @Test func aCorrectionThatCannotBeSavedIsReported() async throws {
+    _ = try await pendingCapture()
+    let model = model(FakeRecognizer())
+    await model.load()
+    try FileManager.default.removeItem(at: store.root)
+
+    #expect(!model.editTranscript(at: 1, to: "Fixed.", in: try #require(model.captures.first)))
+    #expect(model.problem == .cannotEditTranscript)
+    #expect(model.captures.first?.entries == [final])
+  }
+
   @Test func everyCopyOfACaptureHoldsItsEntriesInTimeOrder() async throws {
     let capture = try await pendingCapture()
     let file = URL.temporaryDirectory.appending(path: "\(UUID().uuidString).txt")

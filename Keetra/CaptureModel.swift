@@ -27,6 +27,7 @@ final class CaptureModel {
     case unreadableRecording
     case cannotReadCaptures
     case cannotAddNote
+    case cannotEditTranscript
     /// One message per file. Each names its file.
     case cannotAddFiles([String])
     case cannotExport(String)
@@ -209,6 +210,24 @@ final class CaptureModel {
     }
   }
 
+  /// Saves corrected transcript text, or puts back the raw text. Returns false when it couldn't be
+  /// saved, so the person's text isn't lost. Only for a capture whose final pass is done, which
+  /// would otherwise replace the correction.
+  func editTranscript(at time: TimeInterval, to text: String, in capture: Capture) -> Bool {
+    problem = nil
+    do {
+      let entries = try store.editTranscript(at: time, to: text, in: capture)
+      if let index = captures.firstIndex(where: { $0.id == capture.id }) {
+        captures[index].entries = entries
+      }
+      return true
+    } catch {
+      logger.error("Couldn't save corrected transcript text: \(error)")
+      problem = .cannotEditTranscript
+      return false
+    }
+  }
+
   func addFiles(_ files: [URL]) async {
     guard let capture = additionTarget else { return }
     problem = nil
@@ -378,9 +397,11 @@ final class CaptureModel {
           while runningExports > 0 { try await Task.sleep(for: .milliseconds(100)) }
           return words
         }
-        let entries = try store.saveTranscript(.transcript(from: words), to: capture)
+        let transcript = [Entry].transcript(from: words)
+        let entries = try store.saveTranscript(transcript, to: capture)
         if let index = captures.firstIndex(where: { $0.id == capture.id }) {
           captures[index].entries = entries
+          captures[index].rawTranscript = transcript
           captures[index].isTranscriptPending = false
         }
       } catch is SpeechModel.LoadFailure {

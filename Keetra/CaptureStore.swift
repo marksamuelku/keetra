@@ -43,6 +43,11 @@ struct CaptureStore: Sendable {
             Metadata.self, from: Data(contentsOf: metadataFile(in: folder)))
           var capture = Capture(folder: folder, startedAt: metadata.startedAt)
           capture.entries = try entries(in: folder)
+          let rawTranscript = rawTranscriptFile(in: folder)
+          if FileManager.default.fileExists(atPath: rawTranscript.path) {
+            capture.rawTranscript = try JSONDecoder().decode(
+              [Entry].self, from: Data(contentsOf: rawTranscript))
+          }
           if FileManager.default.fileExists(atPath: capture.workingAudio.path) {
             capture.audio = .unfinished
           } else if FileManager.default.fileExists(atPath: capture.savedAudio.path) {
@@ -140,8 +145,7 @@ struct CaptureStore: Sendable {
   /// the capture's entries. Like `add`, it must not run twice at once for one capture.
   func saveTranscript(_ transcript: [Entry], to capture: Capture) throws -> [Entry] {
     let entries = try entries(in: capture.folder).replacingTranscript(with: transcript)
-    try encode(transcript)
-      .write(to: capture.folder.appending(path: "transcript.json"), options: .atomic)
+    try encode(transcript).write(to: rawTranscriptFile(in: capture.folder), options: .atomic)
     try write(entries, to: capture)
     // Last, so a crash before this point only means that the pass runs again.
     do {
@@ -149,6 +153,20 @@ struct CaptureStore: Sendable {
     } catch CocoaError.fileNoSuchFile {
       // Another copy of Keetra, or an earlier pass, has already finished this capture.
     }
+    return entries
+  }
+
+  /// Puts the person's text in the transcript entry at `time` and returns all of the capture's
+  /// entries. The raw transcript doesn't change. Like `add`, it must not run twice at once for one
+  /// capture.
+  func editTranscript(at time: TimeInterval, to text: String, in capture: Capture) throws
+    -> [Entry]
+  {
+    let entries = try entries(in: capture.folder).map { entry in
+      entry.isTranscript && entry.time == time
+        ? Entry(time: time, content: .transcript(text: text)) : entry
+    }
+    try write(entries, to: capture)
     return entries
   }
 
@@ -264,6 +282,9 @@ struct CaptureStore: Sendable {
 
   private func metadataFile(in folder: URL) -> URL { folder.appending(path: "capture.json") }
   private func entriesFile(in folder: URL) -> URL { folder.appending(path: "entries.json") }
+  private func rawTranscriptFile(in folder: URL) -> URL {
+    folder.appending(path: "transcript.json")
+  }
   private func pendingMark(in folder: URL) -> URL { folder.appending(path: ".transcript-pending") }
   private func filesFolder(in folder: URL) -> URL { folder.appending(path: "files") }
 }

@@ -95,6 +95,11 @@ retries. `transcript.json` is written first, then `capture.md` and `entries.json
 entries replace the chunks. The mark is removed last. Without a model, or when the pass fails, the
 mark and the chunks stay.
 
+**Correcting.** Once the final pass is done, a person can change a transcript entry's text. The new
+text replaces that entry's text in `entries.json`, and `capture.md` is written again; the time stays.
+`transcript.json` doesn't change, and putting an entry back copies its text from there, matched by
+time. Until the pass is done the text can't be changed, because the pass would replace it.
+
 **Times.** Every entry counts from the moment the microphone runs. Notes and files take the length
 of the audio saved so far, and transcript text its place in that audio, so both skip the time no
 audio is saved, such as while the Mac sleeps.
