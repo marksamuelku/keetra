@@ -57,7 +57,7 @@ extension Capture {
       stop = true
     }
     let withoutStop = heading.dropLast()
-    if heading.last == ".", let last = withoutStop.last, last != "." {
+    if [".", "。"].contains(heading.last), let last = withoutStop.last, last != "." {
       heading = String(withoutStop)
     }
     return Excerpt(

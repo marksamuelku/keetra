@@ -18,7 +18,7 @@ struct CaptureList: View {
       if case .failure = model.matches {
         SearchFailure().padding([.horizontal, .bottom], 16)
       }
-      list
+      ScrollViewReader { list(scroll: $0) }
       Rectangle().fill(Color.outline).frame(height: 1)
       VStack(alignment: .leading, spacing: 16) {
         SpeechModelStatus(status: model.speech.status) {
@@ -30,7 +30,7 @@ struct CaptureList: View {
     }
   }
 
-  private var list: some View {
+  private func list(scroll: ScrollViewProxy) -> some View {
     // With the recording, whatever the search finds.
     let days = CaptureDay.grouping(
       model.listedCaptures + (model.recordingCapture.map { [$0] } ?? []))
@@ -46,6 +46,7 @@ struct CaptureList: View {
           .listRowInsets(EdgeInsets(top: 0, leading: 5, bottom: 0, trailing: 5))
           .listRowSeparator(.hidden)
           .selectionDisabled()
+          .id(day.id)
         ForEach(day.captures) { capture in
           CaptureRow(
             capture: capture, isSelected: capture.id == model.selectedRow,
@@ -58,10 +59,19 @@ struct CaptureList: View {
           .foregroundStyle(Color.onSurfaceMuted)
           .selectionDisabled()
           .listRowSeparator(.hidden)
+          .id(Self.noMatches)
       }
     }
     .environment(\.defaultMinListRowHeight, 0)
     .scrollContentBackground(.hidden)
+    // The list keeps a small scroll offset when its rows get fewer, and then hides the first ones.
+    .onChange(of: model.query) {
+      if let day = days.first {
+        scroll.scrollTo(day.id, anchor: .top)
+      } else {
+        scroll.scrollTo(Self.noMatches, anchor: .top)
+      }
+    }
   }
 
   private var recordButton: some View {
@@ -80,6 +90,8 @@ struct CaptureList: View {
     .buttonStyle(ControlButtonStyle(kind: .secondary))
     .disabled(model.phase != .idle)
   }
+
+  private static let noMatches = "no matches"
 
   private static let dayFormatter = {
     let formatter = DateFormatter()

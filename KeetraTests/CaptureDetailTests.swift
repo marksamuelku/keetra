@@ -77,6 +77,58 @@ struct CaptureDetailTests {
   }
 
   @MainActor
+  @Test func aNewLineInACorrectionHasTheSpacingOfTheOthers() async throws {
+    let (model, window, _) = try await openCapture([
+      Entry(time: 1, content: .transcript(text: "Hello."))
+    ])
+    defer { window.close() }
+    let editor = try await openLine(of: model, in: window)
+
+    // As Option-Return does.
+    editor.insertNewlineIgnoringFieldEditor(nil)
+    for letter in ["N", "e", "w"] {
+      try press(letter, keyCode: 45, in: window)
+      try await Task.sleep(for: .milliseconds(50))
+    }
+
+    let text = try #require(editor.textStorage)
+    #expect(text.string == "Hello.\nNew")
+    for index in 0..<text.length {
+      let style = text.attribute(.paragraphStyle, at: index, effectiveRange: nil)
+      #expect((style as? NSParagraphStyle)?.lineSpacing == bodyLineSpacing, "character \(index)")
+    }
+  }
+
+  @MainActor
+  @Test(arguments: [(8, CGSize(width: 8, height: 8)), (400, CGSize(width: 236, height: 236))])
+  func aPreviewIsNotLargerThanItsImage(pixels: Int, size: CGSize) async throws {
+    let image = URL.temporaryDirectory.appending(path: "\(UUID().uuidString).png")
+    let bitmap = try #require(
+      NSBitmapImageRep(
+        bitmapDataPlanes: nil, pixelsWide: pixels, pixelsHigh: pixels, bitsPerSample: 8,
+        samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+        bytesPerRow: 0, bitsPerPixel: 0))
+    try #require(bitmap.representation(using: .png, properties: [:])).write(to: image)
+    defer { try? FileManager.default.removeItem(at: image) }
+    let view = NSHostingView(
+      rootView: Thumbnail(image: image, maxSize: CGSize(width: 236, height: 320), radius: 8))
+    let window = NSWindow(
+      contentRect: NSRect(x: 0, y: 0, width: 600, height: 400), styleMask: [.titled],
+      backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.contentView = NSView()
+    window.contentView?.addSubview(view)
+    window.orderBack(nil)
+    defer { window.close() }
+
+    // The placeholder is wider than it is high.
+    for _ in 0..<200 where view.fittingSize != size {
+      try await Task.sleep(for: .milliseconds(10))
+    }
+    #expect(view.fittingSize == size)
+  }
+
+  @MainActor
   private func openCapture(_ lines: [Entry]) async throws -> (CaptureModel, NSWindow, Capture) {
     let store = CaptureStore(
       root: .temporaryDirectory.appending(path: "\(UUID().uuidString)/Captures"))

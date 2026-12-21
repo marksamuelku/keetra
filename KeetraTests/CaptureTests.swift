@@ -35,7 +35,7 @@ import Testing
   // A note's first line is its heading without any punctuation.
   ([.note(text: "Fix the shortcut\n\nThe menu  is old")], "Fix the shortcut", "The menu is old"),
   ([.transcript(text: "Wait... Is 3.5 px right? Yes.")], "Wait...", "Is 3.5 px right? Yes."),
-  ([.transcript(text: "日本語の文です。次の文です。👩‍👩‍👧‍👦")], "日本語の文です。", "次の文です。👩‍👩‍👧‍👦"),
+  ([.transcript(text: "日本語の文です。次の文です。👩‍👩‍👧‍👦")], "日本語の文です", "次の文です。👩‍👩‍👧‍👦"),
   ([.transcript(text: ".")], ".", nil),
 ])
 func theHeadingIsTheFirstSentence(contents: [Entry.Content], heading: String, preview: String?) {

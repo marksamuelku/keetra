@@ -19,7 +19,7 @@ struct Composer: View {
         }
         .padding(.horizontal, 8)
       }
-      if !isRecording || isWritingWhileRecording { field }
+      if showsField { field }
       if isRecording {
         ViewThatFits(in: .horizontal) {
           HStack(spacing: 16) {
@@ -48,9 +48,11 @@ struct Composer: View {
     .padding(.vertical, 10)
     .background(Color.surface, in: .rect(cornerRadius: Radius.large))
     .overlay {
+      // The focus state can stay true after the field is gone, when the window got narrower before.
+      let hasFocus = showsField && isFieldFocused
       RoundedRectangle(cornerRadius: Radius.large).strokeBorder(
-        isFieldFocused ? Color(nsColor: .keyboardFocusIndicatorColor) : Color.outline,
-        lineWidth: isFieldFocused ? 3 : 1)
+        hasFocus ? Color(nsColor: .keyboardFocusIndicatorColor) : Color.outline,
+        lineWidth: hasFocus ? 3 : 1)
     }
     .fileImporter(
       isPresented: $isChoosingFiles, allowedContentTypes: [.item], allowsMultipleSelection: true
@@ -63,6 +65,8 @@ struct Composer: View {
   private var isRecording: Bool {
     if case .recording = model.phase { true } else { false }
   }
+
+  private var showsField: Bool { !isRecording || isWritingWhileRecording }
 
   private var isDraftBlank: Bool {
     draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty

@@ -241,7 +241,10 @@ struct Thumbnail: View {
   var body: some View {
     FittedLayout(maxSize: maxSize) {
       AsyncImage(url: image) { image in
-        image.resizable().scaledToFit()
+        ViewThatFits {
+          image
+          image.resizable().scaledToFit()
+        }
       } placeholder: {
         Color.surface.aspectRatio(4 / 3, contentMode: .fit)
       }
@@ -422,7 +425,8 @@ private struct TranscriptText: View {
       ) { notification in
         // The note field posts this too.
         guard let textView = notification.object as? NSTextView, textView.isFieldEditor,
-          textView.string == model.transcriptDraft
+          // While a key is handled, the selection changes before the draft does.
+          textView.string == model.transcriptDraft || isFocused && textView === editor.textView
         else { return }
         editor.selectionChanged(in: textView)
       }

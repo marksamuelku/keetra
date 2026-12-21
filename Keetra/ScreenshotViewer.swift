@@ -230,8 +230,8 @@ struct ScreenshotThumbnail: View {
     Thumbnail(
       image: screenshots[index], maxSize: CGSize(width: 236, height: 320), radius: Radius.medium
     )
-    // A very wide screenshot's thumbnail is only a few points high.
-    .frame(minHeight: 24)
+    // The thumbnail of a very wide or tiny screenshot is only a few points high.
+    .frame(minWidth: 24, minHeight: 24, alignment: .leading)
     .contentShape(.interaction, .rect)
     .contentShape(.focusEffect, .rect(cornerRadius: Radius.medium))
     .focusable()
