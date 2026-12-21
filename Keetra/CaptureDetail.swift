@@ -304,25 +304,39 @@ private struct TranscriptText: View {
   let capture: Capture
   let time: TimeInterval
   let text: String
-  @State private var selection: TextSelection?
+  @State private var editor = LineEditor()
   @State private var isHovered = false
   @FocusState private var isFocused: Bool
 
   var body: some View {
     if isEditing {
-      TextField("Transcript text", text: draft, selection: $selection, axis: .vertical)
+      TextField("Transcript text", text: draft, axis: .vertical)
         .textFieldStyle(.plain)
         .accessibilityLabel("Transcript text")
         .font(.bodyText)
         .focused($isFocused)
         .onSubmit(finish)
-        .onKeyPress(keys: [.return]) { press in
-          guard press.modifiers.contains(.command) else { return .ignored }
+        // Return and the keypad's Enter. Left to AppKit, they select all of the text, and after a
+        // failed save the next key would replace it.
+        .onKeyPress(keys: [.return, "\u{3}"]) { press in
+          // Option-Return adds a line, and an input method takes Return for the text it composes.
+          guard !press.modifiers.contains(.option), editor.textView?.hasMarkedText() != true else {
+            return .ignored
+          }
           finish()
           return .handled
         }
         .onExitCommand { model.cancelTranscriptEdit() }
         .onChange(of: isFocused) { if !isFocused { finish() } }
+        .onReceive(
+          NotificationCenter.default.publisher(for: NSTextView.didChangeSelectionNotification)
+        ) { notification in
+          // The note field posts this too.
+          guard let textView = notification.object as? NSTextView, textView.isFieldEditor,
+            textView.string == model.transcriptDraft
+          else { return }
+          editor.selectionChanged(in: textView)
+        }
         // Outside the text's frame, so the text doesn't move when editing starts.
         .overlay {
           RoundedRectangle(cornerRadius: 4)
@@ -367,19 +381,35 @@ private struct TranscriptText: View {
 
   private func edit() {
     model.startTranscriptEdit(at: time, text: text, in: capture)
+    editor.isOpening = true
     // In the next update: asked for while the field is being added, SwiftUI drops the focus.
     DispatchQueue.main.async {
       isFocused = true
-      // One update later still, because taking the focus selects all of the text, and the next key
-      // would replace it.
-      DispatchQueue.main.async {
-        selection = TextSelection(insertionPoint: text.endIndex)
-      }
     }
   }
 
   private func finish() {
     if isEditing { model.finishTranscriptEdit() }
+  }
+}
+
+/// Puts the caret at the end when a line opens. AppKit selects all of a field's text when it takes
+/// the focus, and the next key would replace it. This acts inside AppKit's own change, because a key
+/// can arrive before the next SwiftUI update.
+@MainActor
+private final class LineEditor {
+  /// Until AppKit's select-all, so the person's own ⌘A still works.
+  var isOpening = false
+  private(set) weak var textView: NSTextView?
+
+  func selectionChanged(in textView: NSTextView) {
+    self.textView = textView
+    let length = textView.string.utf16.count
+    guard isOpening, textView.selectedRange() == NSRange(location: 0, length: length) else {
+      return
+    }
+    isOpening = false
+    textView.setSelectedRange(NSRange(location: length, length: 0))
   }
 }
 

@@ -100,7 +100,7 @@ struct CaptureStore: Sendable {
     var entries = try entries(in: capture.folder)
     let index = entries.firstIndex { $0.time > entry.time } ?? entries.endIndex
     entries.insert(entry, at: index)
-    try write(entries, to: capture)
+    try writeChange(entries, to: capture)
     return entries
   }
 
@@ -129,16 +129,19 @@ struct CaptureStore: Sendable {
   }
 
   /// Puts the person's text in the transcript entry at `time` and returns all of the capture's
-  /// entries. The raw transcript doesn't change. Like `add`, it must not run twice at once for one
-  /// capture.
+  /// entries. Throws when another app has removed that entry. The raw transcript doesn't change. Like
+  /// `add`, it must not run twice at once for one capture.
   func editTranscript(at time: TimeInterval, to text: String, in capture: Capture) throws
     -> [Entry]
   {
-    let entries = try entries(in: capture.folder).map { entry in
-      entry.isTranscript && entry.time == time
-        ? Entry(time: time, content: .transcript(text: text)) : entry
+    var entries = try entries(in: capture.folder)
+    guard let index = entries.firstIndex(where: { $0.isTranscript && $0.time == time }) else {
+      throw CocoaError(
+        .fileReadCorruptFile,
+        userInfo: [NSFilePathErrorKey: entriesFile(in: capture.folder).path])
     }
-    try write(entries, to: capture)
+    entries[index] = Entry(time: time, content: .transcript(text: text))
+    try writeChange(entries, to: capture)
     return entries
   }
 
@@ -336,6 +339,21 @@ struct CaptureStore: Sendable {
       throw CocoaError(.fileReadCorruptFile)
     }
     return entries
+  }
+
+  /// Saves a change that the person can make again. When that fails, `capture.md` is written from the
+  /// saved entries, or it would keep a change the person was told isn't saved. Not for a recording's
+  /// text: `capture.md` can then be the only file that has it.
+  private func writeChange(_ entries: [Entry], to capture: Capture) throws {
+    do {
+      try write(entries, to: capture)
+    } catch {
+      var capture = capture
+      capture.entries = try self.entries(in: capture.folder)
+      try Data(capture.markdown().utf8)
+        .write(to: markdownFile(in: capture.folder), options: .atomic)
+      throw error
+    }
   }
 
   private func write(_ entries: [Entry], to capture: Capture) throws {

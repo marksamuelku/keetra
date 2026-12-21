@@ -111,7 +111,7 @@ extension CaptureModel.Problem {
       """
       It was at \(time.timestamp) in the capture from \
       \(startedAt.formatted(date: .abbreviated, time: .shortened)). A file of that capture is \
-      damaged, so its text can't be changed. The raw transcript is kept.
+      missing or damaged, so its text can't be changed.
       """
     case .cannotAddFiles(let reasons):
       (reasons + ["The rest of the capture is kept."]).joined(separator: "\n")

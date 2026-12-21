@@ -57,6 +57,12 @@ extension CaptureModel {
     cancelTranscriptEdit()
     return true
   }
+
+  /// Whether Keetra quits now that its window has closed. Saves the open correction either way.
+  func quitsAfterWindowClosed() -> Bool {
+    defer { isQuitCancelled = false }
+    return finishTranscriptEdit() && !isQuitCancelled
+  }
 }
 
 @MainActor
@@ -133,7 +139,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
   /// Asking here, before the quit starts, brings the window back with its notice. The quit's own alert
   /// would be the last window by then: AppKit asks to quit again each time that one closes.
   func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
-    if model.finishTranscriptEdit() { return true }
+    if model.quitsAfterWindowClosed() { return true }
     // In the next update, once the window has finished closing.
     DispatchQueue.main.async { [self] in openMainWindow?() }
     return false
