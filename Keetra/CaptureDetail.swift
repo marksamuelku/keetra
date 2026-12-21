@@ -39,7 +39,9 @@ struct CaptureDetail: View {
             }
           }
           ForEach(Array(capture.entries.enumerated()), id: \.offset) { index, entry in
-            EntryRow(entry: entry, hasJustArrived: isRecording && index == newestTranscript)
+            EntryRow(
+              entry: entry, folder: capture.folder,
+              hasJustArrived: isRecording && index == newestTranscript)
           }
         }
         .padding(24)
@@ -117,25 +119,48 @@ private struct CaptureActions: View {
 
 private struct TimelineRow<Content: View>: View {
   let time: TimeInterval
+  /// Shown in the gutter, under the time.
+  var thumbnail: URL?
   @ViewBuilder let content: Content
 
   var body: some View {
     HStack(alignment: .firstTextBaseline, spacing: 0) {
-      Text(time.timestamp)
-        .font(.mono.monospacedDigit())
-        .foregroundStyle(Color.onSurfaceMuted)
-        .frame(width: 64, alignment: .leading)
+      VStack(alignment: .leading, spacing: 8) {
+        Text(time.timestamp)
+          .font(.mono.monospacedDigit())
+          .foregroundStyle(Color.onSurfaceMuted)
+        if let thumbnail { Thumbnail(image: thumbnail, width: 56) }
+      }
+      .frame(width: 64, alignment: .leading)
       content
     }
   }
 }
 
+struct Thumbnail: View {
+  let image: URL
+  let width: CGFloat
+
+  var body: some View {
+    AsyncImage(url: image) { image in
+      image.resizable().scaledToFit()
+    } placeholder: {
+      Color.surface.aspectRatio(4 / 3, contentMode: .fit)
+    }
+    .frame(width: width)
+    .clipShape(.rect(cornerRadius: 4))
+    .overlay { RoundedRectangle(cornerRadius: 4).strokeBorder(Color.outline) }
+    .accessibilityHidden(true)
+  }
+}
+
 private struct EntryRow: View {
   let entry: Entry
+  let folder: URL
   let hasJustArrived: Bool
 
   var body: some View {
-    TimelineRow(time: entry.time) {
+    TimelineRow(time: entry.time, thumbnail: thumbnail) {
       switch entry.content {
       case .transcript(let text):
         Text(text).font(.bodyText)
@@ -153,8 +178,21 @@ private struct EntryRow: View {
         FileChip(
           symbol: "doc", name: URL(filePath: path).lastPathComponent,
           detail: size?.formatted(.byteCount(style: .file)))
+      case .screenshot(let path):
+        HStack(spacing: 8) {
+          Text("Screenshot").font(.labelText).foregroundStyle(Color.onSurfaceMuted)
+          Text(URL(filePath: path).lastPathComponent).font(.mono).lineLimit(1)
+            .truncationMode(.middle)
+        }
+      case .star:
+        Label("Starred", systemImage: "star.fill").font(.titleText).foregroundStyle(Color.accent)
       }
     }
+  }
+
+  private var thumbnail: URL? {
+    guard case .screenshot(let path) = entry.content else { return nil }
+    return folder.appending(path: path)
   }
 }
 

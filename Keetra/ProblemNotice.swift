@@ -18,6 +18,10 @@ struct ProblemNotice: View {
           Button("Open Microphone Settings") { openURL(Self.microphoneSettings) }
             .buttonStyle(CapsuleButtonStyle(kind: .primary))
             .padding(.top, 8)
+        } else if problem == .screenRecordingAsked || problem == .screenRecordingRefused {
+          Button("Open Screen Recording Settings") { openURL(.screenRecordingSettings) }
+            .buttonStyle(CapsuleButtonStyle(kind: .primary))
+            .padding(.top, 8)
         }
       }
       Spacer(minLength: 0)
@@ -46,8 +50,13 @@ struct ProblemNotice: View {
     string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")!
 }
 
+extension URL {
+  static let screenRecordingSettings = URL(
+    string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")!
+}
+
 extension CaptureModel.Problem {
-  fileprivate var title: String {
+  var title: String {
     switch self {
     case .microphoneRefused: "Keetra can't use the microphone"
     case .noMicrophone: "No microphone found"
@@ -62,6 +71,12 @@ extension CaptureModel.Problem {
     case .cannotAddFiles(let reasons):
       reasons.count == 1 ? "A file wasn't added" : "\(reasons.count) files weren't added"
     case .cannotExport: "The folder wasn't exported"
+    case .screenRecordingAsked: "Keetra needs Screen Recording to take screenshots"
+    case .screenRecordingRefused: "Keetra can't take screenshots"
+    case .cannotAddScreenshot: "Your screenshot wasn't added"
+    case .cannotStar: "The star wasn't added"
+    case .hotkeysTaken(let hotkeys):
+      hotkeys.count == 1 ? "Your Mac uses \(hotkeys[0].label)" : "Your Mac uses Keetra's hotkeys"
     }
   }
 
@@ -88,6 +103,26 @@ extension CaptureModel.Problem {
     case .cannotAddFiles(let reasons):
       (reasons + ["The rest of the capture is kept."]).joined(separator: "\n")
     case .cannotExport(let reason): "\(reason) The capture itself is unchanged."
+    case .screenRecordingAsked:
+      """
+      If macOS asks, click Allow, then quit and reopen Keetra. If it doesn't ask, turn on Keetra in \
+      Screen & System Audio Recording settings. Recording your voice still works.
+      """
+    case .screenRecordingRefused:
+      """
+      Turn on Keetra in Screen & System Audio Recording settings, then quit and reopen Keetra. \
+      Recording your voice still works.
+      """
+    case .cannotAddScreenshot:
+      "Check that your disk has free space, then take it again. The rest of the capture is kept."
+    case .cannotStar:
+      "Check that your disk has free space, then star it again. The recording goes on."
+    case .hotkeysTaken(let hotkeys):
+      """
+      A shortcut in System Settings › Keyboard › Keyboard Shortcuts already uses \
+      \(hotkeys.map(\.label).formatted(.list(type: .and))). Turn it off, then reopen Keetra. \
+      Until then, use the buttons in the floating bar.
+      """
     }
   }
 }

@@ -58,16 +58,22 @@ private struct CaptureRow: View {
   let isSelected: Bool
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 4) {
-      Text("Untitled capture")
-        .font(.headlineMedium)
-        .foregroundStyle(Color.onSurface)
-      HStack(spacing: 8) {
-        Text(capture.startedAt, format: .dateTime.hour().minute())
-        Text(capture.audio.summary)
+    HStack(spacing: 8) {
+      VStack(alignment: .leading, spacing: 4) {
+        Text("Untitled capture")
+          .font(.headlineMedium)
+          .foregroundStyle(Color.onSurface)
+        HStack(spacing: 8) {
+          Text(capture.startedAt, format: .dateTime.hour().minute())
+          Text(capture.audio.summary)
+        }
+        .font(.mono)
+        .foregroundStyle(Color.onSurfaceMuted)
       }
-      .font(.mono)
-      .foregroundStyle(Color.onSurfaceMuted)
+      Spacer(minLength: 0)
+      if let screenshot {
+        Thumbnail(image: capture.folder.appending(path: screenshot), width: 40)
+      }
     }
     .padding(10)
     .frame(maxWidth: .infinity, alignment: .leading)
@@ -76,6 +82,12 @@ private struct CaptureRow: View {
     .listRowBackground(
       RoundedRectangle(cornerRadius: 8).fill(isSelected ? Color.accentContainer : .clear)
         .padding(.horizontal, 8))
+  }
+
+  private var screenshot: String? {
+    capture.entries.lazy.compactMap { entry in
+      if case .screenshot(let path) = entry.content { path } else { nil }
+    }.first
   }
 }
 

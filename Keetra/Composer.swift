@@ -12,6 +12,11 @@ struct Composer: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
       HStack(spacing: 8) {
+        Button("Screenshot", systemImage: "camera.viewfinder") {
+          Task { await model.takeScreenshot() }
+        }
+        .disabled(model.isTakingScreenshot)
+        .help("Take a screenshot (\(Hotkey.screenshot.label))")
         Button("Add files", systemImage: "paperclip") { isChoosingFiles = true }
         Button("Text", systemImage: "text.alignleft") {
           isWritingWhileRecording = isRecording

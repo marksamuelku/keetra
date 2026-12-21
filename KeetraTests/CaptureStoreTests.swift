@@ -207,6 +207,23 @@ struct CaptureStoreTests {
     #expect(try String(contentsOf: second, encoding: .utf8) == "three")
   }
 
+  @Test func screenshotsAndStarsAreKeptInTheTimeline() async throws {
+    let capture = try store.create(startedAt: startedAt)
+    for _ in 0..<2 {
+      let content = try store.copyScreenshot(try source("Screenshot.png", "png"), into: capture)
+      _ = try store.add(Entry(time: 1, content: content), to: capture)
+    }
+    _ = try store.add(Entry(time: 2, content: .star), to: capture)
+
+    #expect(
+      try await store.captures().first?.entries.map(\.content) == [
+        .screenshot(path: "screenshots/Screenshot.png"),
+        .screenshot(path: "screenshots/Screenshot 2.png"), .star,
+      ])
+    let second = capture.folder.appending(path: "screenshots/Screenshot 2.png")
+    #expect(try String(contentsOf: second, encoding: .utf8) == "png")
+  }
+
   @Test func copiesALockedFileAndALinkedFile() async throws {
     let capture = try store.create(startedAt: startedAt)
     let file = try source("plan.txt", "one")

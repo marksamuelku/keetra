@@ -12,16 +12,17 @@ struct KeetraApp: App {
     Window("Keetra", id: "main") {
       MainView(model: delegate.model)
         .task {
-          // The tests run inside the app, and loading would download the speech model on every run.
-          if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
-            await delegate.model.load()
-          }
+          // Loading would download the speech model on every test run.
+          if !isTesting { await delegate.model.load() }
         }
     }
     .windowStyle(.hiddenTitleBar)
     .defaultSize(width: 1200, height: 800)
   }
 }
+
+/// The tests run inside the app.
+private let isTesting = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
 
 @MainActor
 private final class AppDelegate: NSObject, NSApplicationDelegate {
@@ -32,6 +33,34 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
         modelsFolder: .applicationSupportDirectory.appending(path: "Keetra/Models")),
       idleTime: .seconds(300)))
   private var quitsOnUnhide = false
+  private var hud: HUDPanel?
+
+  func applicationDidFinishLaunching(_ notification: Notification) {
+    // A test run would take the person's hotkeys from the copy of Keetra they use.
+    guard !isTesting else { return }
+    let hud = HUDPanel(model: model)
+    hud.orderFrontRegardless()
+    self.hud = hud
+    Hotkey.register { [model] hotkey in
+      hud.moveToActiveDisplay()
+      switch hotkey {
+      case .record:
+        switch model.phase {
+        case .idle: Task { await model.record() }
+        case .recording: Task { await model.stop() }
+        case .loading, .starting, .saving: NSSound.beep()
+        }
+      case .screenshot:
+        if model.additionTarget == nil { NSSound.beep() }
+        Task { await model.takeScreenshot() }
+      case .star:
+        if !model.isRecording { NSSound.beep() }
+        model.star()
+      }
+    }
+    let usedByTheMac = Hotkey.usedByTheMac()
+    if !usedByTheMac.isEmpty { model.showTakenHotkeys(usedByTheMac) }
+  }
 
   /// SwiftUI skips the window's quit dialog while the app is hidden, so the quit starts again once
   /// the window is back.
