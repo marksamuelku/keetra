@@ -178,6 +178,13 @@ final class CaptureModel {
     capture.entries = capture.entries.replacingTranscript(with: chunks)
     return capture
   }
+
+  /// Nil while Stop saves the capture, and once its folder is gone.
+  func capture(_ id: Capture.ID) -> Capture? {
+    if let recordingCapture, recordingCapture.id == id { return recordingCapture }
+    return captures.first { $0.id == id }
+  }
+
   /// The capture that notes and files go to: the recording, even while another one is open. Nil for a
   /// damaged capture: an addition rewrites `capture.md`, which can be the only good copy left.
   var additionTarget: Capture? {

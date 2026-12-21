@@ -40,16 +40,11 @@ struct CaptureDetail: View {
               .font(.bodyText)
               .foregroundStyle(Color.onSurfaceMuted)
           }
-          let screenshots = capture.entries.compactMap { entry in
-            if case .screenshot(let path) = entry.content {
-              capture.folder.appending(path: path)
-            } else {
-              nil
-            }
-          }
+          let screenshots = capture.screenshots
           ForEach(TimelineItem.items(of: capture.entries)) { item in
             EntryRow(
               model: model, capture: capture, entry: item.entry, screenshots: screenshots,
+              screenshotIndex: item.screenshotIndex,
               hasJustArrived: isRecording && item.index == newestTranscript)
           }
         }
@@ -85,24 +80,27 @@ struct CaptureDetail: View {
 struct TimelineItem: Identifiable {
   enum ID: Hashable {
     case position(Int)
-    case screenshot(path: String)
+    case screenshot(index: Int)
   }
 
   let index: Int
   let entry: Entry
+  /// The entry's place among the capture's screenshots. Nil for any other entry.
+  let screenshotIndex: Int?
 
-  /// A screenshot's row stays the same one when text arrives above it: the open viewer gives the
-  /// focus back to its thumbnail.
-  var id: ID {
-    if case .screenshot(let path) = entry.content {
-      .screenshot(path: path)
-    } else {
-      .position(index)
-    }
-  }
+  /// A screenshot's row stays the same one when text arrives above it, or its thumbnail would lose
+  /// the focus. Not by its file: a new screenshot can take the name of a deleted one.
+  var id: ID { screenshotIndex.map(ID.screenshot) ?? .position(index) }
 
   static func items(of entries: [Entry]) -> [TimelineItem] {
-    entries.enumerated().map { TimelineItem(index: $0, entry: $1) }
+    var screenshotCount = 0
+    return entries.enumerated().map { index, entry in
+      guard case .screenshot = entry.content else {
+        return TimelineItem(index: index, entry: entry, screenshotIndex: nil)
+      }
+      defer { screenshotCount += 1 }
+      return TimelineItem(index: index, entry: entry, screenshotIndex: screenshotCount)
+    }
   }
 }
 
@@ -213,8 +211,8 @@ private struct CaptureActions: View {
 
 private struct TimelineRow<Content: View>: View {
   let time: TimeInterval
-  /// Shown in the gutter, under the time: the capture's screenshots, and which one this row has.
-  var thumbnail: (screenshots: [URL], index: Int)?
+  /// Shown in the gutter, under the time.
+  let thumbnail: ScreenshotThumbnail?
   @ViewBuilder let content: Content
 
   var body: some View {
@@ -223,9 +221,7 @@ private struct TimelineRow<Content: View>: View {
         Text(time.timestamp)
           .font(.mono.monospacedDigit())
           .foregroundStyle(Color.onSurfaceMuted)
-        if let thumbnail {
-          ScreenshotThumbnail(screenshots: thumbnail.screenshots, index: thumbnail.index)
-        }
+        thumbnail
       }
       .frame(width: 64, alignment: .leading)
       content
@@ -255,6 +251,7 @@ private struct EntryRow: View {
   let capture: Capture
   let entry: Entry
   let screenshots: [URL]
+  let screenshotIndex: Int?
   let hasJustArrived: Bool
 
   var body: some View {
@@ -292,11 +289,10 @@ private struct EntryRow: View {
     }
   }
 
-  private var thumbnail: (screenshots: [URL], index: Int)? {
-    guard case .screenshot(let path) = entry.content,
-      let index = screenshots.firstIndex(of: capture.folder.appending(path: path))
-    else { return nil }
-    return (screenshots, index)
+  private var thumbnail: ScreenshotThumbnail? {
+    screenshotIndex.map {
+      ScreenshotThumbnail(capture: capture.id, screenshots: screenshots, index: $0)
+    }
   }
 }
 

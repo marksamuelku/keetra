@@ -17,6 +17,18 @@ struct CaptureDetailTests {
     #expect(Set(after).count == 3)
   }
 
+  /// A new screenshot takes the name of one that was deleted in Finder.
+  @Test func screenshotsWithTheSameFileHaveTheirOwnRows() {
+    let entries = [2, 7].map {
+      Entry(time: $0, content: .screenshot(path: "screenshots/Screenshot.png"))
+    }
+
+    let items = TimelineItem.items(of: entries)
+
+    #expect(Set(items.map(\.id)).count == 2)
+    #expect(items.map(\.screenshotIndex) == [0, 1])
+  }
+
   /// A long capture makes each view update slow, so a key can arrive between two of them.
   @MainActor
   @Test func aKeyTypedAsSoonAsALineOpensGoesToItsEnd() async throws {

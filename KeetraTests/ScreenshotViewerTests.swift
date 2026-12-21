@@ -1,4 +1,5 @@
-import CoreGraphics
+import AppKit
+import SwiftUI
 import Testing
 
 @testable import Keetra
@@ -25,5 +26,25 @@ struct ScreenshotViewerTests {
   func panStopsAtThePicturesEdges(pan: CGSize, picture: CGSize, expected: CGSize) {
     let area = CGSize(width: 1000, height: 700)
     #expect(ScreenshotViewer.clampedPan(pan, picture: picture, area: area) == expected)
+  }
+
+  /// The model has no such capture for a moment, while Stop saves it.
+  @Test func opensWhileTheCaptureIsBeingSaved() async throws {
+    let model = CaptureModel(
+      store: CaptureStore(root: .temporaryDirectory.appending(path: UUID().uuidString)),
+      speech: SpeechModel(recognizer: FakeRecognizer(), idleTime: .seconds(60)),
+      microphone: SystemMicrophone(), firstAudioLimit: .seconds(1))
+    let window = NSWindow(
+      contentRect: NSRect(x: 0, y: 0, width: 600, height: 400), styleMask: [.titled],
+      backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    defer { window.close() }
+    window.contentView = NSHostingView(
+      rootView: ScreenshotViewer(model: model, opening: .init(capture: "Saving", index: 0)) {})
+    window.orderBack(nil)
+
+    // Reading past the end of the empty list would end the test run here.
+    try await Task.sleep(for: .milliseconds(200))
+    #expect(model.capture("Saving") == nil)
   }
 }
