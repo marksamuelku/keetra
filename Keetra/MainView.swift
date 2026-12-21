@@ -22,6 +22,16 @@ struct MainView: View {
     .frame(minHeight: 400)
     .foregroundStyle(Color.onSurface)
     .tint(Color.accent)
+    .environment(\.openScreenshot, $screenshot)
+    .overlay {
+      if let screenshot {
+        ScreenshotViewer(model: model, opening: screenshot) {
+          self.screenshot = nil
+          // In the next update, once the viewer has let go of the focus.
+          DispatchQueue.main.async(execute: screenshot.returnFocus)
+        }
+      }
+    }
     .overlay {
       if isDropTargeted {
         Text("Drop to add to \(model.recordingCapture == nil ? "this capture" : "the recording")")
@@ -36,16 +46,6 @@ struct MainView: View {
         Task { await model.addFiles(files) }
       }
       .ignoresSafeArea()
-    }
-    .environment(\.openScreenshot, $screenshot)
-    .overlay {
-      if let screenshot {
-        ScreenshotViewer(model: model, opening: screenshot) {
-          self.screenshot = nil
-          // In the next update, once the viewer has let go of the focus.
-          DispatchQueue.main.async(execute: screenshot.returnFocus)
-        }
-      }
     }
     .dismissalConfirmationDialog(
       model.isRecording ? "Stop recording and quit Keetra?" : "Quit before the transcript is done?",
