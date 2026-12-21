@@ -75,6 +75,7 @@ extension CaptureModel.Problem {
     case .cannotStar: "The star wasn't added"
     case .hotkeysTaken(let hotkeys):
       hotkeys.count == 1 ? "Your Mac uses \(hotkeys[0].label)" : "Your Mac uses Keetra's hotkeys"
+    case .cannotSearch: "Search isn't working"
     }
   }
 
@@ -119,6 +120,8 @@ extension CaptureModel.Problem {
       \(hotkeys.map(\.label).formatted(.list(type: .and))). Turn it off, then reopen Keetra. \
       Until then, use the buttons in the floating bar.
       """
+    case .cannotSearch:
+      "Check that your disk has free space, then reopen Keetra. Your captures are unchanged."
     }
   }
 }
