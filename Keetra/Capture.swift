@@ -13,9 +13,9 @@ struct Capture: Identifiable, Sendable {
   var duration: TimeInterval?
   /// In time order.
   var entries: [Entry] = []
-  /// A file that exists but can't be read. With `metadata`, `startedAt` is when the folder was
-  /// created. With `entries`, `entries` is empty. When both are damaged, it is `entries`.
-  var damagedFile: DamagedFile?
+  /// The files that exist but can't be read. With `metadata`, `startedAt` is when the folder was
+  /// created. With `entries`, `entries` is empty.
+  var damagedFiles: Set<DamagedFile> = []
 
   var id: String { folder.lastPathComponent }
 }

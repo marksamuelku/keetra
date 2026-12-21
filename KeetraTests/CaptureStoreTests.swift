@@ -44,7 +44,7 @@ struct CaptureStoreTests {
       [.creationDate: startedAt], ofItemAtPath: capture.folder.path)
 
     let listed = try #require(try await store.captures().first)
-    #expect(listed.damagedFile == .metadata)
+    #expect(listed.damagedFiles == [.metadata])
     #expect(listed.startedAt == startedAt)
     #expect(listed.entries == [entry])
   }
@@ -337,7 +337,7 @@ struct CaptureStoreTests {
     try Data(contents.utf8).write(to: file)
 
     let listed = try #require(try await store.captures().first)
-    #expect(listed.damagedFile == .entries)
+    #expect(listed.damagedFiles == [.entries])
     #expect(listed.startedAt == startedAt)
     #expect(throws: (any Error).self) {
       try store.add(Entry(time: 1, content: .note(text: "a")), to: capture)

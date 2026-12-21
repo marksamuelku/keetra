@@ -40,7 +40,7 @@ struct EntryTests {
 
   @Test func markdownGivesNoDateWhenItCannotBeRead() {
     var capture = capture(entries: [Entry(time: 2, content: .star)])
-    capture.damagedFile = .metadata
+    capture.damagedFiles = [.metadata]
 
     #expect(capture.markdown() == "# Capture, start date unknown\n\n[0:02] Starred\n")
   }

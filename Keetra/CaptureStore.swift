@@ -49,13 +49,13 @@ struct CaptureStore: Sendable {
           Self.logger.error("Couldn't read a capture's metadata: \(error)")
           let created = try? folder.resourceValues(forKeys: [.creationDateKey]).creationDate
           capture = Capture(folder: folder, startedAt: created ?? .distantPast)
-          capture.damagedFile = .metadata
+          capture.damagedFiles.insert(.metadata)
         }
         do {
           capture.entries = try entries(in: folder)
         } catch {
           Self.logger.error("Couldn't read a capture's entries: \(error)")
-          capture.damagedFile = .entries
+          capture.damagedFiles.insert(.entries)
         }
         return capture
       }

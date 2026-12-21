@@ -24,16 +24,16 @@ struct CaptureDetail: View {
               }
             }
           }
-          if let file = capture.damagedFile {
+          if !capture.damagedFiles.isEmpty {
             DamageNotice(
-              file: file, folder: capture.folder,
+              files: capture.damagedFiles, folder: capture.folder,
               isTranscriptPending: model.transcriptStep(of: capture) != nil)
           }
           if let step = model.transcriptStep(of: capture) {
             PendingBanner(step: step, modelStatus: model.speech.status) {
               Task { await model.retryTranscripts() }
             }
-          } else if !isRecording, capture.damagedFile != .entries,
+          } else if !isRecording, !capture.damagedFiles.contains(.entries),
             !capture.entries.contains(where: \.isTranscript)
           {
             Text("This capture has no transcript.")
@@ -107,7 +107,7 @@ struct TimelineItem: Identifiable {
 }
 
 private struct DamageNotice: View {
-  let file: Capture.DamagedFile
+  let files: Set<Capture.DamagedFile>
   let folder: URL
   /// The recording's audio is only in memory then, so quitting loses it.
   let isTranscriptPending: Bool
@@ -119,7 +119,8 @@ private struct DamageNotice: View {
         Text(title).font(.titleText)
         Text(advice).font(.bodySmall).foregroundStyle(Color.onSurfaceMuted)
         Button("Show in Finder") {
-          NSWorkspace.shared.activateFileViewerSelecting([folder.appending(path: file.rawValue)])
+          NSWorkspace.shared.activateFileViewerSelecting(
+            files.map { folder.appending(path: $0.rawValue) })
         }
         .buttonStyle(CapsuleButtonStyle(kind: .record))
         .padding(.top, 8)
@@ -132,42 +133,33 @@ private struct DamageNotice: View {
   }
 
   private var title: String {
-    switch file {
-    case .metadata: "Keetra can't read this capture's date and length"
-    case .entries: "Keetra can't read this capture's timeline"
+    if files.count > 1 {
+      "Keetra can't read this capture's details"
+    } else if files.contains(.metadata) {
+      "Keetra can't read this capture's date and length"
+    } else {
+      "Keetra can't read this capture's timeline"
     }
   }
 
   private var advice: String {
-    switch file {
-    case .metadata:
+    let names = files.map(\.rawValue).sorted().formatted(.list(type: .and))
+    let damage = files.count > 1 ? "\(names) files are" : "\(names) file is"
+    let date = files.contains(.metadata) ? ", so the date above is when its folder was created" : ""
+    let restore = files.count > 1 ? "Restore the files" : "Restore the file"
+    // Names no button: the pending banner below has a different one, or none, in each of its states.
+    let next =
+      isTranscriptPending
+      ? """
+      \(restore) from a backup. Don't quit Keetra until the final transcript is done, or it is lost.
+      """ : "\(restore) from a backup, then reopen Keetra."
+    let text =
+      files.contains(.entries)
+      ? " The capture.md file in the same folder may still have the text." : ""
+    return """
+      Its \(damage) damaged or locked\(date). You can't add to this capture until that is fixed. \
+      \(next)\(text)
       """
-      Its capture.json file is damaged or locked, so the date above is when its folder was created. You can't \
-      add to this capture until that is fixed. \(repair)
-      """
-    case .entries:
-      """
-      Its entries.json file is damaged or locked. You can't add to this capture until that is fixed. \
-      \(repair) The capture.md file beside it may still have \
-      the text.
-      """
-    }
-  }
-
-  private var repair: String {
-    if !isTranscriptPending {
-      "Restore the file from a backup, then reopen Keetra."
-    } else if file == .entries {
-      """
-      Restore the file from a backup, then click Transcribe again. Don't quit Keetra before that, or \
-      the final transcript is lost.
-      """
-    } else {
-      """
-      Restore the file from a backup. Reopen Keetra only once the transcript below is done, or it is \
-      lost.
-      """
-    }
   }
 }
 

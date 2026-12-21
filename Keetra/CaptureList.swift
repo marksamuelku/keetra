@@ -119,7 +119,7 @@ private struct CaptureRow: View {
           .foregroundStyle(Color.onSurface)
         HStack(spacing: 8) {
           Text(capture.startedAt, format: .dateTime.hour().minute())
-          if capture.damagedFile == nil {
+          if capture.damagedFiles.isEmpty {
             Text(capture.duration?.timestamp ?? "Unknown length")
           } else {
             // Otherwise the time gets half of the width, and a thumbnail makes this word break.

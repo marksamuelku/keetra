@@ -12,7 +12,7 @@ A capture that was left out of the list looked deleted, though its folder was st
 ## Decision
 
 A folder with a `capture.json` is always listed. When that file or `entries.json` can't be read, the
-capture is marked as damaged and says which file it is. Whatever can still be read is shown. Without a
+capture is marked as damaged and names each file. Whatever can still be read is shown. Without a
 readable `capture.json`, the folder's creation date stands in for the start.
 
 Notes, files and screenshots can't be added to a damaged capture. Adding rewrites `capture.md`, which

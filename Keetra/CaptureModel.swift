@@ -127,7 +127,7 @@ final class CaptureModel {
   /// The capture that notes and files go to: the recording, even while another one is open. Nil for a
   /// damaged capture: an addition rewrites `capture.md`, which can be the only good copy left.
   var additionTarget: Capture? {
-    recordingCapture ?? selectedCapture.flatMap { $0.damagedFile == nil ? $0 : nil }
+    recordingCapture ?? selectedCapture.flatMap { $0.damagedFiles.isEmpty ? $0 : nil }
   }
   var isCopyingFiles: Bool { filesBeingAdded > 0 }
 
@@ -461,7 +461,7 @@ final class CaptureModel {
         if let index = captures.firstIndex(where: { $0.id == capture.id }) {
           captures[index].entries = entries
           // Saving reads the file first, so the person has repaired it.
-          if captures[index].damagedFile == .entries { captures[index].damagedFile = nil }
+          captures[index].damagedFiles.remove(.entries)
         }
         pending.removeAll { $0.capture.id == capture.id }
       } catch is SpeechModel.LoadFailure {
