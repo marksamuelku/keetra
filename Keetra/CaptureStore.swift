@@ -202,6 +202,13 @@ struct CaptureStore: Sendable {
     try fileManager.copyItem(at: original, to: partial)
     // A file locked in Finder stays locked when copied, and then can't be moved.
     try fileManager.setAttributes([.immutable: false], ofItemAtPath: partial.path)
+    // macOS keeps the Desktop, Documents and Downloads folders from being deleted, the copy keeps
+    // that rule, and it blocks the move too.
+    let noRules = acl_init(0)
+    defer { acl_free(UnsafeMutableRawPointer(noRules)) }
+    if acl_set_file(partial.path, ACL_TYPE_EXTENDED, noRules) != 0 {
+      throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+    }
     // Finder names an alias "plan.md alias", which hides the file's type.
     let name = (original.path == linked.path ? source : original).lastPathComponent as NSString
     var copy = directory.appending(path: name as String)

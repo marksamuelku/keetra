@@ -240,6 +240,23 @@ struct CaptureStoreTests {
     #expect(try filesAdded(to: capture) == ["link.txt", "plan.txt"])
   }
 
+  @Test func copiesAFolderThatMacOSKeepsFromBeingDeleted() async throws {
+    let capture = try store.create(startedAt: startedAt)
+    let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+    // The rule macOS puts on the Desktop, Documents and Downloads folders.
+    let chmod = try Process.run(
+      URL(filePath: "/bin/chmod"), arguments: ["+a", "everyone deny delete", folder.path])
+    chmod.waitUntilExit()
+    #expect(chmod.terminationStatus == 0)
+
+    let content = try await store.copyFile(folder, into: capture)
+    #expect(try filesAdded(to: capture) == [folder.lastPathComponent])
+
+    store.removeCopy(content, from: capture)
+    #expect(try filesAdded(to: capture).isEmpty)
+  }
+
   @Test func aFileThatCannotBeCopiedLeavesNothingBehind() async throws {
     let capture = try store.create(startedAt: startedAt)
     let locked = try source("plan.txt", "one")
