@@ -37,12 +37,12 @@ struct Composer: View {
         }
       }
       .buttonStyle(CapsuleButtonStyle(kind: .record))
-      if case .recording(let start) = model.phase {
+      if isRecording {
         if isWritingWhileRecording {
           field
             .onExitCommand { isWritingWhileRecording = false }
         }
-        RecordingBar(start: start, levels: model.levels) {
+        RecordingBar(time: model.recordedTime, levels: model.levels) {
           Task { await model.stop() }
         }
       } else {

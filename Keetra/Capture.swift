@@ -16,6 +16,9 @@ struct Capture: Identifiable, Sendable {
   /// The files that exist but can't be read. With `metadata`, `startedAt` is when the folder was
   /// created. With `entries`, `entries` is empty.
   var damagedFiles: Set<DamagedFile> = []
+  /// The final pass's output, which corrections never change. Empty until the pass is done,
+  /// and when its file can't be read.
+  var rawTranscript: [Entry] = []
 
   var id: String { folder.lastPathComponent }
 }

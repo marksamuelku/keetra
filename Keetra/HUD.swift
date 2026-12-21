@@ -68,8 +68,8 @@ private struct HUD: View {
 
   private var bar: some View {
     Group {
-      if case .recording(let start) = model.phase {
-        RecordingHUD(model: model, start: start)
+      if model.isRecording {
+        RecordingHUD(model: model)
       } else {
         HStack(spacing: 8) {
           Image("KeetraMark")
@@ -138,12 +138,11 @@ private struct ProblemLine: View {
 
 private struct RecordingHUD: View {
   let model: CaptureModel
-  let start: Date
   @State private var hasJustStarred = false
 
   var body: some View {
     HStack(spacing: 16) {
-      RecordingControls(start: start, levels: model.levels) {
+      RecordingControls(time: model.recordedTime, levels: model.levels) {
         Task { await model.stop() }
       }
       Group {

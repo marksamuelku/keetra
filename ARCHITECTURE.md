@@ -104,9 +104,19 @@ new entries replace the chunks. Then the samples are dropped. Without a model, o
 fails, the samples and the chunks stay until Keetra quits. While samples wait, closing the window or
 quitting asks first.
 
+**Correcting.** Once the final pass is done, a person can change a transcript entry's text. The new
+text replaces that entry's text in `entries.json`, and `capture.md` is written again; the time stays.
+`transcript.json` doesn't change, and putting an entry back copies its text from there, matched by
+time. Until the pass is done the text can't be changed, because the pass would replace it.
+When Keetra quits before the pass, the capture has no `transcript.json`, and its live text stays
+read-only.
+The open correction is held in `CaptureModel`, not in the view. It is saved when the person clicks
+elsewhere, opens another capture, starts another action, copies, exports or quits. When saving
+fails it stays open: quitting asks first, and closing the window brings it back.
+
 **Times.** Every entry counts from the moment the microphone runs. Notes and files take the length
 of the audio so far, and transcript text its place in that audio, so both skip the time no audio
-arrives, such as while the Mac sleeps.
+arrives, such as while the Mac sleeps. The recording timer shows the length of the audio too.
 `capture.json`'s `startedAt` is when the person pressed Record, which can be seconds earlier.
 
 **Search.** Every time the list changes, the index is brought in line with it: only the captures

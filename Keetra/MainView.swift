@@ -50,7 +50,12 @@ struct MainView: View {
       model.isRecording ? "Stop recording and quit Keetra?" : "Quit before the transcript is done?",
       shouldPresent: model.quitRisk != nil
     ) {
-      Button(model.isRecording ? "Stop and Quit" : "Quit") {}
+      // Here too, because after this dialog SwiftUI quits without asking the app delegate.
+      Button(model.isRecording ? "Stop and Quit" : "Quit") {
+        if !model.finishTranscriptEditBeforeQuit() {
+          NSApp.reply(toApplicationShouldTerminate: false)
+        }
+      }
     } message: {
       Text(quitMessage)
     }

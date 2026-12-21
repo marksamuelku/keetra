@@ -57,6 +57,14 @@ struct CaptureStore: Sendable {
           Self.logger.error("Couldn't read a capture's entries: \(error)")
           capture.damagedFiles.insert(.entries)
         }
+        do {
+          capture.rawTranscript = try JSONDecoder().decode(
+            [Entry].self, from: Data(contentsOf: rawTranscriptFile(in: folder)))
+        } catch CocoaError.fileReadNoSuchFile {
+          // The final pass hasn't run yet.
+        } catch {
+          Self.logger.error("Couldn't read a raw transcript: \(error)")
+        }
         return capture
       }
   }
@@ -88,8 +96,21 @@ struct CaptureStore: Sendable {
   /// the capture's entries. Like `add`, it must not run twice at once for one capture.
   func saveTranscript(_ transcript: [Entry], to capture: Capture) throws -> [Entry] {
     let entries = try entries(in: capture.folder).replacingTranscript(with: transcript)
-    try encode(transcript)
-      .write(to: capture.folder.appending(path: "transcript.json"), options: .atomic)
+    try encode(transcript).write(to: rawTranscriptFile(in: capture.folder), options: .atomic)
+    try write(entries, to: capture)
+    return entries
+  }
+
+  /// Puts the person's text in the transcript entry at `time` and returns all of the capture's
+  /// entries. The raw transcript doesn't change. Like `add`, it must not run twice at once for one
+  /// capture.
+  func editTranscript(at time: TimeInterval, to text: String, in capture: Capture) throws
+    -> [Entry]
+  {
+    let entries = try entries(in: capture.folder).map { entry in
+      entry.isTranscript && entry.time == time
+        ? Entry(time: time, content: .transcript(text: text)) : entry
+    }
     try write(entries, to: capture)
     return entries
   }
@@ -289,6 +310,9 @@ struct CaptureStore: Sendable {
   private var copyingFolder: URL { root.appending(path: ".copying") }
   private func metadataFile(in folder: URL) -> URL { folder.appending(path: "capture.json") }
   private func entriesFile(in folder: URL) -> URL { folder.appending(path: "entries.json") }
+  private func rawTranscriptFile(in folder: URL) -> URL {
+    folder.appending(path: "transcript.json")
+  }
   private func filesFolder(in folder: URL) -> URL { folder.appending(path: "files") }
 }
 
