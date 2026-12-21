@@ -114,7 +114,7 @@ private struct ProblemLine: View {
       Button("Show") {
         NSApp.activate()
         // macOS can turn activation down. Ordering the window front still puts the notice in view.
-        NSApp.windows.first { $0.canBecomeMain }?.orderFrontRegardless()
+        NSApp.windows.first(where: \.isMainKeetraWindow)?.orderFrontRegardless()
       }
       .buttonStyle(CapsuleButtonStyle(kind: .primary))
       .help("Show what to do in the Keetra window")

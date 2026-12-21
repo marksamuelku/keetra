@@ -27,6 +27,7 @@ The sections below say what is planned; the ticket that builds a part moves it i
 | File drops | `Keetra/FileDropTarget.swift` | Files dropped anywhere on the window |
 | HUD | `Keetra/HUD.swift` | The floating bar, in a panel that never takes the focus and shows on every Space |
 | Hotkeys | `Keetra/Hotkey.swift` | Registering the global hotkeys through Carbon, and finding clashes with the Mac's own shortcuts |
+| Settings | `Keetra/SettingsView.swift` | The Settings window, and turning launch at login on and off through `SMAppService`. The state is read from the system, not stored |
 | Recorder | `Keetra/MicrophoneRecorder.swift`, `Keetra/RecordedAudio.swift` | The microphone, and holding its audio in memory |
 | Speech model | `Keetra/SpeechModel.swift`, `Keetra/Parakeet.swift` | When Parakeet is downloaded, loaded and unloaded, and running it through FluidAudio |
 | Transcript | `Keetra/Transcript.swift` | Grouping words into timeline entries |
