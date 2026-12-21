@@ -842,12 +842,8 @@ final class CaptureModel {
   }
 
   private func findMatches() {
-    guard !query.allSatisfy(\.isWhitespace) else {
-      matches = nil
-      return
-    }
     do {
-      matches = .success(try index.search(query))
+      matches = try index.search(query).map { .success($0) }
     } catch {
       logger.error("Couldn't search: \(error)")
       matches = .failure(error)

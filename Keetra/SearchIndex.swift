@@ -44,10 +44,14 @@ final class SearchIndex {
   }
 
   /// The captures that hold every word of the text, each one whole or as the start of a longer word.
-  func search(_ text: String) throws -> Set<Capture.ID> {
+  /// Nil for a text without words.
+  func search(_ text: String) throws -> Set<Capture.ID>? {
+    let words = Self.searchable(text).split(whereSeparator: \.isWhitespace)
+    guard !words.isEmpty else { return nil }
     // Quoted, so the person's text is never read as FTS5 syntax.
     // Literal, because Swift takes a quotation mark and a joiner after it for one Character.
-    let query = Self.searchable(text).split(whereSeparator: \.isWhitespace)
+    let query =
+      words
       .map { "\"\($0.replacingOccurrences(of: "\"", with: "\"\"", options: .literal))\"*" }
       .joined(separator: " ")
     return try repairingOnce {

@@ -139,6 +139,15 @@ struct SearchIndexTests {
     #expect(try other.search("old") == ["a"])
   }
 
+  // A NUL is dropped, and Swift takes a space and an accent after it for one whitespace Character.
+  @Test(arguments: ["", " ", "\0", " \0 ", " \0\u{301}"])
+  func aTextWithoutWordsIsNotSearched(text: String) throws {
+    let index = SearchIndex(file: file)
+    try index.update([capture("a", .note(text: "hello"))])
+
+    #expect(try index.search(text) == nil)
+  }
+
   // File names come decomposed from the path API, and the keyboard types them composed.
   @Test func findsComposedAndDecomposedText() throws {
     let index = SearchIndex(file: file)
