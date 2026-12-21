@@ -257,8 +257,11 @@ private struct ModelDownload: View {
 
   var body: some View {
     VStack(spacing: 8) {
-      SpeechModelStatus(status: model.speech.status) {
-        Task { await model.retryTranscripts() }
+      // Unloaded only means that it isn't in memory, which a new person can't act on.
+      if model.speech.status != .unloaded {
+        SpeechModelStatus(status: model.speech.status) {
+          Task { await model.retryTranscripts() }
+        }
       }
       switch model.speech.status {
       case .downloading, .preparing:

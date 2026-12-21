@@ -86,7 +86,8 @@ Planned: GitHub Releases, for Sparkle's appcast and app downloads.
 the Welcome window opens over it when there are none, they could be read, and `welcomeCompleted` isn't
 set. The main window stays open, because only it asks before a quit loses a recording. Quitting from
 the Welcome window doesn't complete it, because macOS can quit and reopen Keetra after a Screen
-Recording grant.
+Recording grant. A quit confirmed in the main window's dialog does, because SwiftUI closes the windows
+first. The window wouldn't show again anyway: that quit leaves a capture.
 
 **Recording.** Record creates the folder and `capture.json`, then the microphone's buffers are
 converted to 16 kHz mono and kept in memory (`RecordedAudio`), about 230 MB an hour. No audio is

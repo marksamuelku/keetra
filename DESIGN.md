@@ -224,12 +224,13 @@ Both show "Paper stack": a voice note with three level bars, on top of another p
     `button-primary` per screen: "Get Started", "Continue", "Done". ↩ presses it.
   - A screen has a `headline-lg` title and one line under it. Rows sit in a 520 pt wide `lg` box on
     `surface` with an `outline` border. A row has a name and at most one short line.
-  - Welcome: the Keetra mark at 90 pt in `primary`, and the model status.
+  - Welcome: the Keetra mark at 90 pt in `primary`, and the model status, except while the
+    model is unloaded.
   - Permissions: a row each for Microphone and Screen Recording, with "Granted" and a check mark, or a
     button. Three `body-sm` lines under them say what stays on the Mac and what doesn't.
   - Try It: a row per hotkey with its keys in mono, and a circle that becomes a filled check mark once
     the hotkey has done something. A hotkey that is cleared or used elsewhere is left out. The model
-    status is under them.
+    status is under them, as on Welcome.
 - **Hotkey recorder:** a `button-record` capsule at the trailing end of the hotkey's row, with the keys
   in mono, or "Record hotkey" when there are none. A click turns it into "Type hotkey…" with a
   `primary` outline until the next keys, Escape or a click elsewhere. To its left, "Clear hotkey" and,
