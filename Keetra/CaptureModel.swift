@@ -281,9 +281,11 @@ final class CaptureModel {
     isSavingChunksFailing = false
     clearSaveNotice()
     showStopped(listed)
-    // After it, because this matters more than a dropped correction. A damaged capture says itself
-    // what is wrong.
-    if !isSaved, listed.damagedFiles.isEmpty { problem = .cannotSave(.cannotWrite) }
+    // After it, because this matters more than a dropped correction. Also for a damaged capture: the
+    // HUD shows only the notice.
+    if !isSaved {
+      problem = .cannotSave(listed.damagedFiles.isEmpty ? .cannotWrite : .damagedFile)
+    }
     // The person may have opened another capture during the save, and be writing a note in it.
     if selection == nil { selection = capture.id }
     phase = .idle

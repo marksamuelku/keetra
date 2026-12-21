@@ -302,6 +302,8 @@ struct CaptureModelTests {
     let capture = try #require(model.selectedCapture)
     #expect(model.transcriptStep(of: capture) == .waitingForModel)
     #expect(capture.damagedFiles == [.entries] && model.additionTarget == nil)
+    // The HUD shows only this, not the capture.
+    #expect(model.problem == .cannotSave(.damagedFile))
   }
 
   @Test func stopKeepsDamagedCapturesListed() async throws {
