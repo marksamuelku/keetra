@@ -124,8 +124,9 @@ text.
 **Repairs.** The files of a capture that waits for its final pass are checked again when Keetra
 becomes active and when a person retries, also without a model. Once damaged files can be read, the
 live text and duration are saved again. A restored `entries.json` can be older than what Keetra
-holds, so every save also writes the notes, files, screenshots and stars in memory that the file
-misses (`docs/decisions/0013-repairs-are-noticed-while-open.md`).
+holds, so while a capture records or waits for its final pass, every save also writes the notes,
+files, screenshots and stars in memory that the file misses. In a finished capture the folder decides
+(`docs/decisions/0013-repairs-are-noticed-while-open.md`).
 
 **Correcting.** Once the final pass is done, a person can change a transcript entry's text. The new
 text replaces that entry's text in `entries.json`, and `capture.md` is written again; the time stays.

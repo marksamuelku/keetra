@@ -598,10 +598,14 @@ final class CaptureModel {
   }
 
   private func add(_ entry: Entry, to capture: Capture) throws {
-    // Or the entries on disk, which the list takes below, could miss the live text: Stop couldn't save
-    // it, or the person restored an older file.
+    // Or the entries on disk, which are taken below, could miss some that Keetra holds: Stop couldn't
+    // save them, or the person restored an older file. `capture` can be from before a long copy.
     let waiting = pending.firstIndex { $0.capture.id == capture.id }
-    if let waiting { _ = try savePending(at: waiting) }
+    if let waiting {
+      _ = try savePending(at: waiting)
+    } else if let recording = current?.capture, recording.id == capture.id {
+      try saveChunks(to: recording)
+    }
     let entries = try store.add(entry, to: capture)
     if let waiting { pending[waiting].capture.entries = entries }
     if capture.id == current?.capture.id {
@@ -620,6 +624,8 @@ final class CaptureModel {
   /// Saves the live text and the length of a recording that waits for its final pass. Returns all of
   /// the capture's entries.
   private func savePending(at index: Int) throws -> [Entry] {
+    // Or a quit after a failure here would neither warn nor try again.
+    pending[index].isSaved = false
     let entries = try saveRecording(pending[index].capture, duration: pending[index].duration)
     pending[index].isSaved = true
     clearSaveNotice()
@@ -631,6 +637,14 @@ final class CaptureModel {
     if case .cannotSave = problem, !isSavingChunksFailing, !hasUnsavedText { problem = nil }
   }
 
+  /// Saves the live text of the current recording, and what was added to it.
+  private func saveChunks(to recording: Capture) throws {
+    try store.saveChunks(chunks, to: recording)
+    hasSavedChunks = !chunks.isEmpty
+    isSavingChunksFailing = false
+    clearSaveNotice()
+  }
+
   /// Saves the live text as it changes, because it is all that a crash leaves of the recording.
   private func followSpeech(in id: Capture.ID, audio: RecordedAudio) async {
     do {
@@ -639,10 +653,7 @@ final class CaptureModel {
         guard let self, let capture = current?.capture, capture.id == id else { return }
         chunks = .transcript(from: words)
         do {
-          try store.saveChunks(chunks, to: capture)
-          hasSavedChunks = !chunks.isEmpty
-          isSavingChunksFailing = false
-          clearSaveNotice()
+          try saveChunks(to: capture)
         } catch {
           // The next update saves them all again, so only the first failure shows a notice.
           logger.error("Couldn't save the live chunks: \(error)")

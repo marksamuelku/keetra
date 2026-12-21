@@ -171,8 +171,7 @@ struct CaptureStoreTests {
     // A person can add the same note twice at the end of a capture.
     capture.entries = [note, note, Entry(time: 2, content: .star)]
 
-    let last = Entry(time: 3, content: .star)
-    #expect(try store.add(last, to: capture) == capture.entries + [last])
+    #expect(try store.saveChunks([], to: capture) == capture.entries)
   }
 
   @Test func aNoteEditedInAnotherAppReplacesTheOneKeetraHolds() async throws {
@@ -184,8 +183,7 @@ struct CaptureStoreTests {
     try JSONEncoder().encode([kept, edited])
       .write(to: capture.folder.appending(path: "entries.json"))
 
-    let last = Entry(time: 2, content: .note(text: "b"))
-    #expect(try store.add(last, to: capture) == [kept, edited, last])
+    #expect(try store.saveChunks([], to: capture) == [kept, edited])
   }
 
   @Test func whatWasAddedAfterABackupSurvivesAQuitBeforeTheRepair() async throws {

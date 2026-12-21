@@ -413,6 +413,62 @@ struct CaptureModelTests {
       ])
   }
 
+  @Test func aNoteAddedDuringAFileCopySurvivesAnOlderFile() async throws {
+    let model = model(FakeRecognizer(), microphone: FakeMicrophone())
+    await model.load()
+    let recording = Task { await model.record() }
+    while model.quitRisk != .endOfRecording { try await Task.sleep(for: .milliseconds(5)) }
+    let entries = try #require(model.recordingCapture).folder.appending(path: "entries.json")
+    let backup = try Data(contentsOf: entries)
+    let file = URL.temporaryDirectory.appending(path: "\(UUID().uuidString).txt")
+    try Data("one".utf8).write(to: file)
+
+    let copying = Task { await model.addFiles([file]) }
+    while !model.isCopyingFiles { await Task.yield() }
+    #expect(model.addNote("a"))
+    try backup.write(to: entries)
+    await copying.value
+
+    let kept = try #require(model.recordingCapture).entries
+    #expect(kept.contains { $0.content == .note(text: "a") } && kept.count == 3)
+    #expect(try await store.captures().first?.entries == kept)
+    await model.stop()
+    await recording.value
+  }
+
+  @Test func aNoteDeletedInAnotherAppStaysDeletedInAFinishedCapture() async throws {
+    let (model, capture) = try await modelWithTranscript()
+    #expect(model.addNote("secret"))
+    try JSONEncoder().encode([final]).write(to: capture.folder.appending(path: "entries.json"))
+
+    correct(capture, in: model)
+    #expect(model.finishTranscriptEdit())
+    #expect(model.captures.first?.entries == [corrected])
+    #expect(model.addNote("b"))
+
+    #expect(
+      model.captures.first?.entries.map(\.content) == [corrected.content, .note(text: "b")])
+  }
+
+  @Test func aRepairThatCannotBeSavedIsUnsavedUntilAQuitSavesIt() async throws {
+    let model = model(FakeRecognizer(failingPasses: 1), microphone: FakeMicrophone())
+    await model.load()
+    try await recordCapture(with: model)
+    let folder = try #require(model.captures.first).folder
+    let entries = folder.appending(path: "entries.json")
+    try Data("cut short".utf8).write(to: entries)
+    model.checkPendingFiles()
+    try Data("[]".utf8).write(to: entries)
+    try setWritable(false, folder)
+
+    model.checkPendingFiles()
+    try setWritable(true, folder)
+
+    #expect(model.quitRisk == .unsavedText)
+    model.saveBeforeQuit()
+    #expect(try await store.captures().first?.entries == [live])
+  }
+
   @Test func stopKeepsDamagedCapturesListed() async throws {
     let damaged = try store.create(startedAt: .now)
     try Data("cut short".utf8).write(to: damaged.folder.appending(path: "capture.json"))

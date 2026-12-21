@@ -104,7 +104,7 @@ struct CaptureStore: Sendable {
   /// Saves the entry and returns all of the capture's entries. It must not run twice at once for one
   /// capture, or one of the two entries is lost.
   func add(_ entry: Entry, to capture: Capture) throws -> [Entry] {
-    var entries = try savedAndHeldEntries(of: capture)
+    var entries = try entries(in: capture.folder)
     entries.insertInTimeOrder(entry)
     try writeChange(entries, to: capture)
     return entries
@@ -142,7 +142,7 @@ struct CaptureStore: Sendable {
   func editTranscript(at time: TimeInterval, to text: String, in capture: Capture) throws
     -> [Entry]
   {
-    var entries = try savedAndHeldEntries(of: capture)
+    var entries = try entries(in: capture.folder)
     guard let index = entries.firstIndex(where: { $0.isTranscript && $0.time == time }) else {
       throw UnreadableEntries(cause: CocoaError(.fileReadCorruptFile))
     }
@@ -329,7 +329,8 @@ struct CaptureStore: Sendable {
 
   /// The entries on disk, and what `capture` holds beside its transcript that the disk misses. A person
   /// can restore a file from before the last notes, and the next save would drop those for good. A note
-  /// that another app has edited keeps the text on disk.
+  /// that another app has edited keeps the text on disk. Only for a capture that records or waits for
+  /// its final pass: in a finished one, the folder decides.
   private func savedAndHeldEntries(of capture: Capture) throws -> [Entry] {
     var entries = try entries(in: capture.folder)
     var unmatched = entries
