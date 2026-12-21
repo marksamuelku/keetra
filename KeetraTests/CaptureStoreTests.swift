@@ -144,6 +144,73 @@ struct CaptureStoreTests {
     #expect(try await store.captures().first?.entries == [final])
   }
 
+  @Test(arguments: [true, false])
+  func aFinalTranscriptIsKeptUntilDamagedEntriesAreRepaired(isRemoved: Bool) async throws {
+    let capture = try store.create(startedAt: startedAt)
+    try store.saveChunks([Entry(time: 0, content: .transcript(text: "chunk"))], to: capture)
+    let entries = capture.folder.appending(path: "entries.json")
+    let good = try Data(contentsOf: entries)
+    if isRemoved {
+      try FileManager.default.removeItem(at: entries)
+    } else {
+      try Data("cut short".utf8).write(to: entries)
+    }
+    let final = Entry(time: 0, content: .transcript(text: "Final."))
+    #expect(throws: (any Error).self) { try store.saveTranscript([final], to: capture) }
+
+    try good.write(to: entries)
+
+    let listed = try #require(try await store.captures().first)
+    #expect(listed.entries == [final] && listed.rawTranscript == [final])
+  }
+
+  @Test func aSaveKeepsEntriesThatTheFileMissesAndDuplicatesNone() async throws {
+    var capture = try store.create(startedAt: startedAt)
+    let note = Entry(time: 1, content: .note(text: "a"))
+    _ = try store.add(note, to: capture)
+    // A person can add the same note twice at the end of a capture.
+    capture.entries = [note, note, Entry(time: 2, content: .star)]
+
+    #expect(try store.saveChunks([], to: capture) == capture.entries)
+  }
+
+  @Test func aNoteEditedInAnotherAppReplacesTheOneKeetraHolds() async throws {
+    var capture = try store.create(startedAt: startedAt)
+    let kept = Entry(time: 1, content: .note(text: "kept"))
+    let edited = Entry(time: 1, content: .note(text: "edited"))
+    // Keetra holds the note that changed first, so it must not take the place of the other one.
+    capture.entries = [Entry(time: 1, content: .note(text: "old")), kept]
+    try JSONEncoder().encode([kept, edited])
+      .write(to: capture.folder.appending(path: "entries.json"))
+
+    #expect(try store.saveChunks([], to: capture) == [kept, edited])
+  }
+
+  @Test func whatWasAddedAfterABackupSurvivesAQuitBeforeTheRepair() async throws {
+    var capture = try store.create(startedAt: startedAt)
+    let first = Entry(time: 1, content: .note(text: "a"))
+    let later = Entry(time: 2, content: .star)
+    capture.entries = try store.add(first, to: capture)
+    let entries = capture.folder.appending(path: "entries.json")
+    let backup = try Data(contentsOf: entries)
+    capture.entries = try store.add(later, to: capture)
+    try Data("cut short".utf8).write(to: entries)
+    let final = Entry(time: 0, content: .transcript(text: "Final."))
+    #expect(throws: (any Error).self) { try store.saveTranscript([final], to: capture) }
+
+    try backup.write(to: entries)
+
+    // The second read shows what the first one saved.
+    for _ in 0..<2 {
+      let listed = try #require(try await store.captures().first)
+      #expect(listed.entries == [final, first, later] && listed.rawTranscript == [final])
+      let markdown = capture.folder.appending(path: "capture.md")
+      #expect(try String(contentsOf: markdown, encoding: .utf8) == listed.markdown())
+    }
+    #expect(
+      try files(in: capture) == ["capture.json", "capture.md", "entries.json", "transcript.json"])
+  }
+
   @Test func aCorrectionKeepsItsTimeAndTheRawTranscript() async throws {
     let capture = try store.create(startedAt: startedAt)
     let raw = [
@@ -472,7 +539,7 @@ struct CaptureStoreTests {
     let before = try Data(contentsOf: markdown)
 
     #expect(try await store.captures().first?.damagedFiles == [.entries])
-    #expect(throws: CocoaError.self) { try store.add(note, to: capture) }
+    #expect(throws: CaptureStore.UnreadableEntries.self) { try store.add(note, to: capture) }
     #expect(try Data(contentsOf: markdown) == before)
   }
 

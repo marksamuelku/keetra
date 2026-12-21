@@ -8,6 +8,13 @@ struct CaptureStore: Sendable {
     var duration: TimeInterval?
   }
 
+  /// `entries.json` is missing or can't be read, or an entry that was in it is gone.
+  struct UnreadableEntries: LocalizedError {
+    let cause: any Error
+
+    var errorDescription: String? { "The capture's entries.json is missing, damaged or locked." }
+  }
+
   private static let logger = Logger(subsystem: "dev.marksamuelku.Keetra", category: "captures")
 
   let root: URL
@@ -98,8 +105,7 @@ struct CaptureStore: Sendable {
   /// capture, or one of the two entries is lost.
   func add(_ entry: Entry, to capture: Capture) throws -> [Entry] {
     var entries = try entries(in: capture.folder)
-    let index = entries.firstIndex { $0.time > entry.time } ?? entries.endIndex
-    entries.insert(entry, at: index)
+    entries.insertInTimeOrder(entry)
     try writeChange(entries, to: capture)
     return entries
   }
@@ -108,23 +114,25 @@ struct CaptureStore: Sendable {
   /// Returns all of the capture's entries. Like `add`, it must not run twice at once for one capture.
   @discardableResult
   func saveChunks(_ chunks: [Entry], to capture: Capture) throws -> [Entry] {
-    let entries = try entries(in: capture.folder).replacingTranscript(with: chunks)
+    let entries = try savedAndHeldEntries(of: capture).replacingTranscript(with: chunks)
     try write(entries, to: capture)
     return entries
   }
 
   /// Saves the final pass's output as the raw transcript, puts it in the timeline and returns all of
   /// the capture's entries. Like `add`, it must not run twice at once for one capture. When it fails
-  /// halfway or is cut off, the next `captures()` finishes it.
+  /// halfway or is cut off, the next `captures()` that finds the capture undamaged finishes it.
   func saveTranscript(_ transcript: [Entry], to capture: Capture) throws -> [Entry] {
-    let entries = try entries(in: capture.folder).replacingTranscript(with: transcript)
     let unfinished = unfinishedTranscriptFile(in: capture.folder)
-    try encode(transcript).write(to: unfinished, options: .atomic)
+    // Before the entries are read, or a damaged `entries.json` would leave the transcript in memory.
+    // With the rest of the timeline, which a backup restored after a quit can miss.
+    try encode(capture.entries.replacingTranscript(with: transcript))
+      .write(to: unfinished, options: .atomic)
+    let entries = try savedAndHeldEntries(of: capture).replacingTranscript(with: transcript)
     try write(entries, to: capture)
-    // Last, because the hidden name tells `captures()` that the timeline can miss the transcript.
-    if rename(unfinished.path, rawTranscriptFile(in: capture.folder).path) != 0 {
-      throw lastError()
-    }
+    try encode(transcript).write(to: rawTranscriptFile(in: capture.folder), options: .atomic)
+    // Last, because this file tells `captures()` that the timeline can miss the transcript.
+    try FileManager.default.removeItem(at: unfinished)
     return entries
   }
 
@@ -136,9 +144,7 @@ struct CaptureStore: Sendable {
   {
     var entries = try entries(in: capture.folder)
     guard let index = entries.firstIndex(where: { $0.isTranscript && $0.time == time }) else {
-      throw CocoaError(
-        .fileReadCorruptFile,
-        userInfo: [NSFilePathErrorKey: entriesFile(in: capture.folder).path])
+      throw UnreadableEntries(cause: CocoaError(.fileReadCorruptFile))
     }
     entries[index] = Entry(time: time, content: .transcript(text: text))
     try writeChange(entries, to: capture)
@@ -149,7 +155,9 @@ struct CaptureStore: Sendable {
     let unfinished = unfinishedTranscriptFile(in: capture.folder)
     guard FileManager.default.fileExists(atPath: unfinished.path) else { return capture.entries }
     do {
-      return try saveTranscript(entries(from: unfinished), to: capture)
+      var held = capture
+      held.entries = try entries(from: unfinished)
+      return try saveTranscript(held.entries.filter(\.isTranscript), to: held)
     } catch {
       Self.logger.error("Couldn't finish saving a transcript: \(error)")
       return capture.entries
@@ -319,17 +327,48 @@ struct CaptureStore: Sendable {
     return try decoder.decode(Metadata.self, from: Data(contentsOf: metadataFile(in: folder)))
   }
 
-  private func entries(in folder: URL) throws -> [Entry] {
+  /// The entries on disk, and what `capture` holds beside its transcript that the disk misses. A person
+  /// can restore a file from before the last notes, and the next save would drop those for good. A note
+  /// that another app has edited keeps the text on disk. Only for a capture that records or waits for
+  /// its final pass: in a finished one, the folder decides.
+  private func savedAndHeldEntries(of capture: Capture) throws -> [Entry] {
+    var entries = try entries(in: capture.folder)
+    var unmatched = entries
+    let changed = capture.entries.filter { entry in
+      guard !entry.isTranscript, let index = unmatched.firstIndex(of: entry) else {
+        return !entry.isTranscript
+      }
+      unmatched.remove(at: index)
+      return false
+    }
+    // After every exact match, or an edited note could take the place of another one at its time.
+    for entry in changed {
+      if entry.isNote,
+        let index = unmatched.firstIndex(where: { $0.isNote && $0.time == entry.time })
+      {
+        unmatched.remove(at: index)
+      } else {
+        entries.insertInTimeOrder(entry)
+      }
+    }
+    return entries
+  }
+
+  private func entries(in folder: URL) throws(UnreadableEntries) -> [Entry] {
     let file = entriesFile(in: folder)
     guard FileManager.default.fileExists(atPath: file.path) else {
       // The first entry writes both files, so this one was removed. An empty timeline would let the
       // next save overwrite the text that is left.
       if FileManager.default.fileExists(atPath: markdownFile(in: folder).path) {
-        throw CocoaError(.fileReadNoSuchFile, userInfo: [NSFilePathErrorKey: file.path])
+        throw UnreadableEntries(cause: CocoaError(.fileReadNoSuchFile))
       }
       return []
     }
-    return try entries(from: file)
+    do {
+      return try entries(from: file)
+    } catch {
+      throw UnreadableEntries(cause: error)
+    }
   }
 
   private func entries(from file: URL) throws -> [Entry] {
@@ -396,6 +435,17 @@ struct CaptureStore: Sendable {
   }
   private func markdownFile(in folder: URL) -> URL { folder.appending(path: "capture.md") }
   private func filesFolder(in folder: URL) -> URL { folder.appending(path: "files") }
+}
+
+extension Entry {
+  fileprivate var isNote: Bool { if case .note = content { true } else { false } }
+}
+
+extension [Entry] {
+  /// After those with the same time.
+  fileprivate mutating func insertInTimeOrder(_ entry: Entry) {
+    insert(entry, at: firstIndex { $0.time > entry.time } ?? endIndex)
+  }
 }
 
 extension FileHandle {
