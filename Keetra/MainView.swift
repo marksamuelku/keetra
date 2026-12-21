@@ -4,6 +4,7 @@ struct MainView: View {
   let model: CaptureModel
   @State private var isDropTargeted = false
   @State private var screenshot: ScreenshotViewer.Opening?
+  @State private var quitAnswer: Timer?
 
   var body: some View {
     HStack(spacing: 0) {
@@ -60,13 +61,15 @@ struct MainView: View {
       Text(quitMessage)
     }
     .onChange(of: model.quitRisk == nil) { _, isSafe in
+      // Or an answer that no quit needed would answer one after a later recording.
+      quitAnswer?.invalidate()
       guard isSafe else { return }
       // When the last transcript finishes under the quit dialog, SwiftUI closes the dialog but leaves
       // the quit unanswered, and AppKit then ignores every later quit. A quit can also arrive while
       // SwiftUI still applies this change: it waits for a dialog that never opens, so it goes ahead.
       let isAsking = NSApp.windows.contains { $0.attachedSheet != nil }
       // AppKit drops an answer that comes before the quit waits, and runs this mode only while one
-      // waits or an alert is open. So this stays ready until then, even for a later recording's quit.
+      // waits or an alert is open. So this stays ready until then.
       // A block wouldn't run: Accessibility presses the menu item in a run loop block, and the blocks
       // behind it wait for that one to end.
       let answer = Timer(timeInterval: 0, repeats: false) { _ in
@@ -77,10 +80,12 @@ struct MainView: View {
           // SwiftUI doesn't ask the app delegate about these quits, which would save the correction.
           if isForSystem { model.finishTranscriptEdit() }
           NSApp.reply(
-            toApplicationShouldTerminate: isForSystem || (!isAsking && model.transcriptEdit == nil))
+            toApplicationShouldTerminate: isForSystem
+              || (!isAsking && model.finishTranscriptEdit()))
         }
       }
       RunLoop.main.add(answer, forMode: .modalPanel)
+      quitAnswer = answer
     }
   }
 
