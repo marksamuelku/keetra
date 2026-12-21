@@ -1,0 +1,128 @@
+import Foundation
+import SQLite3
+import Testing
+
+@testable import Keetra
+
+@MainActor
+struct SearchIndexTests {
+  private let file = URL.temporaryDirectory.appending(path: "\(UUID().uuidString).sqlite")
+
+  @Test func findsTranscriptNotesAndFileNamesByTheStartOfEachWord() throws {
+    let index = SearchIndex(file: file)
+    try index.update([
+      capture("a", .transcript(text: "Résumé of the meeting")),
+      capture("b", .note(text: "Ask about \"quotes\"")),
+      capture(
+        "c", .file(path: "files/plan-v2.txt", size: 3), .screenshot(path: "screenshots/x.png")),
+    ])
+
+    #expect(try index.search("resu meet") == ["a"])
+    #expect(try index.search("\"quotes") == ["b"])
+    #expect(try index.search("plan-v2.txt") == ["c"])
+    #expect(try index.search("files") == [])
+    #expect(try index.search("x.png") == [])
+  }
+
+  @Test func followsChangedAndRemovedCaptures() throws {
+    let index = SearchIndex(file: file)
+    try index.update([capture("a", .note(text: "old")), capture("b", .note(text: "old"))])
+
+    try index.update([capture("a", .note(text: "new"))])
+
+    #expect(try index.search("old") == [])
+    #expect(try index.search("new") == ["a"])
+  }
+
+  @Test func aDeletedIndexIsFilledAgainFromTheCaptures() throws {
+    try SearchIndex(file: file).update([capture("a", .note(text: "hello"))])
+    try FileManager.default.removeItem(at: file)
+
+    let index = SearchIndex(file: file)
+    try index.update([capture("a", .note(text: "hello"))])
+
+    #expect(try index.search("hello") == ["a"])
+  }
+
+  @Test func aDamagedIndexIsReplaced() throws {
+    try Data("not a database".utf8).write(to: file)
+
+    let index = SearchIndex(file: file)
+    try index.update([capture("a", .note(text: "hello"))])
+
+    #expect(try index.search("hello") == ["a"])
+  }
+
+  // A damaged row can read as NULL without an error from SQLite.
+  @Test func anIndexWithAMissingValueIsReplaced() throws {
+    let captures = [capture("a", .note(text: "hello")), capture("b", .note(text: "hello"))]
+    try SearchIndex(file: file).update(captures)
+    var database: OpaquePointer?
+    try #require(sqlite3_open(file.path, &database) == SQLITE_OK)
+    let sql = "INSERT INTO captures (id, text) VALUES (NULL, NULL)"
+    #expect(sqlite3_exec(database, sql, nil, nil, nil) == SQLITE_OK)
+    sqlite3_close(database)
+
+    let index = SearchIndex(file: file)
+    try index.update(captures)
+
+    #expect(try index.search("hello") == ["a", "b"])
+  }
+
+  @Test func anIndexDeletedWhileOpenIsMadeAgainByTheNextChange() throws {
+    let index = SearchIndex(file: file)
+    try index.update([capture("a", .note(text: "hello"))])
+    try FileManager.default.removeItem(at: file)
+    #expect(try index.search("hello") == ["a"])
+
+    try index.update([capture("a", .note(text: "hello")), capture("b", .note(text: "hello"))])
+
+    #expect(FileManager.default.fileExists(atPath: file.path))
+    #expect(try index.search("hello") == ["a", "b"])
+  }
+
+  // File names come decomposed from the path API, and the keyboard types them composed.
+  @Test func findsComposedAndDecomposedText() throws {
+    let index = SearchIndex(file: file)
+    try index.update([
+      capture("a", .file(path: "files/회의록.pdf".decomposedStringWithCanonicalMapping, size: 3)),
+      capture("b", .note(text: "ガイド".precomposedStringWithCanonicalMapping)),
+    ])
+
+    #expect(try index.search("회의록.pdf".precomposedStringWithCanonicalMapping) == ["a"])
+    #expect(try index.search("ガイド".decomposedStringWithCanonicalMapping) == ["b"])
+  }
+
+  @Test func theTextOfARemovedCaptureIsErasedFromTheFile() throws {
+    let index = SearchIndex(file: file)
+    let kept = (0..<50).map { capture("kept \($0)", .note(text: "Kept note \($0)")) }
+    let removed = (0..<50).map { capture("removed \($0)", .note(text: "zanzibar \($0)")) }
+    try index.update(kept + removed)
+    #expect(try Data(contentsOf: file).range(of: Data("zanzibar".utf8)) != nil)
+
+    try index.update(kept)
+
+    #expect(try Data(contentsOf: file).range(of: Data("zanzibar".utf8)) == nil)
+  }
+
+  @Test func aFailureThatGoesAwayLeavesNoCaptureOut() throws {
+    let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(
+      at: folder, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o555])
+    let index = SearchIndex(file: folder.appending(path: "Search.sqlite"))
+    #expect(throws: SearchIndex.SQLiteError.self) {
+      try index.update([capture("a", .note(text: "hello"))])
+    }
+    #expect(throws: SearchIndex.SQLiteError.self) { try index.search("hello") }
+
+    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path)
+
+    #expect(try index.search("hello") == ["a"])
+  }
+
+  private func capture(_ id: String, _ contents: Entry.Content...) -> Capture {
+    var capture = Capture(folder: URL(filePath: "/captures/\(id)"), startedAt: .now)
+    capture.entries = contents.map { Entry(time: 0, content: $0) }
+    return capture
+  }
+}

@@ -277,6 +277,21 @@ struct CaptureModelTests {
     #expect(try await store.captures().first?.entries == [final])
   }
 
+  @Test func searchFindsACorrectedLineOnlyByItsNewText() async throws {
+    let (model, capture) = try await modelWithTranscript()
+    model.search("final")
+    #expect(model.listedCaptures.map(\.id) == [capture.id])
+
+    correct(capture, in: model)
+    #expect(model.finishTranscriptEdit())
+    #expect(model.hasNoMatches)
+    model.search("fixed")
+    #expect(model.listedCaptures.map(\.id) == [capture.id])
+
+    model.restoreRawText(at: 1, in: try #require(model.captures.first))
+    #expect(model.hasNoMatches)
+  }
+
   @Test(arguments: ["Fixed.", " \n"])
   func openingAnotherCaptureEndsTheCorrection(text: String) async throws {
     let (model, capture) = try await modelWithTranscript()
@@ -491,6 +506,85 @@ struct CaptureModelTests {
     await model.load()
     try await recordCapture(with: model)
     return (model, try #require(model.selectedCapture))
+  }
+
+  @Test func aNewNoteCanBeFoundAtOnceAndClearingShowsEveryCapture() async throws {
+    let other = try store.create(startedAt: .now)
+    let model = try await modelWithOpenCapture()
+    model.search("lunch")
+    #expect(model.listedCaptures.isEmpty)
+
+    #expect(model.addNote("Lunch at noon"))
+
+    #expect(model.listedCaptures.map(\.id) == [model.selection])
+    model.search("")
+    #expect(Set(model.listedCaptures.map(\.id)) == [other.id, model.selection])
+  }
+
+  @Test func aSearchWithoutCapturesHasNoMatchesOnceTheListIsRead() async {
+    let model = model(FakeRecognizer())
+    model.search("lunch")
+    #expect(!model.hasNoMatches)
+
+    await model.load()
+
+    #expect(model.hasNoMatches)
+    model.search("")
+    #expect(!model.hasNoMatches)
+  }
+
+  @Test func aSearchInAnUnreadableListDoesNotClaimNoMatches() async throws {
+    try FileManager.default.createDirectory(
+      at: store.root.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try Data().write(to: store.root)
+    let model = model(FakeRecognizer())
+    await model.load()
+
+    model.search("lunch")
+
+    #expect(model.matches == [])
+    #expect(!model.hasNoMatches)
+  }
+
+  @Test func aRecordingIsFoundAfterStopByItsFinalTranscript() async throws {
+    let model = model(FakeRecognizer(), microphone: FakeMicrophone())
+    await model.load()
+    model.search("final")
+    let recording = Task { await model.record() }
+    while model.recordingCapture?.entries != [live] { try await Task.sleep(for: .milliseconds(5)) }
+    #expect(model.listedCaptures.isEmpty)
+
+    await model.stop()
+    await recording.value
+
+    #expect(model.listedCaptures.map(\.entries) == [[final]])
+    model.search("live")
+    #expect(model.listedCaptures.isEmpty)
+  }
+
+  @Test func aSearchFailureDoesNotHideACaptureThatIsNotSaved() async throws {
+    try FileManager.default.createDirectory(at: store.root, withIntermediateDirectories: true)
+    let parent = store.root.deletingLastPathComponent().path
+    try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: parent)
+    let model = model(FakeRecognizer(), microphone: FakeMicrophone())
+    await model.load()
+    let recording = Task { await model.record() }
+    while model.recordingCapture?.entries != [live] { try await Task.sleep(for: .milliseconds(5)) }
+    let folder = try #require(model.recordingCapture).folder.path
+    try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder)
+    defer {
+      for path in [parent, folder] {
+        try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: path)
+      }
+    }
+
+    await model.stop()
+    await recording.value
+
+    #expect(model.problem == .cannotSave)
+    model.dismissProblem()
+    model.search("lunch")
+    #expect(model.problem == .cannotSearch)
   }
 
   private func model(
