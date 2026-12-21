@@ -351,7 +351,12 @@ struct CaptureStore: Sendable {
       try encode([]).write(to: file, options: .atomic)
     }
     let markdown = markdownFile(in: capture.folder)
-    let previous = try? Data(contentsOf: markdown)
+    let previous: Data?
+    do {
+      previous = try Data(contentsOf: markdown)
+    } catch CocoaError.fileReadNoSuchFile {
+      previous = nil
+    }
     try Data(capture.markdown().utf8).write(to: markdown, options: .atomic)
     do {
       // Last, because this file decides which entries exist.

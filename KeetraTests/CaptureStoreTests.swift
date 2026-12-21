@@ -181,6 +181,25 @@ struct CaptureStoreTests {
     #expect(try contents(of: capture) == before)
   }
 
+  @Test func markdownThatCannotBeReadIsNeverReplacedOrRemoved() async throws {
+    let capture = try store.create(startedAt: .now)
+    _ = try store.saveTranscript(
+      [Entry(time: 1, content: .transcript(text: "Final."))], to: capture)
+    let before = try contents(of: capture)
+    let entries = capture.folder.appending(path: "entries.json").path
+    let markdown = capture.folder.appending(path: "capture.md").path
+    try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: markdown)
+    try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: entries)
+    defer { try? FileManager.default.setAttributes([.immutable: false], ofItemAtPath: entries) }
+
+    #expect(throws: (any Error).self) {
+      try store.editTranscript(at: 1, to: "Fixed.", in: capture)
+    }
+
+    try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: markdown)
+    #expect(try contents(of: capture) == before)
+  }
+
   @Test func aCorrectionOfAnEntryThatIsGoneIsNotSaved() async throws {
     let capture = try store.create(startedAt: .now)
     _ = try store.saveTranscript(
