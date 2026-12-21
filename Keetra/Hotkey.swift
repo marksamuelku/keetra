@@ -1,5 +1,6 @@
 import AppKit
 import Carbon.HIToolbox
+import SwiftUI
 
 /// What a global hotkey does. `GlobalHotkeys` holds the keys each one has now.
 enum Hotkey: UInt32, CaseIterable {
@@ -43,14 +44,28 @@ struct KeyCombination: Codable, Equatable {
       event.modifierFlags.contains(modifier.flag) ? mask | modifier.carbon : mask
     }
     let character = event.characters(byApplyingModifiers: []) ?? ""
-    key =
-      Self.keyNames[keyCode]
+    if let name = Self.keyNames[keyCode] {
+      key = name
+    } else if character.isEmpty {
       // A key that only adds an accent to the next one can have no character of its own.
-      ?? (character.isEmpty ? "Key \(keyCode)" : character.uppercased())
+      key = "Key \(keyCode)"
+    } else if (kVK_ANSI_KeypadDecimal...kVK_ANSI_Keypad9).contains(keyCode) {
+      // Or it reads like the same digit in the main row, which is another hotkey.
+      key = "Keypad \(character)"
+    } else {
+      key = character.uppercased()
+    }
   }
 
-  var label: String {
-    Self.symbols.filter { modifiers & $0.carbon != 0 }.map(\.symbol).joined() + key
+  var label: String { modifierSymbols + key }
+
+  /// The label in mono. That font draws ⌥, ⇧ and ⌘ so wide that they touch without extra space.
+  var text: Text {
+    Text("\(Text(modifierSymbols).tracking(2))\(Text(key))").font(.mono)
+  }
+
+  private var modifierSymbols: String {
+    Self.symbols.filter { modifiers & $0.carbon != 0 }.map(\.symbol).joined()
   }
 
   /// Whether a shortcut that is turned on has the same keys. `shortcuts` is in the form
@@ -78,7 +93,8 @@ struct KeyCombination: Codable, Equatable {
 
   /// Keys whose character is blank or has no glyph.
   private static let keyNames = [
-    kVK_Space: "Space", kVK_Escape: "⎋", kVK_Return: "↩", kVK_ANSI_KeypadEnter: "⌅", kVK_Tab: "⇥",
+    kVK_Space: "Space", kVK_Escape: "⎋", kVK_Return: "↩", kVK_ANSI_KeypadEnter: "⌅",
+    kVK_ANSI_KeypadClear: "⌧", kVK_Tab: "⇥",
     kVK_Delete: "⌫", kVK_ForwardDelete: "⌦", kVK_LeftArrow: "←", kVK_RightArrow: "→",
     kVK_UpArrow: "↑", kVK_DownArrow: "↓", kVK_Home: "↖", kVK_End: "↘", kVK_PageUp: "⇞",
     kVK_PageDown: "⇟", kVK_F1: "F1", kVK_F2: "F2", kVK_F3: "F3", kVK_F4: "F4", kVK_F5: "F5",

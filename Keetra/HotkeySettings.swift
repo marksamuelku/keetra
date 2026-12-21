@@ -27,7 +27,10 @@ struct HotkeySettings: View {
     }
     .settingsForm()
     .onChange(of: controlActiveState) { if controlActiveState != .key { stopRecording() } }
-    .onDisappear { stopRecording() }
+    .onDisappear {
+      stopRecording()
+      failure = nil
+    }
   }
 
   private func controls(for hotkey: Hotkey) -> some View {
@@ -51,7 +54,7 @@ struct HotkeySettings: View {
           if recording == hotkey {
             Text("Type hotkey…").font(.bodySmall)
           } else if let keys = hotkeys.keys[hotkey] {
-            Text(keys.label).font(.mono)
+            keys.text
           } else {
             Text("Record hotkey").font(.bodySmall).foregroundStyle(Color.onSurfaceMuted)
           }
@@ -117,7 +120,6 @@ struct HotkeySettings: View {
     if let keys = KeyCombination(event) {
       set(keys, for: hotkey)
     } else if Int(event.keyCode) == kVK_Escape {
-      failure = nil
       stopRecording()
     } else {
       fail(hotkey, "Use at least two of ⌃, ⌥ and ⌘.")
@@ -137,7 +139,10 @@ struct HotkeySettings: View {
     AccessibilityNotification.Announcement(message).post()
   }
 
+  /// Takes the advice for the keys it waited for away. The reason for a refusal stays: that comes
+  /// after the recording has ended.
   private func stopRecording() {
+    if recording != nil { failure = nil }
     if let monitor { NSEvent.removeMonitor(monitor) }
     monitor = nil
     recording = nil

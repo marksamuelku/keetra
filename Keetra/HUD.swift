@@ -86,7 +86,7 @@ private struct HUD: View {
               HStack(spacing: 8) {
                 Text("Record")
                 if let keys = hotkeys.keys[.record] {
-                  Text(keys.label).font(.mono).foregroundStyle(Color.onSurfaceMuted)
+                  keys.text.foregroundStyle(Color.onSurfaceMuted)
                 }
               }
             } icon: {
