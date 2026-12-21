@@ -38,10 +38,17 @@ struct CaptureDetail: View {
               AudioEntry(capture: capture)
             }
           }
-          ForEach(Array(capture.entries.enumerated()), id: \.offset) { index, entry in
+          let screenshots = capture.entries.compactMap { entry in
+            if case .screenshot(let path) = entry.content {
+              capture.folder.appending(path: path)
+            } else {
+              nil
+            }
+          }
+          ForEach(TimelineItem.items(of: capture.entries)) { item in
             EntryRow(
-              model: model, capture: capture, entry: entry,
-              hasJustArrived: isRecording && index == newestTranscript)
+              model: model, capture: capture, entry: item.entry, screenshots: screenshots,
+              hasJustArrived: isRecording && item.index == newestTranscript)
           }
         }
         .padding(24)
@@ -71,6 +78,30 @@ struct CaptureDetail: View {
 
   private var newestTranscript: Int? { capture.entries.lastIndex(where: \.isTranscript) }
   private var isRecording: Bool { model.recordingCapture?.id == capture.id }
+}
+
+struct TimelineItem: Identifiable {
+  enum ID: Hashable {
+    case position(Int)
+    case screenshot(path: String)
+  }
+
+  let index: Int
+  let entry: Entry
+
+  /// A screenshot's row stays the same one when text arrives above it: the open viewer gives the
+  /// focus back to its thumbnail.
+  var id: ID {
+    if case .screenshot(let path) = entry.content {
+      .screenshot(path: path)
+    } else {
+      .position(index)
+    }
+  }
+
+  static func items(of entries: [Entry]) -> [TimelineItem] {
+    entries.enumerated().map { TimelineItem(index: $0, entry: $1) }
+  }
 }
 
 private struct CaptureActions: View {
@@ -120,8 +151,8 @@ private struct CaptureActions: View {
 
 private struct TimelineRow<Content: View>: View {
   let time: TimeInterval
-  /// Shown in the gutter, under the time.
-  var thumbnail: URL?
+  /// Shown in the gutter, under the time: the capture's screenshots, and which one this row has.
+  var thumbnail: (screenshots: [URL], index: Int)?
   @ViewBuilder let content: Content
 
   var body: some View {
@@ -130,7 +161,9 @@ private struct TimelineRow<Content: View>: View {
         Text(time.timestamp)
           .font(.mono.monospacedDigit())
           .foregroundStyle(Color.onSurfaceMuted)
-        if let thumbnail { Thumbnail(image: thumbnail, width: 56) }
+        if let thumbnail {
+          ScreenshotThumbnail(screenshots: thumbnail.screenshots, index: thumbnail.index)
+        }
       }
       .frame(width: 64, alignment: .leading)
       content
@@ -159,6 +192,7 @@ private struct EntryRow: View {
   let model: CaptureModel
   let capture: Capture
   let entry: Entry
+  let screenshots: [URL]
   let hasJustArrived: Bool
 
   var body: some View {
@@ -196,9 +230,11 @@ private struct EntryRow: View {
     }
   }
 
-  private var thumbnail: URL? {
-    guard case .screenshot(let path) = entry.content else { return nil }
-    return capture.folder.appending(path: path)
+  private var thumbnail: (screenshots: [URL], index: Int)? {
+    guard case .screenshot(let path) = entry.content,
+      let index = screenshots.firstIndex(of: capture.folder.appending(path: path))
+    else { return nil }
+    return (screenshots, index)
   }
 }
 

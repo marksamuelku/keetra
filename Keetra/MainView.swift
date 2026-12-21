@@ -3,6 +3,7 @@ import SwiftUI
 struct MainView: View {
   let model: CaptureModel
   @State private var isDropTargeted = false
+  @State private var screenshot: ScreenshotViewer.Opening?
 
   var body: some View {
     HStack(spacing: 0) {
@@ -34,6 +35,16 @@ struct MainView: View {
         Task { await model.addFiles(files) }
       }
       .ignoresSafeArea()
+    }
+    .environment(\.openScreenshot, $screenshot)
+    .overlay {
+      if let screenshot {
+        ScreenshotViewer(model: model, opening: screenshot) {
+          self.screenshot = nil
+          // In the next update, once the viewer has let go of the focus.
+          DispatchQueue.main.async(execute: screenshot.returnFocus)
+        }
+      }
     }
     .dismissalConfirmationDialog(
       "Stop recording and quit Keetra?", shouldPresent: model.isRecording
