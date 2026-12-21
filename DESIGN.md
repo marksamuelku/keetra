@@ -193,6 +193,10 @@ Both show "Paper stack": a voice note with three level bars, on top of another p
 - **Screenshot viewer:** clicking a thumbnail opens the screenshot over the window, fitted to it, with
   zoom. Escape closes it and returns focus to the thumbnail.
 - **File:** a chip with an icon, the file name in mono, and its size.
+- **Settings:** the `Settings` scene, 560 pt wide, with a grouped `Form` on `surface-card`. The form
+  draws its own rows, a shade off that colour. A row has a name, at most one line under it, and its
+  control at the trailing end. A problem gets its own row below, with a warning triangle and the
+  button that helps. Once there is a second group of settings, each group is a toolbar tab.
 - **Default hotkeys:** record ⌃⌥T, region screenshot ⌃⌥S, star ⌃⌥B.
 
 ## Do's and Don'ts

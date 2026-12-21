@@ -113,8 +113,11 @@ private struct ProblemLine: View {
       Text(problem.title).font(.titleText).lineLimit(1)
       Button("Show") {
         NSApp.activate()
+        let window = NSApp.windows.first(where: \.isMainKeetraWindow)
+        // Or Settings keeps the keyboard, and comes back in front when Keetra becomes active.
+        window?.makeKeyAndOrderFront(nil)
         // macOS can turn activation down. Ordering the window front still puts the notice in view.
-        NSApp.windows.first { $0.canBecomeMain }?.orderFrontRegardless()
+        window?.orderFrontRegardless()
       }
       .buttonStyle(CapsuleButtonStyle(kind: .primary))
       .help("Show what to do in the Keetra window")
