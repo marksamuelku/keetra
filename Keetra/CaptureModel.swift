@@ -473,9 +473,14 @@ final class CaptureModel {
       try index.update(captures)
     } catch {
       logger.error("Couldn't update the search index: \(error)")
-      problem = .cannotSearch
+      showSearchFailure()
     }
     findMatches()
+  }
+
+  /// Every other notice matters more, such as one about a recording that isn't finished.
+  private func showSearchFailure() {
+    if problem == nil { problem = .cannotSearch }
   }
 
   private func findMatches() {
@@ -487,7 +492,7 @@ final class CaptureModel {
       matches = try index.search(query)
     } catch {
       logger.error("Couldn't search: \(error)")
-      problem = .cannotSearch
+      showSearchFailure()
       matches = nil
     }
   }

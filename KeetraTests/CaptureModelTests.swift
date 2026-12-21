@@ -257,6 +257,24 @@ struct CaptureModelTests {
     #expect(!model.hasNoMatches)
   }
 
+  @Test func aSearchFailureDoesNotHideAnUnfinishedRecording() async throws {
+    let capture = try store.create(startedAt: .now)
+    try Data("damaged".utf8).write(to: capture.workingAudio)
+    let folder = store.root.deletingLastPathComponent().path
+    try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder)
+    defer {
+      try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder)
+    }
+    let model = model(FakeRecognizer())
+
+    await model.load()
+
+    #expect(model.problem == .unreadableRecording)
+    model.dismissProblem()
+    model.search("lunch")
+    #expect(model.problem == .cannotSearch)
+  }
+
   private func model(
     _ recognizer: FakeRecognizer, microphone: any Microphone = SilentMicrophone()
   ) -> CaptureModel {
