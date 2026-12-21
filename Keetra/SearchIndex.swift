@@ -21,6 +21,8 @@ final class SearchIndex {
   private var wanted: [Capture.ID: (entries: [Entry], text: String)]?
   /// What the open file holds, so only what changed is written.
   private var indexed: [Capture.ID: String] = [:]
+  /// Changes when another copy of Keetra writes to the open file. Nil before `indexed` is read.
+  private var version: String?
 
   init(file: URL) {
     self.file = file
@@ -96,12 +98,13 @@ final class SearchIndex {
   private func inStep<T>(_ body: () throws -> T) throws -> T {
     do {
       try open()
+      try readRows()
       if let wanted { try write(wanted.mapValues(\.text)) }
       return try body()
     } catch {
       sqlite3_close_v2(database)
       database = nil
-      indexed = [:]
+      version = nil
       throw error
     }
   }
@@ -122,13 +125,24 @@ final class SearchIndex {
       CREATE VIRTUAL TABLE IF NOT EXISTS captures
       USING fts5(id UNINDEXED, text, tokenize = 'unicode61 remove_diacritics 2')
       """)
+    // Some damage gives no error, and only leaves captures out of the results.
+    try execute("INSERT INTO captures (captures) VALUES ('integrity-check')")
+  }
+
+  /// Another copy of Keetra can have written its own, older list since the last call.
+  private func readRows() throws {
+    let pragma = try prepare("PRAGMA data_version", [])
+    defer { sqlite3_finalize(pragma) }
+    _ = try step(pragma)
+    let current = try column(0, of: pragma)
+    guard current != version else { return }
+    indexed = [:]
     let statement = try prepare("SELECT id, text FROM captures", [])
     defer { sqlite3_finalize(statement) }
     while try step(statement) {
       indexed[try column(0, of: statement)] = try column(1, of: statement)
     }
-    // Some damage gives no error, and only leaves captures out of the results.
-    try execute("INSERT INTO captures (captures) VALUES ('integrity-check')")
+    version = current
   }
 
   private func write(_ texts: [Capture.ID: String]) throws {

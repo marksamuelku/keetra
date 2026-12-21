@@ -125,6 +125,20 @@ struct SearchIndexTests {
     #expect(try index.search("changed") == ["a"])
   }
 
+  @Test func findsItsOwnTextAfterAnotherCopyWroteOlderText() throws {
+    let index = SearchIndex(file: file)
+    let other = SearchIndex(file: file)
+    try index.update([capture("a", .note(text: "old"))])
+    try other.update([capture("a", .note(text: "old"))])
+    try FileManager.default.removeItem(at: file)
+    try index.update([capture("a", .note(text: "persimmon"))])
+
+    try other.update([capture("a", .note(text: "old")), capture("b", .note(text: "new"))])
+
+    #expect(try index.search("persimmon") == ["a"])
+    #expect(try other.search("old") == ["a"])
+  }
+
   // File names come decomposed from the path API, and the keyboard types them composed.
   @Test func findsComposedAndDecomposedText() throws {
     let index = SearchIndex(file: file)
