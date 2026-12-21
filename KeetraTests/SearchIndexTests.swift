@@ -52,6 +52,21 @@ struct SearchIndexTests {
     #expect(try index.search("hello") == ["a"])
   }
 
+  @Test func aFailureThatGoesAwayLeavesNoCaptureOut() throws {
+    let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(
+      at: folder, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o555])
+    let index = SearchIndex(file: folder.appending(path: "Search.sqlite"))
+    #expect(throws: SearchIndex.SQLiteError.self) {
+      try index.update([capture("a", .note(text: "hello"))])
+    }
+    #expect(throws: SearchIndex.SQLiteError.self) { try index.search("hello") }
+
+    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path)
+
+    #expect(try index.search("hello") == ["a"])
+  }
+
   private func capture(_ id: String, _ contents: Entry.Content...) -> Capture {
     var capture = Capture(folder: URL(filePath: "/captures/\(id)"), startedAt: .now)
     capture.entries = contents.map { Entry(time: 0, content: $0) }

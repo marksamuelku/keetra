@@ -15,8 +15,10 @@ final class SearchIndex {
 
   private let file: URL
   private var database: OpaquePointer?
-  /// Each capture's indexed text, so an update writes only what changed, and a damaged file can be
-  /// filled again without reading the folders.
+  /// Each capture's text, from the last update. Kept apart from `indexed`, so a failure never loses
+  /// what still has to be written. Nil before the first update, when the file must stay as it is.
+  private var wanted: [Capture.ID: String]?
+  /// What the open file holds, so only what changed is written.
   private var indexed: [Capture.ID: String] = [:]
 
   init(file: URL) {
@@ -25,8 +27,8 @@ final class SearchIndex {
 
   /// Makes the index hold exactly these captures.
   func update(_ captures: [Capture]) throws {
-    let texts = Dictionary(uniqueKeysWithValues: captures.map { ($0.id, Self.text(of: $0)) })
-    try repairingOnce { try write(texts) }
+    wanted = Dictionary(uniqueKeysWithValues: captures.map { ($0.id, Self.text(of: $0)) })
+    try repairingOnce {}
   }
 
   /// The captures that hold every word of the text, each one whole or as the start of a longer word.
@@ -55,24 +57,30 @@ final class SearchIndex {
     .joined(separator: "\n")
   }
 
-  /// A damaged or deleted file fails here, and a new one is made and filled. A failure that a new
-  /// file doesn't fix, such as a full disk, is thrown.
+  /// A damaged file fails here, and a new one is made and filled. A failure that a new file doesn't
+  /// fix, such as a full disk, is thrown, and the next call starts over.
   private func repairingOnce<T>(_ body: () throws -> T) throws -> T {
     do {
-      try open()
-      return try body()
+      return try inStep(body)
     } catch {
       Self.logger.error("Making the search index again: \(error)")
-      let texts = indexed
-      sqlite3_close_v2(database)
-      database = nil
-      indexed = [:]
       for suffix in ["", "-journal"] {
         try? FileManager.default.removeItem(at: URL(filePath: file.path + suffix))
       }
+      return try inStep(body)
+    }
+  }
+
+  private func inStep<T>(_ body: () throws -> T) throws -> T {
+    do {
       try open()
-      try write(texts)
+      if let wanted { try write(wanted) }
       return try body()
+    } catch {
+      sqlite3_close_v2(database)
+      database = nil
+      indexed = [:]
+      throw error
     }
   }
 
@@ -96,9 +104,9 @@ final class SearchIndex {
   }
 
   private func write(_ texts: [Capture.ID: String]) throws {
+    guard indexed != texts else { return }
     let stale = indexed.keys.filter { indexed[$0] != texts[$0] }
     let new = texts.filter { indexed[$0.key] != $0.value }
-    guard !stale.isEmpty || !new.isEmpty else { return }
     try execute("BEGIN")
     do {
       for id in stale { try run("DELETE FROM captures WHERE id = ?", [id]) }
