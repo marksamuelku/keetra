@@ -751,6 +751,18 @@ struct CaptureModelTests {
     #expect(try await store.captures().first?.entries.contains(corrected) == true)
   }
 
+  @Test func aCancelledQuitKeepsKeetraOpenOnceTheCorrectionCanBeSaved() async throws {
+    let (model, capture) = try await modelWithTranscript()
+    correct(capture, in: model)
+    model.isQuitCancelled = true
+
+    #expect(!model.quitsAfterWindowClosed())
+
+    #expect(model.transcriptEdit == nil && model.captures.first?.entries == [corrected])
+    // The next close is a new quit.
+    #expect(model.quitsAfterWindowClosed())
+  }
+
   @Test func everyCopyOfACaptureHoldsItsEntriesInTimeOrder() async throws {
     let model = model(FakeRecognizer(failingPasses: 1), microphone: FakeMicrophone())
     await model.load()

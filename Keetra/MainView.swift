@@ -53,6 +53,7 @@ struct MainView: View {
       // Here too, because after this dialog SwiftUI quits without asking the app delegate.
       Button(model.isRecording ? "Stop and Quit" : "Quit") {
         if !model.finishTranscriptEditBeforeQuit() {
+          model.isQuitCancelled = true
           NSApp.reply(toApplicationShouldTerminate: false)
         }
       }

@@ -101,6 +101,9 @@ final class CaptureModel {
   /// The text of the open correction. Apart from `transcriptEdit`, which every line reads: together,
   /// each typed key would redraw them all.
   var transcriptDraft = ""
+  /// The person chose to keep an unsaved correction after the quit dialog. SwiftUI closes the window
+  /// after that dialog all the same, and by then the correction can be saved.
+  @ObservationIgnored var isQuitCancelled = false
   let speech: SpeechModel
 
   /// The live chunks of the current recording.
