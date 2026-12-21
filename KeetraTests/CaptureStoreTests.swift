@@ -175,6 +175,44 @@ struct CaptureStoreTests {
     #expect(try store.add(last, to: capture) == capture.entries + [last])
   }
 
+  @Test func aNoteEditedInAnotherAppReplacesTheOneKeetraHolds() async throws {
+    var capture = try store.create(startedAt: startedAt)
+    let kept = Entry(time: 1, content: .note(text: "kept"))
+    let edited = Entry(time: 1, content: .note(text: "edited"))
+    // Keetra holds the note that changed first, so it must not take the place of the other one.
+    capture.entries = [Entry(time: 1, content: .note(text: "old")), kept]
+    try JSONEncoder().encode([kept, edited])
+      .write(to: capture.folder.appending(path: "entries.json"))
+
+    let last = Entry(time: 2, content: .note(text: "b"))
+    #expect(try store.add(last, to: capture) == [kept, edited, last])
+  }
+
+  @Test func whatWasAddedAfterABackupSurvivesAQuitBeforeTheRepair() async throws {
+    var capture = try store.create(startedAt: startedAt)
+    let first = Entry(time: 1, content: .note(text: "a"))
+    let later = Entry(time: 2, content: .star)
+    capture.entries = try store.add(first, to: capture)
+    let entries = capture.folder.appending(path: "entries.json")
+    let backup = try Data(contentsOf: entries)
+    capture.entries = try store.add(later, to: capture)
+    try Data("cut short".utf8).write(to: entries)
+    let final = Entry(time: 0, content: .transcript(text: "Final."))
+    #expect(throws: (any Error).self) { try store.saveTranscript([final], to: capture) }
+
+    try backup.write(to: entries)
+
+    // The second read shows what the first one saved.
+    for _ in 0..<2 {
+      let listed = try #require(try await store.captures().first)
+      #expect(listed.entries == [final, first, later] && listed.rawTranscript == [final])
+      let markdown = capture.folder.appending(path: "capture.md")
+      #expect(try String(contentsOf: markdown, encoding: .utf8) == listed.markdown())
+    }
+    #expect(
+      try files(in: capture) == ["capture.json", "capture.md", "entries.json", "transcript.json"])
+  }
+
   @Test func aCorrectionKeepsItsTimeAndTheRawTranscript() async throws {
     let capture = try store.create(startedAt: startedAt)
     let raw = [

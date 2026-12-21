@@ -125,13 +125,14 @@ struct CaptureStore: Sendable {
   func saveTranscript(_ transcript: [Entry], to capture: Capture) throws -> [Entry] {
     let unfinished = unfinishedTranscriptFile(in: capture.folder)
     // Before the entries are read, or a damaged `entries.json` would leave the transcript in memory.
-    try encode(transcript).write(to: unfinished, options: .atomic)
+    // With the rest of the timeline, which a backup restored after a quit can miss.
+    try encode(capture.entries.replacingTranscript(with: transcript))
+      .write(to: unfinished, options: .atomic)
     let entries = try savedAndHeldEntries(of: capture).replacingTranscript(with: transcript)
     try write(entries, to: capture)
-    // Last, because the hidden name tells `captures()` that the timeline can miss the transcript.
-    if rename(unfinished.path, rawTranscriptFile(in: capture.folder).path) != 0 {
-      throw lastError()
-    }
+    try encode(transcript).write(to: rawTranscriptFile(in: capture.folder), options: .atomic)
+    // Last, because this file tells `captures()` that the timeline can miss the transcript.
+    try FileManager.default.removeItem(at: unfinished)
     return entries
   }
 
@@ -154,7 +155,9 @@ struct CaptureStore: Sendable {
     let unfinished = unfinishedTranscriptFile(in: capture.folder)
     guard FileManager.default.fileExists(atPath: unfinished.path) else { return capture.entries }
     do {
-      return try saveTranscript(entries(from: unfinished), to: capture)
+      var held = capture
+      held.entries = try entries(from: unfinished)
+      return try saveTranscript(held.entries.filter(\.isTranscript), to: held)
     } catch {
       Self.logger.error("Couldn't finish saving a transcript: \(error)")
       return capture.entries
@@ -325,12 +328,23 @@ struct CaptureStore: Sendable {
   }
 
   /// The entries on disk, and what `capture` holds beside its transcript that the disk misses. A person
-  /// can restore a file from before the last notes, and the next save would drop those for good.
+  /// can restore a file from before the last notes, and the next save would drop those for good. A note
+  /// that another app has edited keeps the text on disk.
   private func savedAndHeldEntries(of capture: Capture) throws -> [Entry] {
     var entries = try entries(in: capture.folder)
     var unmatched = entries
-    for entry in capture.entries where !entry.isTranscript {
-      if let index = unmatched.firstIndex(of: entry) {
+    let changed = capture.entries.filter { entry in
+      guard !entry.isTranscript, let index = unmatched.firstIndex(of: entry) else {
+        return !entry.isTranscript
+      }
+      unmatched.remove(at: index)
+      return false
+    }
+    // After every exact match, or an edited note could take the place of another one at its time.
+    for entry in changed {
+      if entry.isNote,
+        let index = unmatched.firstIndex(where: { $0.isNote && $0.time == entry.time })
+      {
         unmatched.remove(at: index)
       } else {
         entries.insertInTimeOrder(entry)
@@ -420,6 +434,10 @@ struct CaptureStore: Sendable {
   }
   private func markdownFile(in folder: URL) -> URL { folder.appending(path: "capture.md") }
   private func filesFolder(in folder: URL) -> URL { folder.appending(path: "files") }
+}
+
+extension Entry {
+  fileprivate var isNote: Bool { if case .note = content { true } else { false } }
 }
 
 extension [Entry] {
