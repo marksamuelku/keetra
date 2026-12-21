@@ -26,6 +26,24 @@ struct KeetraApp: App {
 /// The tests run inside the app.
 private let isTesting = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
 
+extension CaptureModel {
+  /// Asks before a correction that can't be saved is lost. Returns false when the person cancels the
+  /// quit, and keeps the correction open.
+  func finishTranscriptEditBeforeQuit() -> Bool {
+    if finishTranscriptEdit() { return true }
+    let alert = NSAlert()
+    alert.messageText = "Quit without saving your correction?"
+    alert.informativeText =
+      "Keetra couldn't save the transcript text you changed. If you quit now, the change is lost."
+    alert.addButton(withTitle: "Cancel")
+    alert.addButton(withTitle: "Quit Anyway").hasDestructiveAction = true
+    guard alert.runModal() == .alertSecondButtonReturn else { return false }
+    // Or the closed window comes back for it.
+    cancelTranscriptEdit()
+    return true
+  }
+}
+
 @MainActor
 private final class AppDelegate: NSObject, NSApplicationDelegate {
   let model = CaptureModel(
@@ -95,23 +113,15 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
     // Cancelling a quit that comes from a log out, restart or shutdown cancels that too.
     let systemReason = NSAppleEventManager.shared().currentAppleEvent?
       .attributeDescriptor(forKeyword: AEKeyword(kAEQuitReason))
-    if !model.finishTranscriptEdit(), systemReason == nil, !confirmsLosingCorrection() {
+    if systemReason != nil {
+      model.finishTranscriptEdit()
+    } else if !model.finishTranscriptEditBeforeQuit() {
       return .terminateCancel
     }
     guard model.quitRisk != nil, sender.isHidden, systemReason == nil else { return .terminateNow }
     quitsOnUnhide = true
     sender.unhide(nil)
     return .terminateCancel
-  }
-
-  private func confirmsLosingCorrection() -> Bool {
-    let alert = NSAlert()
-    alert.messageText = "Quit without saving your correction?"
-    alert.informativeText =
-      "Keetra couldn't save the transcript text you changed. If you quit now, the change is lost."
-    alert.addButton(withTitle: "Cancel")
-    alert.addButton(withTitle: "Quit Anyway").hasDestructiveAction = true
-    return alert.runModal() == .alertSecondButtonReturn
   }
 
   func applicationWillTerminate(_ notification: Notification) { model.saveLengthBeforeQuit() }
