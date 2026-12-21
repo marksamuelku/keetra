@@ -157,7 +157,7 @@ private struct DamageNotice: View {
       files.contains(.entries)
       ? " The capture.md file in the same folder may still have the text." : ""
     return """
-      Its \(damage) damaged or locked\(date). You can't add to this capture until that is fixed. \
+      Its \(damage) damaged or locked\(date). You can't change this capture until that is fixed. \
       \(next)\(text)
       """
   }

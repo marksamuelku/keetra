@@ -469,6 +469,26 @@ struct CaptureModelTests {
     #expect(markdown.contains("[0:01] Exported."))
   }
 
+  @Test func theTextOfADamagedCaptureCannotBeCorrectedOrPutBack() async throws {
+    let (earlier, recorded) = try await modelWithTranscript()
+    correct(recorded, in: earlier)
+    #expect(earlier.finishTranscriptEdit())
+    try Data("cut short".utf8).write(to: recorded.folder.appending(path: "capture.json"))
+    let markdown = recorded.folder.appending(path: "capture.md")
+    let before = try Data(contentsOf: markdown)
+
+    let model = model(FakeRecognizer())
+    await model.load()
+    let capture = try #require(model.captures.first)
+    #expect(capture.entries == [corrected])
+    // The timeline offers a correction only for text that has a raw text.
+    #expect(model.rawText(at: 1, in: capture) == nil)
+    model.restoreRawText(at: 1, in: capture)
+
+    #expect(model.captures.first?.entries == [corrected])
+    #expect(try Data(contentsOf: markdown) == before)
+  }
+
   @Test func aCorrectionThatCannotBeSavedStaysOpenUntilItIs() async throws {
     let (model, capture) = try await modelWithTranscript()
     let folder = capture.folder.path

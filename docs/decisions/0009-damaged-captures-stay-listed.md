@@ -1,4 +1,4 @@
-# 0009. A damaged capture stays in the list, and nothing can be added to it
+# 0009. A damaged capture stays in the list, and nothing in it changes
 
 - **Date:** 2026-12-21
 - **Status:** accepted
@@ -15,8 +15,9 @@ A folder with a `capture.json` is always listed. When that file or `entries.json
 capture is marked as damaged and names each file. Whatever can still be read is shown. Without a
 readable `capture.json`, the folder's creation date stands in for the start.
 
-Notes, files and screenshots can't be added to a damaged capture. Adding rewrites `capture.md`, which
-can hold the only good copy of the start date or the text.
+Notes, files and screenshots can't be added to a damaged capture, and its transcript text can't be
+corrected or put back. Each of these rewrites `capture.md`, which can hold the only good copy of the
+start date or the text.
 
 Rejected: repairing the files. Keetra can't know what they held, and a wrong repair would overwrite
 what a person could still restore.

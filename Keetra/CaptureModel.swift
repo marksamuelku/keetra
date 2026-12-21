@@ -293,10 +293,13 @@ final class CaptureModel {
     }
   }
 
-  /// The final pass's text of the transcript entry at `time`. Nil while the pass can still replace the
-  /// text, and so a correction. A pass that failed halfway can have saved the raw transcript already.
+  /// The final pass's text of the transcript entry at `time`, or nil when the text can't be corrected.
+  /// The pass can still replace the text, and so a correction, while it is pending, and one that failed
+  /// halfway can have saved the raw transcript already. In a damaged capture, a correction rewrites
+  /// `capture.md`, which can be the only good copy left.
   func rawText(at time: TimeInterval, in capture: Capture) -> String? {
-    guard !pending.contains(where: { $0.capture.id == capture.id }) else { return nil }
+    guard capture.damagedFiles.isEmpty, !pending.contains(where: { $0.capture.id == capture.id })
+    else { return nil }
     return capture.rawTranscript.first { $0.time == time }.flatMap {
       if case .transcript(let text) = $0.content { text } else { nil }
     }
