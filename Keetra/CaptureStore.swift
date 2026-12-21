@@ -61,6 +61,10 @@ struct CaptureStore: Sendable {
       }
   }
 
+  func folderNames() throws -> Set<String> {
+    try Set(FileManager.default.contentsOfDirectory(atPath: root.path))
+  }
+
   /// Saves the length of a recording that has stopped.
   func finish(_ capture: Capture, duration: TimeInterval) throws {
     try write(Metadata(startedAt: capture.startedAt, duration: duration), to: capture.folder)

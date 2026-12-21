@@ -56,7 +56,7 @@ The speech model is in `~/Library/Application Support/Keetra/Models`.
 The search index is `~/Library/Application Support/Keetra/Search.sqlite`: one FTS5 row per capture,
 holding its transcript text, typed notes and file names. It holds nothing the folders don't, so it
 can be deleted at any time (`docs/decisions/0007-search-index.md`). A capture deleted in Finder is
-erased from it the next time Keetra reads the folders.
+erased from it when the next recording stops, or at the next launch.
 
 ## External services
 
@@ -101,7 +101,7 @@ person retries. The transcript is written to `.transcript.json` first, then `cap
 `entries.json`, where the new entries replace the chunks. Then `.transcript.json` is renamed to
 `transcript.json`, and the samples are dropped. Without a model, or when the pass
 fails, the samples and the chunks stay until Keetra quits. While samples wait, closing the window or
-quitting asks first.
+quitting asks first. The question also says when Stop couldn't save the live text.
 
 **Correcting.** Once the final pass is done, a person can change a transcript entry's text. The new
 text replaces that entry's text in `entries.json`, and `capture.md` is written again; the time stays.

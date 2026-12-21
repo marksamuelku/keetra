@@ -52,6 +52,8 @@ final class CaptureModel {
     case wholeRecording
     /// The recording has stopped, and waits for its final pass.
     case finalTranscript
+    /// The recording has stopped, and its live text or length is only in memory.
+    case unsavedText
   }
 
   /// A recording that has stopped. Its audio exists only here, until the final pass has run.
@@ -166,8 +168,12 @@ final class CaptureModel {
   /// Nil when nothing is lost.
   var quitRisk: QuitRisk? {
     if isRecording { return hasSavedChunks ? .endOfRecording : .wholeRecording }
+    if hasUnsavedText { return .unsavedText }
     return phase == .saving || !pending.isEmpty ? .finalTranscript : nil
   }
+
+  /// Whether Stop couldn't save a recording, and nothing has saved it since.
+  var hasUnsavedText: Bool { pending.contains { !$0.isSaved } }
 
   /// Whether a quit during a recording also loses the audio of recordings before it.
   var quitLosesEarlierRecordings: Bool { isRecording && !pending.isEmpty }
@@ -256,12 +262,26 @@ final class CaptureModel {
         capture: capture, duration: duration, samples: recorder.audio.samples, isSaved: isSaved))
     isSavingChunksFailing = false
     clearSaveNotice()
-    // Reading the others again could bring back text from before a final pass that ends meanwhile.
-    captures = captures.filter { $0.id != capture.id } + [capture]
+    showStopped(capture)
     // The person may have opened another capture during the save, and be writing a note in it.
     if selection == nil { selection = capture.id }
     phase = .idle
     await transcribePending()
+  }
+
+  /// Puts the capture in the list, and drops those whose folder was deleted in Finder. Reading the
+  /// others' entries again could bring back text from before a final pass that ends meanwhile.
+  private func showStopped(_ capture: Capture) {
+    var listed = captures.filter { $0.id != capture.id }
+    do {
+      let folders = try store.folderNames()
+      listed.removeAll { listed in
+        !folders.contains(listed.id) && !pending.contains { $0.capture.id == listed.id }
+      }
+    } catch {
+      logger.error("Couldn't look for deleted captures: \(error)")
+    }
+    captures = listed + [capture]
   }
 
   /// Saves the live text and the length of a recording that a quit ends, and of those that Stop
@@ -542,10 +562,7 @@ final class CaptureModel {
 
   /// Takes the notice away once every recording is on disk.
   private func clearSaveNotice() {
-    guard problem == .cannotSave, !isSavingChunksFailing, pending.allSatisfy(\.isSaved) else {
-      return
-    }
-    problem = nil
+    if problem == .cannotSave, !isSavingChunksFailing, !hasUnsavedText { problem = nil }
   }
 
   /// Saves the live text as it changes, because it is all that a crash leaves of the recording.

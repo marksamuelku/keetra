@@ -253,6 +253,34 @@ struct CaptureModelTests {
     #expect(model.problem == nil)
   }
 
+  @Test func quittingWarnsThatTextStopCouldNotSaveCanBeLost() async throws {
+    let recognizer = FakeRecognizer(failingPasses: 1, holdsLiveText: true)
+    let model = model(recognizer, microphone: FakeMicrophone())
+    await model.load()
+    _ = try await recordCaptureThatStopCannotSave(with: model, recognizer)
+    #expect(model.quitRisk == .unsavedText)
+
+    #expect(model.addNote("a"))
+
+    #expect(model.quitRisk == .finalTranscript)
+  }
+
+  @Test func stopRemovesCapturesDeletedInFinderButNotPendingOnes() async throws {
+    let deleted = try store.create(startedAt: .now)
+    let kept = try store.create(startedAt: .now)
+    let model = model(FakeRecognizer(failingPasses: 1), microphone: FakeMicrophone())
+    await model.load()
+    try await recordCapture(with: model)
+    let pending = try #require(model.selectedCapture)
+    try FileManager.default.removeItem(at: deleted.folder)
+    try FileManager.default.removeItem(at: pending.folder)
+
+    try await recordCapture(with: model)
+
+    let stopped = try #require(model.selection)
+    #expect(Set(model.captures.map(\.id)) == [kept.id, pending.id, stopped])
+  }
+
   @Test func aNoteKeepsTheLiveTextThatStopCouldNotSave() async throws {
     let recognizer = FakeRecognizer(failingPasses: 1, holdsLiveText: true)
     let model = model(recognizer, microphone: FakeMicrophone())

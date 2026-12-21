@@ -81,10 +81,17 @@ struct MainView: View {
         Keetra doesn't save audio, so anything not transcribed yet will be lost. Text already in \
         the capture is kept.
         """
+      case .unsavedText:
+        """
+        Keetra couldn't save some of the text, so it can be lost. Check that your disk has free \
+        space before you quit. Keetra doesn't save audio, so anything not transcribed yet will be \
+        lost.
+        """
       case nil: ""
       }
     guard model.quitLosesEarlierRecordings else { return message }
     return message
-      + " Earlier recordings still wait for their transcript. Their audio will be lost too."
+      + " Earlier recordings still wait for their transcript. Their audio will be lost too"
+      + (model.hasUnsavedText ? ", and text that Keetra couldn't save can be lost." : ".")
   }
 }
