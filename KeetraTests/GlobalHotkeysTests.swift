@@ -83,6 +83,18 @@ struct GlobalHotkeysTests {
     #expect(recorded == Hotkey.star.defaultKeys)
   }
 
+  @Test func aPressGivesTheRecorderTheNameInTheCurrentLayout() {
+    let hotkeys = GlobalHotkeys(defaults: defaults)
+    defer { clear(hotkeys) }
+    let renamed = KeyCombination(keyCode: first.keyCode, modifiers: first.modifiers, key: "Old")
+    #expect(hotkeys.set(renamed, for: .record) == nil)
+    hotkeys.recorder = { _ = hotkeys.set($0, for: .record) }
+
+    hotkeys.press(.record)
+
+    #expect(hotkeys.keys[.record]?.label == first.label)
+  }
+
   /// Fails the way it does while another app holds the keys.
   private func register(_ keys: KeyCombination) -> EventHotKeyRef? {
     var registration: EventHotKeyRef?

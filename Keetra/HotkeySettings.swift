@@ -52,7 +52,14 @@ struct HotkeySettings: View {
       }
     }
     .settingsForm()
-    .onChange(of: controlActiveState) { if controlActiveState != .key { stopRecording() } }
+    .onChange(of: controlActiveState) {
+      if controlActiveState != .key {
+        stopRecording()
+      } else if case .refused(.usedByTheMac, _)? = failure?.problem {
+        // The person may have turned that shortcut off in System Settings.
+        failure = nil
+      }
+    }
     .onDisappear {
       stopRecording()
       failure = nil

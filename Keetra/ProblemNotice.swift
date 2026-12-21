@@ -115,9 +115,8 @@ extension CaptureModel.Problem {
     case .hotkeysTaken(let byTheMac, []):
       """
       A shortcut in System Settings › Keyboard › Keyboard Shortcuts already uses \
-      \(byTheMac.map(\.label).formatted(.list(type: .and))). Turn it off, then reopen Keetra. \
-      Or change the hotkey in Keetra › Settings › Hotkeys. Until then, use the buttons in the \
-      floating bar.
+      \(byTheMac.map(\.label).formatted(.list(type: .and))). Turn it off, or change the hotkey in \
+      Keetra › Settings › Hotkeys. Until then, use the buttons in the floating bar.
       """
     case .hotkeysTaken([], let byAnotherApp) where byAnotherApp.count == 1:
       """

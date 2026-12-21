@@ -99,7 +99,12 @@ final class GlobalHotkeys {
   }
 
   func press(_ hotkey: Hotkey) {
-    if let recorder, let keys = keys[hotkey] { recorder(keys) } else { onPress(hotkey) }
+    if let recorder, let keys = keys[hotkey] {
+      // The keyboard layout may have changed since the name was saved.
+      recorder(keys.namedByCurrentLayout)
+    } else {
+      onPress(hotkey)
+    }
   }
 
   /// Changes a hotkey at once and saves it, or clears it with nil. When it is refused, the hotkey

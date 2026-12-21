@@ -57,6 +57,16 @@ struct KeyCombination: Codable, Equatable {
     }
   }
 
+  var namedByCurrentLayout: KeyCombination {
+    let event = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(keyCode), keyDown: true)
+    event?.flags = Self.symbols.reduce(into: []) { flags, modifier in
+      if modifiers & modifier.carbon != 0 {
+        flags.insert(CGEventFlags(rawValue: UInt64(modifier.flag.rawValue)))
+      }
+    }
+    return event.flatMap(NSEvent.init(cgEvent:)).flatMap(KeyCombination.init) ?? self
+  }
+
   var label: String { modifierSymbols + key }
 
   /// The label in mono. That font draws ⌥, ⇧ and ⌘ so wide that they touch without extra space.
