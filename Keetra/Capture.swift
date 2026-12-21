@@ -57,7 +57,9 @@ extension Capture {
       stop = true
     }
     let withoutStop = heading.dropLast()
-    if [".", "。"].contains(heading.last), let last = withoutStop.last, last != "." {
+    let stops: [Character?] = [".", "。"]
+    // Two or more are an ellipsis.
+    if stops.contains(heading.last), let last = withoutStop.last, !stops.contains(last) {
       heading = String(withoutStop)
     }
     return Excerpt(

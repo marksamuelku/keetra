@@ -426,7 +426,7 @@ private struct TranscriptText: View {
         // The note field posts this too.
         guard let textView = notification.object as? NSTextView, textView.isFieldEditor,
           // While a key is handled, the selection changes before the draft does.
-          textView.string == model.transcriptDraft || isFocused && textView === editor.textView
+          textView.string == model.transcriptDraft || editor.isEditing(in: textView)
         else { return }
         editor.selectionChanged(in: textView)
       }
@@ -472,9 +472,16 @@ private final class LineEditor {
   /// Until AppKit's select-all, so the person's own ⌘A still works.
   var isOpening = false
   private(set) weak var textView: NSTextView?
+  private weak var field: (any NSTextDelegate)?
+
+  /// All fields of a window share one text view, and its delegate is the field that has it.
+  func isEditing(in textView: NSTextView) -> Bool {
+    field != nil && textView.delegate === field
+  }
 
   func selectionChanged(in textView: NSTextView) {
     self.textView = textView
+    field = textView.delegate
     let length = textView.string.utf16.count
     let style = NSMutableParagraphStyle()
     style.lineSpacing = bodyLineSpacing

@@ -99,6 +99,33 @@ struct CaptureDetailTests {
     }
   }
 
+  /// All fields of a window share one text view.
+  @MainActor
+  @Test func theNoteFieldKeepsItsSpacingAfterACorrection() async throws {
+    let (model, window, capture) = try await openCapture([
+      Entry(time: 1, content: .transcript(text: "Hello."))
+    ])
+    defer { window.close() }
+    window.contentView = NSHostingView(
+      rootView: VStack(spacing: 0) {
+        TextField("Note", text: .constant("One\nTwo"), axis: .vertical).textFieldStyle(.plain)
+        CaptureDetail(model: model, capture: capture, isNarrow: false)
+      })
+    let editor = try await openLine(of: model, in: window)
+    try await Task.sleep(for: .milliseconds(100))
+
+    try click(NSPoint(x: 10, y: window.contentLayoutRect.height - 8), in: window)
+    try await Task.sleep(for: .milliseconds(200))
+
+    #expect(window.firstResponder === editor)
+    let text = try #require(editor.textStorage)
+    #expect(text.string == "One\nTwo")
+    for index in 0..<text.length {
+      let style = text.attribute(.paragraphStyle, at: index, effectiveRange: nil)
+      #expect((style as? NSParagraphStyle)?.lineSpacing ?? 0 == 0, "character \(index)")
+    }
+  }
+
   @MainActor
   @Test(arguments: [(8, CGSize(width: 8, height: 8)), (400, CGSize(width: 236, height: 236))])
   func aPreviewIsNotLargerThanItsImage(pixels: Int, size: CGSize) async throws {
