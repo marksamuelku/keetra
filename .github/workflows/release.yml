@@ -1,0 +1,171 @@
+# A pushed tag v<version> becomes a GitHub release holding the signed zip, Keetra.dmg and
+# appcast.xml, and the Homebrew cask in marksamuelku/homebrew-tap moves to it
+# (docs/decisions/0016-releases-follow-slashie.md). docs/releasing.md says how to cut one.
+# Actions are pinned to a commit; the comment names the release.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+defaults:
+  run:
+    # pipefail: the EdDSA key is piped into generate_appcast.
+    shell: bash
+
+jobs:
+  release:
+    runs-on: macos-26
+    timeout-minutes: 45
+    env:
+      APP: .build/Release/Build/Products/Release/Keetra.app
+    steps:
+      # The tag's version becomes the build number too, which Sparkle compares as numbers.
+      - name: Check the tag
+        run: |
+          if [[ ! $GITHUB_REF_NAME =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::$GITHUB_REF_NAME is not a release tag: only vMAJOR.MINOR.PATCH (v1.0.11) releases. Nothing was built or published."
+            exit 1
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Before the build, and all at once: a release without one of these can't be signed, can't
+      # update the copies already out, or publishes and then leaves the cask behind.
+      - name: Check the notes, the secrets and the public values
+        env:
+          RELEASE_CERTIFICATE_P12: ${{ secrets.RELEASE_CERTIFICATE_P12 }}
+          RELEASE_CERTIFICATE_PASSWORD: ${{ secrets.RELEASE_CERTIFICATE_PASSWORD }}
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: |
+          missing=0
+          report() { echo "::error::$1 docs/releasing.md says how. Nothing was built or published."; missing=1; }
+          grep -qs '[^[:space:]]' "docs/releases/$GITHUB_REF_NAME.md" \
+            || report "docs/releases/$GITHUB_REF_NAME.md is missing or empty: commit the notes, then tag again."
+          for secret in RELEASE_CERTIFICATE_P12 RELEASE_CERTIFICATE_PASSWORD SPARKLE_PRIVATE_KEY HOMEBREW_TAP_TOKEN; do
+            [[ -n ${!secret} ]] || report "The repository secret $secret is missing: set it, then rerun."
+          done
+          grep -Eq '^ *SUPublicEDKey: "?[A-Za-z0-9+/]{43}="?$' project.yml \
+            || report "SUPublicEDKey in project.yml is missing or isn't a Sparkle public key: commit it, then tag again."
+          grep -Eqs '^identifier "dev\.marksamuelku\.Keetra" and certificate leaf = H"[0-9a-f]{40}"$' .github/release-requirement.txt \
+            || report ".github/release-requirement.txt is missing or doesn't pin the certificate: commit it, then tag again."
+          exit $missing
+      - name: Select Xcode
+        run: sudo xcode-select -s /Applications/Xcode_26.6.app
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Install
+        run: make install
+      - name: Build
+        run: |
+          xcodebuild -project Keetra.xcodeproj -scheme Keetra -configuration Release \
+            -destination 'generic/platform=macOS' -derivedDataPath .build/Release -quiet build \
+            MARKETING_VERSION="${GITHUB_REF_NAME#v}" CURRENT_PROJECT_VERSION="${GITHUB_REF_NAME#v}"
+      - name: Import the certificate
+        env:
+          CERTIFICATE_P12: ${{ secrets.RELEASE_CERTIFICATE_P12 }}
+          CERTIFICATE_PASSWORD: ${{ secrets.RELEASE_CERTIFICATE_PASSWORD }}
+        run: |
+          keychain="$RUNNER_TEMP/release.keychain-db"
+          keychain_password=$(uuidgen)
+          security create-keychain -p "$keychain_password" "$keychain"
+          security set-keychain-settings -lut 3600 "$keychain"
+          security unlock-keychain -p "$keychain_password" "$keychain"
+          # On the runner codesign finds no identity in a keychain outside the search list, even
+          # with --keychain.
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          echo "$CERTIFICATE_P12" | base64 --decode > "$RUNNER_TEMP/release.p12"
+          security import "$RUNNER_TEMP/release.p12" -k "$keychain" -P "$CERTIFICATE_PASSWORD" \
+            -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/release.p12"
+          # Without it codesign waits on a keychain access prompt nobody can answer.
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$keychain_password" \
+            "$keychain" > /dev/null
+          identity=$(security find-identity -p codesigning "$keychain" | awk '$1 == "1)" { print $2; exit }')
+          echo "IDENTITY=$identity" >> "$GITHUB_ENV"
+          echo "KEYCHAIN=$keychain" >> "$GITHUB_ENV"
+      - name: Sign
+        run: |
+          sparkle="$APP/Contents/Frameworks/Sparkle.framework/Versions/B"
+          sign() { codesign --force --sign "$IDENTITY" --keychain "$KEYCHAIN" -o runtime --timestamp "$@"; }
+          # Inside out: signing a bundle seals the signatures of what it contains.
+          sign "$sparkle/XPCServices/Installer.xpc"
+          sign --preserve-metadata=entitlements "$sparkle/XPCServices/Downloader.xpc"
+          sign "$sparkle/Autoupdate"
+          sign "$sparkle/Updater.app"
+          sign "$APP/Contents/Frameworks/Sparkle.framework"
+          sign --entitlements Keetra/Keetra.entitlements "$APP"
+      # A changed certificate changes the designated requirement, and every person then loses their
+      # Microphone and Screen Recording permission on the next update: fail here instead.
+      - name: Verify against the pinned requirement
+        run: codesign --verify --strict --deep -R .github/release-requirement.txt "$APP"
+      - name: Zip and appcast
+        env:
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+        run: |
+          mkdir dist
+          ditto -c -k --keepParent "$APP" "dist/Keetra-${GITHUB_REF_NAME#v}.zip"
+          # Embedded: without --embed-release-notes the item links to this file, which Publish
+          # never uploads.
+          cp "docs/releases/$GITHUB_REF_NAME.md" "dist/Keetra-${GITHUB_REF_NAME#v}.md"
+          echo "$SPARKLE_PRIVATE_KEY" \
+            | .build/Release/SourcePackages/artifacts/sparkle/Sparkle/bin/generate_appcast \
+              --ed-key-file - -o appcast.xml --embed-release-notes \
+              --download-url-prefix "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/" \
+              dist
+          # A key that isn't SUPublicEDKey's pair only warns, and writes an item every copy of
+          # the app refuses.
+          grep -q 'sparkle:edSignature=' appcast.xml
+          grep -q '<description' appcast.xml
+      # dmgbuild writes the window layout into the image's .DS_Store itself, so nothing scripts
+      # Finder on the runner. Built outside dist: generate_appcast reads disk images too.
+      - name: Disk image
+        run: |
+          python3 -m venv "$RUNNER_TEMP/dmgbuild"
+          "$RUNNER_TEMP/dmgbuild/bin/pip" install --quiet --require-hashes --no-deps \
+            -r .github/dmgbuild-requirements.txt
+          "$RUNNER_TEMP/dmgbuild/bin/dmgbuild" -s design/dmg/dmg.json Keetra Keetra.dmg
+          codesign --sign "$IDENTITY" --keychain "$KEYCHAIN" --timestamp Keetra.dmg
+          codesign --verify --strict Keetra.dmg
+          # The copy a person drags out must still pass: Finder info set on the bundle breaks it.
+          hdiutil attach -nobrowse -readonly -mountpoint "$RUNNER_TEMP/dmg" Keetra.dmg
+          codesign --verify --strict --deep -R .github/release-requirement.txt "$RUNNER_TEMP/dmg/Keetra.app"
+          hdiutil detach "$RUNNER_TEMP/dmg"
+      # All three go up together: a published release without appcast.xml breaks the feed, and one
+      # without Keetra.dmg breaks the website's download link.
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/*.zip Keetra.dmg appcast.xml --verify-tag \
+            --title "Keetra ${GITHUB_REF_NAME#v}" --notes-file "docs/releases/$GITHUB_REF_NAME.md"
+      # After Publish, so the cask never names a zip that isn't up. The tap's cask is rewritten
+      # whole from .github/keetra.rb: a hand edit in the tap is lost.
+      - name: Update the Homebrew cask
+        env:
+          TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          sha256=$(shasum -a 256 "dist/Keetra-$version.zip" | cut -d ' ' -f 1)
+          tap="$RUNNER_TEMP/homebrew-tap"
+          git clone --depth 1 "https://x-access-token:$TAP_TOKEN@github.com/marksamuelku/homebrew-tap.git" "$tap"
+          mkdir -p "$tap/Casks"
+          sed -e "s/^  version .*/  version \"$version\"/" -e "s/^  sha256 .*/  sha256 \"$sha256\"/" \
+            .github/keetra.rb > "$tap/Casks/keetra.rb"
+          # A template whose version or sha256 line changed shape would ship unfilled.
+          grep -qx "  version \"$version\"" "$tap/Casks/keetra.rb"
+          grep -qx "  sha256 \"$sha256\"" "$tap/Casks/keetra.rb"
+          git -C "$tap" add Casks/keetra.rb
+          git -C "$tap" -c user.name="github-actions[bot]" \
+            -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -m "feat: keetra $version"
+          git -C "$tap" push origin HEAD:main
+      - name: Delete the keychain
+        if: always()
+        run: |
+          rm -f "$RUNNER_TEMP/release.p12"
+          if [[ -f $RUNNER_TEMP/release.keychain-db ]]; then
+            security delete-keychain "$RUNNER_TEMP/release.keychain-db"
+          fi
