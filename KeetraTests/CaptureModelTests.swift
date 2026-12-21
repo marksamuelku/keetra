@@ -625,7 +625,7 @@ struct CaptureModelTests {
     #expect(model.quitRisk == .finalTranscript)
   }
 
-  @Test func stopRemovesCapturesDeletedInFinderButNotPendingOnes() async throws {
+  @Test func stopRemovesCapturesDeletedInFinder() async throws {
     let deleted = try store.create(startedAt: .now)
     let kept = try store.create(startedAt: .now)
     let model = model(FakeRecognizer(failingPasses: 1), microphone: FakeMicrophone())
@@ -638,7 +638,59 @@ struct CaptureModelTests {
     try await recordCapture(with: model)
 
     let stopped = try #require(model.selection)
-    #expect(Set(model.captures.map(\.id)) == [kept.id, pending.id, stopped])
+    #expect(Set(model.captures.map(\.id)) == [kept.id, stopped])
+    #expect(model.quitRisk == nil)
+  }
+
+  @Test(arguments: [false, true])
+  func aQuitDoesNotAskAboutARecordingWhoseFolderWasDeleted(isSaved: Bool) async throws {
+    let recognizer = FakeRecognizer(failingPasses: 1, holdsLiveText: !isSaved)
+    let model = model(recognizer, microphone: FakeMicrophone())
+    await model.load()
+    if isSaved {
+      try await recordCapture(with: model)
+    } else {
+      _ = try await recordCaptureThatStopCannotSave(with: model, recognizer)
+    }
+    let capture = try #require(model.captures.first)
+    model.checkPendingFiles()
+    #expect(model.quitRisk == (isSaved ? .finalTranscript : .unsavedText))
+    try FileManager.default.removeItem(at: capture.folder)
+
+    model.checkPendingFiles()
+
+    #expect(model.quitRisk == nil && model.problem == nil)
+    #expect(model.transcriptStep(of: capture) == nil)
+  }
+
+  @Test func aFolderDeletedDuringTheRecordingLeavesNothingPending() async throws {
+    let model = model(FakeRecognizer(), microphone: FakeMicrophone())
+    await model.load()
+    let recording = Task { await model.record() }
+    while model.quitRisk != .endOfRecording { try await Task.sleep(for: .milliseconds(5)) }
+    try FileManager.default.removeItem(at: try #require(model.recordingCapture).folder)
+
+    await model.stop()
+    await recording.value
+
+    #expect(model.quitRisk == nil && model.problem == .cannotSave(.cannotWrite))
+    // The text can still be copied.
+    #expect(model.selectedCapture?.entries == [live])
+  }
+
+  @Test func aRecordingStaysPendingWhileTheCapturesFolderCannotBeRead() async throws {
+    let model = model(FakeRecognizer(failingPasses: 1), microphone: FakeMicrophone())
+    await model.load()
+    try await recordCapture(with: model)
+    let moved = store.root.deletingLastPathComponent().appending(path: "Moved")
+    try FileManager.default.moveItem(at: store.root, to: moved)
+
+    model.checkPendingFiles()
+    #expect(model.quitRisk != nil)
+
+    try FileManager.default.moveItem(at: moved, to: store.root)
+    await model.retryTranscripts()
+    #expect(model.captures.first?.entries == [final])
   }
 
   @Test func aNoteKeepsTheLiveTextThatStopCouldNotSave() async throws {

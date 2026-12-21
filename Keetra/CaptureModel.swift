@@ -283,9 +283,9 @@ final class CaptureModel {
       PendingTranscript(
         capture: capture, duration: duration, samples: recorder.audio.samples, isSaved: isSaved))
     isSavingChunksFailing = false
-    clearSaveNotice()
     showStopped(listed)
-    // After it, because this matters more than a dropped correction. Also for a damaged capture: the
+    clearSaveNotice()
+    // Last, because this matters more than a dropped correction. Also for a damaged capture: the
     // HUD shows only the notice.
     if !isSaved {
       problem = .cannotSave(listed.damagedFiles.isEmpty ? .cannotWrite : .damagedFile)
@@ -302,9 +302,8 @@ final class CaptureModel {
     var listed = captures.filter { $0.id != capture.id }
     do {
       let folders = try store.folderNames()
-      listed.removeAll { listed in
-        !folders.contains(listed.id) && !pending.contains { $0.capture.id == listed.id }
-      }
+      listed.removeAll { !folders.contains($0.id) }
+      pending.removeAll { !folders.contains($0.capture.id) }
     } catch {
       logger.error("Couldn't look for deleted captures: \(error)")
     }
@@ -719,6 +718,7 @@ final class CaptureModel {
         if let index = pending.firstIndex(where: { $0.capture.id == capture.id }) {
           pending[index].hasFailed = true
         }
+        dropDeletedRecordings()
         checkDamage(of: capture)
       }
     }
@@ -727,7 +727,23 @@ final class CaptureModel {
   /// Looks again at the captures that wait for their final pass. The pass looks too, but it
   /// can't run while the model doesn't load.
   func checkPendingFiles() {
+    dropDeletedRecordings()
     for transcript in pending { checkDamage(of: transcript.capture) }
+  }
+
+  /// Lets go of the audio of recordings whose folder was deleted in Finder. Their transcript can't be
+  /// saved, and every quit would ask about them. When the captures folder itself can't be read, such as
+  /// on a drive that is ejected, nothing is dropped: it can come back.
+  private func dropDeletedRecordings() {
+    guard !pending.isEmpty else { return }
+    do {
+      let folders = try store.folderNames()
+      guard pending.contains(where: { !folders.contains($0.capture.id) }) else { return }
+      pending.removeAll { !folders.contains($0.capture.id) }
+      clearSaveNotice()
+    } catch {
+      logger.error("Couldn't look for deleted recordings: \(error)")
+    }
   }
 
   /// A person can repair or damage a file while the capture waits for its final pass.

@@ -30,7 +30,8 @@ The v1 scope. Nothing here is built yet unless `ARCHITECTURE.md` lists it.
   Help › Welcome to Keetra opens it again.
 - Start and stop a capture from any app with a global hotkey, or from a floating bar (the HUD).
 - Ask before closing the window or quitting loses audio that isn't transcribed yet: during a
-  recording, and after it until its final pass is done. The text so far is kept either way.
+  recording, and after it until its final pass is done or its folder is deleted. The text so far is
+  kept either way.
 - Record the microphone and transcribe it on the Mac with Parakeet. While recording, text appears
   in short chunks, a little behind the voice. When recording stops, a final pass over the whole
   recording replaces the chunks with a cleaner transcript.
