@@ -835,8 +835,11 @@ final class CaptureModel {
     do {
       try index.update(captures)
     } catch {
-      // The next search tries again, and shows it when that fails too.
+      // Searching now would fail the same way, after another wait for a locked file. The next search
+      // tries again.
       logger.error("Couldn't update the search index: \(error)")
+      if matches != nil { matches = .failure(error) }
+      return
     }
     findMatches()
   }
