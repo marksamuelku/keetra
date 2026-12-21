@@ -347,10 +347,21 @@ struct CaptureStore: Sendable {
     if !FileManager.default.fileExists(atPath: file.path) {
       try encode([]).write(to: file, options: .atomic)
     }
-    try Data(capture.markdown().utf8)
-      .write(to: markdownFile(in: capture.folder), options: .atomic)
-    // Last, because this file decides which entries exist.
-    try data.write(to: file, options: .atomic)
+    let markdown = markdownFile(in: capture.folder)
+    let previous = try? Data(contentsOf: markdown)
+    try Data(capture.markdown().utf8).write(to: markdown, options: .atomic)
+    do {
+      // Last, because this file decides which entries exist.
+      try data.write(to: file, options: .atomic)
+    } catch {
+      // Or `capture.md` would keep a change that the person was told isn't saved.
+      if let previous {
+        try previous.write(to: markdown, options: .atomic)
+      } else {
+        try FileManager.default.removeItem(at: markdown)
+      }
+      throw error
+    }
   }
 
   private func encode(_ entries: [Entry]) throws -> Data {

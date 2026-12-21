@@ -164,6 +164,23 @@ struct CaptureStoreTests {
     #expect(markdown == listed.markdown() && markdown.contains("[0:00] Hello world."))
   }
 
+  @Test func aCorrectionThatCannotBeSavedLeavesTheMarkdownUnchanged() async throws {
+    let capture = try store.create(startedAt: .now)
+    _ = try store.saveTranscript(
+      [Entry(time: 1, content: .transcript(text: "Final."))], to: capture)
+    let before = try contents(of: capture)
+    let entries = capture.folder.appending(path: "entries.json").path
+    // Locked in Finder, so only the second of the two writes fails.
+    try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: entries)
+    defer { try? FileManager.default.setAttributes([.immutable: false], ofItemAtPath: entries) }
+
+    #expect(throws: (any Error).self) {
+      try store.editTranscript(at: 1, to: "Fixed.", in: capture)
+    }
+
+    #expect(try contents(of: capture) == before)
+  }
+
   @Test func aDamagedRawTranscriptDoesNotHideTheCapture() async throws {
     let capture = try store.create(startedAt: startedAt)
     let entry = Entry(time: 0, content: .transcript(text: "Final."))
