@@ -90,11 +90,13 @@ the Welcome window doesn't complete it, because macOS can quit and reopen Keetra
 Recording grant. A quit confirmed in the main window's dialog does, because SwiftUI closes the windows
 first. The window wouldn't show again anyway: that quit leaves a capture.
 
-**Recording.** Record creates the folder and `capture.json`, then the microphone's buffers are
-converted to 16 kHz mono and kept in memory (`RecordedAudio`), about 230 MB an hour. No audio is
-written to disk (`docs/decisions/0008-audio-stays-in-memory.md`). Stop adds the duration to
+**Recording.** Record starts the microphone, and creates the folder and `capture.json` once the first
+audio has arrived, so a quit before that leaves nothing. The microphone's buffers are converted to
+16 kHz mono and kept in memory (`RecordedAudio`), about 230 MB an hour. No audio is written to disk
+(`docs/decisions/0008-audio-stays-in-memory.md`). Stop adds the duration to
 `capture.json`, saves the live text again and hands the samples to the final pass. When Stop can't
-save, the final pass saves the duration, and an added entry or a quit before that tries both again.
+save, the final pass saves the duration, and an added entry, an export or a quit before that tries both
+again.
 
 **After a crash.** `entries.json` holds the live text, notes and files saved so far, and
 `capture.json` has no duration. The next launch lists the capture like any other. The only thing it
@@ -135,10 +137,12 @@ text.
 
 **Repairs.** The files of a capture that waits for its final pass are checked again when Keetra
 becomes active and when a person retries, also without a model. Once damaged files can be read, the
-live text and duration are saved again. A restored `entries.json` can be older than what Keetra
-holds, so while a capture records or waits for its final pass, every save also writes the notes,
-files, screenshots and stars in memory that the file misses. In a finished capture the folder decides
-(`docs/decisions/0013-repairs-are-noticed-while-open.md`).
+live text and duration are saved again. When the capture's folder was deleted, its samples are
+dropped and quitting no longer asks about it. When it was only renamed, or when the whole captures
+folder can't be read or was moved away, they are kept. A restored `entries.json` can be older than
+what Keetra holds, so while a capture records or waits for its final pass, every save also writes
+the notes, files, screenshots and stars in memory that the file misses. In a finished capture the
+folder decides (`docs/decisions/0013-repairs-are-noticed-while-open.md`).
 
 **Correcting.** Once the final pass is done, a person can change a transcript entry's text. The new
 text replaces that entry's text in `entries.json`, and `capture.md` is written again; the time stays.

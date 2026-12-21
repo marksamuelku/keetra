@@ -163,6 +163,31 @@ struct CaptureModelTests {
     #expect(try await store.captures().isEmpty)
   }
 
+  /// A quit during the start would leave whatever is on disk then.
+  @Test func nothingIsOnDiskWhileTheMicrophoneStarts() async throws {
+    let microphone = try WatchedMicrophone(store: store)
+    let model = model(FakeRecognizer(), microphone: microphone)
+    await model.load()
+
+    try await recordCapture(with: model)
+
+    #expect(await microphone.capturesAtStart == 0)
+    #expect(model.captures.count == 1)
+  }
+
+  @Test func theMicrophoneStopsWhenTheCaptureCannotBeCreated() async throws {
+    let microphone = try WatchedMicrophone(store: store)
+    let model = model(FakeRecognizer(), microphone: microphone)
+    await model.load()
+    try setWritable(false, store.root)
+    defer { try? setWritable(true, store.root) }
+
+    await model.record()
+
+    #expect(model.problem == .cannotStart && model.phase == .idle)
+    #expect(await microphone.recording.isStopped)
+  }
+
   @Test func aNoteThatCannotBeSavedIsReported() async throws {
     let model = try await modelWithOpenCapture()
     #expect(model.addNote("a"))
@@ -600,7 +625,7 @@ struct CaptureModelTests {
     #expect(model.quitRisk == .finalTranscript)
   }
 
-  @Test func stopRemovesCapturesDeletedInFinderButNotPendingOnes() async throws {
+  @Test func stopRemovesCapturesDeletedInFinder() async throws {
     let deleted = try store.create(startedAt: .now)
     let kept = try store.create(startedAt: .now)
     let model = model(FakeRecognizer(failingPasses: 1), microphone: FakeMicrophone())
@@ -613,7 +638,142 @@ struct CaptureModelTests {
     try await recordCapture(with: model)
 
     let stopped = try #require(model.selection)
-    #expect(Set(model.captures.map(\.id)) == [kept.id, pending.id, stopped])
+    #expect(Set(model.captures.map(\.id)) == [kept.id, stopped])
+    #expect(model.quitRisk == nil)
+  }
+
+  @Test(arguments: [false, true])
+  func aQuitDoesNotAskAboutARecordingWhoseFolderWasDeleted(isSaved: Bool) async throws {
+    let recognizer = FakeRecognizer(failingPasses: 1, holdsLiveText: !isSaved)
+    let model = model(recognizer, microphone: FakeMicrophone())
+    await model.load()
+    if isSaved {
+      try await recordCapture(with: model)
+    } else {
+      _ = try await recordCaptureThatStopCannotSave(with: model, recognizer)
+    }
+    let capture = try #require(model.captures.first)
+    model.checkPendingFiles()
+    #expect(model.quitRisk == (isSaved ? .finalTranscript : .unsavedText))
+    try FileManager.default.removeItem(at: capture.folder)
+
+    model.checkPendingFiles()
+
+    #expect(model.quitRisk == nil && model.problem == nil)
+    #expect(model.transcriptStep(of: capture) == nil)
+  }
+
+  @Test func aFolderDeletedDuringTheRecordingLeavesNothingPending() async throws {
+    let model = model(FakeRecognizer(), microphone: FakeMicrophone())
+    await model.load()
+    let recording = Task { await model.record() }
+    while model.quitRisk != .endOfRecording { try await Task.sleep(for: .milliseconds(5)) }
+    try FileManager.default.removeItem(at: try #require(model.recordingCapture).folder)
+
+    await model.stop()
+    await recording.value
+
+    #expect(model.quitRisk == nil && model.problem == .cannotSave(.cannotWrite))
+    // The text can still be copied.
+    #expect(model.selectedCapture?.entries == [live])
+  }
+
+  @Test func aRecordingStaysPendingWhileTheCapturesFolderCannotBeRead() async throws {
+    let model = model(FakeRecognizer(failingPasses: 1), microphone: FakeMicrophone())
+    await model.load()
+    try await recordCapture(with: model)
+    let moved = store.root.deletingLastPathComponent().appending(path: "Moved")
+    try FileManager.default.moveItem(at: store.root, to: moved)
+
+    model.checkPendingFiles()
+    #expect(model.quitRisk != nil)
+
+    try FileManager.default.moveItem(at: moved, to: store.root)
+    await model.retryTranscripts()
+    #expect(model.captures.first?.entries == [final])
+  }
+
+  @Test(arguments: [false, true])
+  func aRecordingStaysPendingWhenAnotherOneMakesANewCapturesFolder(isSaved: Bool) async throws {
+    let recognizer = FakeRecognizer(failingPasses: 1, holdsLiveText: !isSaved)
+    let model = model(recognizer, microphone: FakeMicrophone())
+    await model.load()
+    if isSaved {
+      try await recordCapture(with: model)
+    } else {
+      _ = try await recordCaptureThatStopCannotSave(with: model, recognizer)
+    }
+    let waiting = try #require(model.captures.first)
+    let moved = store.root.deletingLastPathComponent().appending(path: "Moved")
+    try FileManager.default.moveItem(at: store.root, to: moved)
+
+    try await recordCapture(with: model)
+    model.checkPendingFiles()
+
+    #expect(model.quitRisk == (isSaved ? .finalTranscript : .unsavedText))
+    #expect(model.captures.contains { $0.id == waiting.id })
+
+    try FileManager.default.moveItem(
+      at: moved.appending(path: waiting.folder.lastPathComponent), to: waiting.folder)
+    await model.retryTranscripts()
+    #expect(model.quitRisk == nil)
+    let saved = try #require(try await store.captures().first { $0.id == waiting.id })
+    #expect(saved.entries == [final])
+    #expect(try #require(saved.duration) > 0.9)
+  }
+
+  @Test func aFolderPutBackInANewCapturesFolderCanBeDeleted() async throws {
+    let model = model(FakeRecognizer(failingPasses: 1), microphone: FakeMicrophone())
+    await model.load()
+    try await recordCapture(with: model)
+    let waiting = try #require(model.captures.first)
+    let moved = store.root.deletingLastPathComponent().appending(path: "Moved")
+    try FileManager.default.moveItem(at: store.root, to: moved)
+    try await recordCapture(with: model)
+    try FileManager.default.moveItem(
+      at: moved.appending(path: waiting.folder.lastPathComponent), to: waiting.folder)
+    model.checkPendingFiles()
+    #expect(model.quitRisk == .finalTranscript)
+    try FileManager.default.removeItem(at: waiting.folder)
+
+    model.checkPendingFiles()
+
+    #expect(model.quitRisk == nil)
+  }
+
+  @Test func aRecordingWhoseFolderIsRenamedStaysPending() async throws {
+    let model = model(FakeRecognizer(failingPasses: 1), microphone: FakeMicrophone())
+    await model.load()
+    try await recordCapture(with: model)
+    let waiting = try #require(model.captures.first)
+    let renamed = store.root.appending(path: "Interview")
+    try FileManager.default.moveItem(at: waiting.folder, to: renamed)
+
+    model.checkPendingFiles()
+    #expect(model.quitRisk == .finalTranscript)
+    try await recordCapture(with: model)
+    #expect(model.quitRisk == .finalTranscript)
+    #expect(model.captures.contains { $0.id == waiting.id })
+
+    try FileManager.default.moveItem(at: renamed, to: waiting.folder)
+    await model.retryTranscripts()
+    #expect(model.captures.first { $0.id == waiting.id }?.entries == [final])
+    #expect(model.quitRisk == nil)
+  }
+
+  @Test func aQuitDoesNotAskAboutARenamedFolderOnceItIsDeleted() async throws {
+    let model = model(FakeRecognizer(failingPasses: 1), microphone: FakeMicrophone())
+    await model.load()
+    try await recordCapture(with: model)
+    let renamed = store.root.appending(path: "Interview")
+    try FileManager.default.moveItem(at: try #require(model.captures.first).folder, to: renamed)
+    model.checkPendingFiles()
+    #expect(model.quitRisk == .finalTranscript)
+    try FileManager.default.removeItem(at: renamed)
+
+    model.checkPendingFiles()
+
+    #expect(model.quitRisk == nil)
   }
 
   @Test func aNoteKeepsTheLiveTextThatStopCouldNotSave() async throws {
@@ -650,6 +810,106 @@ struct CaptureModelTests {
     await model.retryTranscripts()
     #expect(model.selectedCapture?.entries == [final])
     #expect(try #require(model.selectedCapture?.duration) > 0.9)
+  }
+
+  @Test func anEarlierUnsavedCaptureKeepsItsLiveTextAfterAnUnreadableList() async throws {
+    try FileManager.default.createDirectory(at: store.root, withIntermediateDirectories: true)
+    // Can be written to, but not listed.
+    try FileManager.default.setAttributes([.posixPermissions: 0o300], ofItemAtPath: store.root.path)
+    let recognizer = FakeRecognizer(failingPasses: 1, holdsLiveText: true)
+    let model = model(recognizer, microphone: FakeMicrophone())
+    await model.load()
+    let folder = try await recordCaptureThatStopCannotSave(with: model, recognizer)
+    #expect(model.isListUnreadable)
+    try setWritable(true, store.root)
+
+    try await recordCapture(with: model)
+
+    #expect(!model.isListUnreadable && model.captures.count == 2)
+    let earlier = try #require(model.captures.first { $0.id == folder.lastPathComponent })
+    #expect(earlier.entries == [live])
+    #expect(try #require(earlier.duration) > 0.9)
+  }
+
+  @Test func aWaitingCaptureStaysListedWhenTheFirstReadableListMissesIt() async throws {
+    let recognizer = FakeRecognizer(failingPasses: 1, holdsLiveText: true)
+    let model = try await modelWithUnreadableList(recognizer)
+    let folder = try await recordCaptureThatStopCannotSave(with: model, recognizer)
+    try setListable(true)
+    let moved = store.root.deletingLastPathComponent().appending(path: "Moved")
+    try FileManager.default.moveItem(at: store.root, to: moved)
+
+    try await recordCapture(with: model)
+
+    #expect(!model.isListUnreadable)
+    let waiting = try #require(model.captures.first { $0.id == folder.lastPathComponent })
+    #expect(waiting.entries == [live] && model.transcriptStep(of: waiting) == .failed)
+
+    try FileManager.default.moveItem(
+      at: moved.appending(path: folder.lastPathComponent), to: folder)
+    await model.retryTranscripts()
+    #expect(model.captures.first { $0.id == waiting.id }?.entries == [final])
+    #expect(model.quitRisk == nil)
+  }
+
+  @Test(arguments: [false, true])
+  func aDeletedCaptureLeavesTheFirstReadableList(isFinished: Bool) async throws {
+    let model = try await modelWithUnreadableList(FakeRecognizer(failingPasses: isFinished ? 0 : 1))
+    try await recordCapture(with: model)
+    let deleted = try #require(model.selectedCapture)
+    #expect((model.transcriptStep(of: deleted) == nil) == isFinished)
+    try setListable(true)
+    try FileManager.default.removeItem(at: deleted.folder)
+
+    try await recordCapture(with: model)
+
+    #expect(!model.isListUnreadable)
+    #expect(model.captures.map(\.id) == [model.selection])
+    #expect(model.quitRisk == nil)
+  }
+
+  @Test func anExportHoldsTheLiveTextThatStopCouldNotSave() async throws {
+    let recognizer = FakeRecognizer(failingPasses: 1, holdsLiveText: true)
+    let model = model(recognizer, microphone: FakeMicrophone())
+    await model.load()
+    let folder = try await recordCaptureThatStopCannotSave(with: model, recognizer)
+    let capture = try #require(model.captures.first)
+    let directory = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+
+    try setWritable(false, folder)
+    #expect(await !model.export(capture, to: directory))
+    try setWritable(true, folder)
+    guard case .cannotExport = model.problem else {
+      Issue.record("No problem is shown")
+      return
+    }
+    #expect(try contents(of: directory).isEmpty)
+
+    #expect(await model.export(capture, to: directory))
+    let exported = try #require(try await CaptureStore(root: directory).captures().first)
+    #expect(exported.entries == [live])
+    #expect(try #require(exported.duration) > 0.9)
+    #expect(model.quitRisk == .finalTranscript)
+  }
+
+  @Test(arguments: [false, true])
+  func anUnsavedCaptureWithDamagedEntriesIsExportedAsItIs(isNoticed: Bool) async throws {
+    let recognizer = FakeRecognizer(failingPasses: 1, holdsLiveText: true)
+    let model = model(recognizer, microphone: FakeMicrophone())
+    await model.load()
+    let folder = try await recordCaptureThatStopCannotSave(with: model, recognizer)
+    try Data("cut short".utf8).write(to: folder.appending(path: "entries.json"))
+    if isNoticed { model.checkPendingFiles() }
+    let directory = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+
+    #expect(await model.export(try #require(model.captures.first), to: directory))
+
+    let copy = directory.appending(path: folder.lastPathComponent)
+    #expect(try contents(of: copy) == contents(of: folder))
+    #expect(model.captures.first?.damagedFiles == [.entries])
+    #expect(model.quitRisk == .unsavedText)
   }
 
   @Test func quittingSavesTheLengthThatStopCouldNot() async throws {
@@ -1370,6 +1630,21 @@ struct CaptureModelTests {
       [.posixPermissions: isWritable ? 0o755 : 0o555], ofItemAtPath: folder.path)
   }
 
+  /// New captures can still be made in the folder.
+  private func modelWithUnreadableList(_ recognizer: FakeRecognizer) async throws -> CaptureModel {
+    try FileManager.default.createDirectory(at: store.root, withIntermediateDirectories: true)
+    try setListable(false)
+    let model = model(recognizer, microphone: FakeMicrophone())
+    await model.load()
+    #expect(model.isListUnreadable)
+    return model
+  }
+
+  private func setListable(_ isListable: Bool) throws {
+    try FileManager.default.setAttributes(
+      [.posixPermissions: isListable ? 0o755 : 0o300], ofItemAtPath: store.root.path)
+  }
+
   private func modelWithOpenCapture() async throws -> CaptureModel {
     let capture = try store.create(startedAt: .now)
     let model = model(FakeRecognizer())
@@ -1395,6 +1670,7 @@ private struct FakeMicrophone: Microphone {
 private actor ToneRecording: Recording {
   nonisolated let levels: AsyncThrowingStream<Float, any Error>
   nonisolated let audio = RecordedAudio()
+  private(set) var isStopped = false
   private let continuation: AsyncThrowingStream<Float, any Error>.Continuation
 
   init() throws {
@@ -1402,7 +1678,28 @@ private actor ToneRecording: Recording {
     for _ in 0..<10 { continuation.yield(try audio.append(tone(seconds: 0.1))) }
   }
 
-  func stop() { continuation.finish() }
+  func stop() {
+    isStopped = true
+    continuation.finish()
+  }
+}
+
+/// Counts the captures on disk when it is started.
+private actor WatchedMicrophone: Microphone {
+  let recording: ToneRecording
+  private(set) var capturesAtStart: Int?
+  private let store: CaptureStore
+
+  init(store: CaptureStore) throws {
+    self.store = store
+    recording = try ToneRecording()
+  }
+
+  func requestAccess() async -> Bool { true }
+  func start() async throws -> any Recording {
+    capturesAtStart = try await store.captures().count
+    return recording
+  }
 }
 
 /// Starts, then never sends audio.

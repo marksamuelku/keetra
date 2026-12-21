@@ -72,6 +72,8 @@ final class CaptureModel {
     var capture: Capture
     let duration: TimeInterval
     let samples: [Float]
+    /// Where the capture's folder was last seen.
+    var place: CaptureStore.Place
     /// Whether the live text and the length are on disk.
     var isSaved: Bool
     var hasFailed = false
@@ -143,7 +145,7 @@ final class CaptureModel {
   private var filesBeingAdded = 0
   private(set) var isTakingScreenshot = false
   @ObservationIgnored private var runningExports = 0
-  private var current: (capture: Capture, recorder: any Recording)?
+  private var current: (capture: Capture, recorder: any Recording, place: CaptureStore.Place)?
   private let store: CaptureStore
   private let index: SearchIndex
   private let microphone: any Microphone
@@ -235,17 +237,20 @@ final class CaptureModel {
     // Or the open capture would hide that the microphone is starting.
     selection = nil
     let pressed = ContinuousClock.now
+    let startedAt = Date.now
     do {
-      let capture = try store.create(startedAt: .now)
-      let recorder: any Recording
+      // Before the folder exists, or a quit while the microphone starts would leave an empty capture.
+      let recorder = try await startRecording()
+      let capture: Capture
+      let place: CaptureStore.Place
       do {
-        recorder = try await startRecording()
+        capture = try store.create(startedAt: startedAt)
+        place = try store.place(of: capture)
       } catch {
-        // Nothing was recorded, so there is nothing to keep.
-        try FileManager.default.removeItem(at: capture.folder)
+        await recorder.stop()
         throw error
       }
-      current = (capture, recorder)
+      current = (capture, recorder, place)
       logger.notice(
         "The first audio arrived \(pressed.duration(to: .now), privacy: .public) after Record")
       levels = []
@@ -273,7 +278,7 @@ final class CaptureModel {
   }
 
   func stop() async {
-    guard let recorder = current?.recorder, var capture = recordingCapture else { return }
+    guard let (_, recorder, place) = current, var capture = recordingCapture else { return }
     current = nil
     phase = .saving
     // Or notes meant for this capture would go to another one that is open until the save ends.
@@ -296,11 +301,12 @@ final class CaptureModel {
     listed.damagedFiles = store.damagedFiles(in: capture.folder)
     pending.append(
       PendingTranscript(
-        capture: capture, duration: duration, samples: recorder.audio.samples, isSaved: isSaved))
+        capture: capture, duration: duration, samples: recorder.audio.samples,
+        place: place, isSaved: isSaved))
     isSavingChunksFailing = false
-    clearSaveNotice()
     showStopped(listed)
-    // After it, because this matters more than a dropped correction. Also for a damaged capture: the
+    clearSaveNotice()
+    // Last, because this matters more than a dropped correction. Also for a damaged capture: the
     // HUD shows only the notice.
     if !isSaved {
       problem = .cannotSave(listed.damagedFiles.isEmpty ? .cannotWrite : .damagedFile)
@@ -314,12 +320,11 @@ final class CaptureModel {
   /// Puts the capture in the list, and drops those whose folder was deleted in Finder. Reading the
   /// others' entries again could bring back text from before a final pass that ends meanwhile.
   private func showStopped(_ capture: Capture) {
+    dropDeletedRecordings()
     var listed = captures.filter { $0.id != capture.id }
     do {
-      let folders = try store.folderNames()
-      listed.removeAll { listed in
-        !folders.contains(listed.id) && !pending.contains { $0.capture.id == listed.id }
-      }
+      let kept = try store.folderNames().union(pending.map(\.capture.id))
+      listed.removeAll { !kept.contains($0.id) }
     } catch {
       logger.error("Couldn't look for deleted captures: \(error)")
     }
@@ -617,6 +622,15 @@ final class CaptureModel {
     runningExports += 1
     defer { runningExports -= 1 }
     do {
+      // Or the copy would miss live text that is on screen.
+      if let waiting = pending.firstIndex(where: { $0.capture.id == capture.id && !$0.isSaved }) {
+        do {
+          _ = try savePending(at: waiting)
+        } catch is CaptureStore.UnreadableEntries {
+          // The text can't be saved, but `capture.md` can still have some of it.
+          checkDamage(of: capture)
+        }
+      }
       try await store.export(capture, to: directory)
       return true
     } catch {
@@ -765,6 +779,7 @@ final class CaptureModel {
         if let index = pending.firstIndex(where: { $0.capture.id == capture.id }) {
           pending[index].hasFailed = true
         }
+        dropDeletedRecordings()
         checkDamage(of: capture)
       }
     }
@@ -773,7 +788,28 @@ final class CaptureModel {
   /// Looks again at the captures that wait for their final pass. The pass looks too, but it
   /// can't run while the model doesn't load.
   func checkPendingFiles() {
+    dropDeletedRecordings()
     for transcript in pending { checkDamage(of: transcript.capture) }
+  }
+
+  /// Lets go of the audio of recordings whose folder was deleted in Finder. Their transcript can't be
+  /// saved, and every quit would ask about them. A folder that can come back drops nothing: one that was
+  /// renamed, or whose captures folder is away.
+  private func dropDeletedRecordings() {
+    guard !pending.isEmpty else { return }
+    do {
+      for index in pending.indices {
+        // Fails while the folder is away, and the last place then still counts.
+        if let place = try? store.place(of: pending[index].capture) { pending[index].place = place }
+      }
+      let deleted = try pending.filter { try store.isDeleted($0.capture, lastAt: $0.place) }
+        .map(\.capture.id)
+      guard !deleted.isEmpty else { return }
+      pending.removeAll { deleted.contains($0.capture.id) }
+      clearSaveNotice()
+    } catch {
+      logger.error("Couldn't look for deleted recordings: \(error)")
+    }
   }
 
   /// A person can repair or damage a file while the capture waits for its final pass.
@@ -861,8 +897,19 @@ final class CaptureModel {
   }
 
   private func reload() async {
+    // Before the read, because a final pass can end during it.
+    let waiting = Set(pending.map(\.capture.id))
     do {
-      list(try await store.captures())
+      let saved = try await store.captures()
+      // The list can hold live text that isn't on disk. The read can also finish a transcript that was
+      // saved only halfway, and that one replaces the live text.
+      let listed = saved.map { capture in
+        guard waiting.contains(capture.id), capture.rawTranscript.isEmpty else { return capture }
+        return captures.first { $0.id == capture.id } ?? capture
+      }
+      // The folder of a recording that still waits can be away, and only the list offers a retry.
+      let missing = Set(pending.map(\.capture.id)).subtracting(saved.map(\.id))
+      list(listed + captures.filter { missing.contains($0.id) })
       isListUnreadable = false
     } catch {
       logger.error("Couldn't read the captures folder: \(error)")
