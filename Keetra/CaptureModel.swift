@@ -11,7 +11,7 @@ final class CaptureModel {
     case loading
     case idle
     case starting
-    case recording(since: Date)
+    case recording
     case saving
   }
 
@@ -70,6 +70,8 @@ final class CaptureModel {
   private(set) var isListUnreadable = false
   /// The newest level is last.
   private(set) var levels: [Float] = []
+  /// The length of the current recording's audio, which is the time a new entry gets.
+  private(set) var recordedTime: TimeInterval = 0
   var selection: Capture.ID?
   let speech: SpeechModel
 
@@ -168,11 +170,11 @@ final class CaptureModel {
       logger.notice(
         "The first audio arrived \(pressed.duration(to: .now), privacy: .public) after Record")
       levels = []
+      recordedTime = 0
       chunks = []
       hasSavedChunks = false
       isSavingChunksFailing = false
-      // The microphone can take seconds to start, and the clock has to match the audio.
-      phase = .recording(since: .now)
+      phase = .recording
       following = Task { await followSpeech(in: capture, audio: recorder.audio) }
       // The recording loads the model, which captures from a failed load still wait for.
       Task { await transcribePending() }
@@ -473,6 +475,7 @@ final class CaptureModel {
     do {
       for try await level in recorder.levels {
         levels = (levels + [level]).suffix(Self.levelCount)
+        recordedTime = recorder.audio.duration
       }
     } catch {
       logger.error("Recording was interrupted: \(error)")

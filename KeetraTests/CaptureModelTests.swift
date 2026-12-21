@@ -121,6 +121,22 @@ struct CaptureModelTests {
     #expect(try contents(of: folder) == text + ["transcript.json"])
   }
 
+  /// A clock would show less here, because the audio arrives faster than it plays.
+  @Test func theTimerShowsTheTimeANewNoteGets() async throws {
+    let model = model(FakeRecognizer(), microphone: FakeMicrophone())
+    await model.load()
+    let recording = Task { await model.record() }
+    while model.levels.isEmpty { try await Task.sleep(for: .milliseconds(5)) }
+
+    #expect(model.addNote("a"))
+
+    #expect(model.recordedTime > 0.9)
+    let note = model.recordingCapture?.entries.first { $0.content == .note(text: "a") }
+    #expect(note?.time == model.recordedTime)
+    await model.stop()
+    await recording.value
+  }
+
   @Test func theLiveTextSurvivesACrash() async throws {
     let model = model(FakeRecognizer(), microphone: FakeMicrophone())
     await model.load()

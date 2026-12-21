@@ -96,7 +96,7 @@ quitting asks first.
 
 **Times.** Every entry counts from the moment the microphone runs. Notes and files take the length
 of the audio so far, and transcript text its place in that audio, so both skip the time no audio
-arrives, such as while the Mac sleeps.
+arrives, such as while the Mac sleeps. The recording timer shows the length of the audio too.
 `capture.json`'s `startedAt` is when the person pressed Record, which can be seconds earlier.
 
 **Model memory.** `SpeechModel` loads Parakeet for the first user, a recording or a final pass, and
