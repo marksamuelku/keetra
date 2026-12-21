@@ -108,7 +108,8 @@ struct RecordedAudioTests {
       _ = try audio.append(quiet)
     }
 
-    let peak = try #require(audio.samples[8000..<16_000].map(abs).max())
+    // From 0.1 to 0.2 s after the bang.
+    let peak = try #require(audio.samples[3200..<4800].map(abs).max())
     #expect((0.045..<0.055).contains(peak))
   }
 

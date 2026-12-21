@@ -119,8 +119,10 @@ final class RecordedAudio: Sendable {
     vDSP_svesq(mono, 1, &sum, vDSP_Length(count))
 
     // Short slices hold too little sound to show how the channels relate, so about 50 ms of earlier
-    // sound counts too. With more, a bang on every input would hold the next words down.
-    let fade = exp(-Float(count) / Float(format.sampleRate * 0.05))
+    // sound counts too. It never counts for more than this slice, because a bang on every input has
+    // hundreds of times the power of the next words and would hold them down.
+    var fade = exp(-Float(count) / Float(format.sampleRate * 0.05))
+    if mix.allChannels * fade > allChannels { fade = allChannels / mix.allChannels }
     allChannels += mix.allChannels * fade
     loudestChannel += mix.loudestChannel * fade
     sum += mix.sum * fade
