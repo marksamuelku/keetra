@@ -186,7 +186,7 @@ struct CaptureStore: Sendable {
   /// Never overwrites: a second `plan.txt` becomes `plan 2.txt`.
   private func copy(_ source: URL, into directory: URL) throws -> URL {
     let fileManager = FileManager.default
-    // The system's own errors for these two name the hidden copy and blame the destination.
+    // The system's own errors for these two name the temporary copy and blame the destination.
     guard fileManager.fileExists(atPath: source.path) else {
       throw CocoaError(.fileReadNoSuchFile, userInfo: [NSFilePathErrorKey: source.path])
     }
@@ -196,9 +196,14 @@ struct CaptureStore: Sendable {
     guard fileManager.isReadableFile(atPath: original.path) else {
       throw CocoaError(.fileReadNoPermission, userInfo: [NSFilePathErrorKey: source.path])
     }
-    // Under a hidden name first, so a copy that is cut off never looks complete.
-    let partial = directory.appending(path: ".\(UUID().uuidString)")
-    defer { try? fileManager.removeItem(at: partial) }
+    // In the system's temporary items on the same volume first, so a copy cut off by a quit or a
+    // crash never looks complete, and is never left in a capture for an export to take along.
+    let staging = try fileManager.url(
+      for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: directory, create: true)
+    defer { try? fileManager.removeItem(at: staging) }
+    // Finder names an alias "plan.md alias", which hides the file's type.
+    let name = (original.path == linked.path ? source : original).lastPathComponent as NSString
+    let partial = staging.appending(path: name as String)
     try fileManager.copyItem(at: original, to: partial)
     // A file locked in Finder stays locked when copied, and then can't be moved.
     try fileManager.setAttributes([.immutable: false], ofItemAtPath: partial.path)
@@ -209,8 +214,6 @@ struct CaptureStore: Sendable {
     if acl_set_file(partial.path, ACL_TYPE_EXTENDED, noRules) != 0 {
       throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
     }
-    // Finder names an alias "plan.md alias", which hides the file's type.
-    let name = (original.path == linked.path ? source : original).lastPathComponent as NSString
     var copy = directory.appending(path: name as String)
     var number = 1
     while true {
