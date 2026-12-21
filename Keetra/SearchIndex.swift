@@ -93,13 +93,12 @@ final class SearchIndex {
       file.path, &database, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, nil)
     guard status == SQLITE_OK else { throw failure(status) }
     // A file that isn't a database opens without an error, and fails here.
-    // Without both secure deletes, a removed capture's words stay readable in the file.
+    // Erases a removed row's text. Its words in the full-text index need the merge in `write`.
     try execute(
       """
       PRAGMA secure_delete = ON;
       CREATE VIRTUAL TABLE IF NOT EXISTS captures
-      USING fts5(id UNINDEXED, text, tokenize = 'unicode61 remove_diacritics 2');
-      INSERT INTO captures (captures, rank) VALUES ('secure-delete', 1);
+      USING fts5(id UNINDEXED, text, tokenize = 'unicode61 remove_diacritics 2')
       """)
     let statement = try prepare("SELECT id, text FROM captures", [])
     defer { sqlite3_finalize(statement) }
@@ -117,6 +116,11 @@ final class SearchIndex {
       for id in stale { try run("DELETE FROM captures WHERE id = ?", [id]) }
       for (id, text) in new {
         try run("INSERT INTO captures (id, text) VALUES (?, ?)", [id, text])
+      }
+      // Merging drops a removed capture's words from the file. FTS5's own secure-delete does it too,
+      // but makes every change several times slower.
+      if stale.contains(where: { texts[$0] == nil }) {
+        try execute("INSERT INTO captures (captures) VALUES ('optimize')")
       }
       try execute("COMMIT")
     } catch {

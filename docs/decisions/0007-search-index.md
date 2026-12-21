@@ -35,8 +35,9 @@ Rejected:
 - Captures have no titles yet. When they get one, it goes into the row with the rest.
 - Deleting the file while Keetra runs is safe: search goes on with the open file, and the next change
   to the list makes a new one.
-- The index holds people's words, so SQLite erases a removed row's text from the file instead of only
-  marking its space as free.
+- The index holds people's words, so removing a capture erases its text from the file and merges the
+  full-text index. With 800 captures of 5,000 words, removing 100 took 1.5 s. FTS5's `secure-delete`
+  option erases too, but took 14 s and slowed every other change.
 - Every change to the list compares every capture's text with the index's. With 800
   captures of about 5,000 words, a debug build on a heavily loaded Mac took up to 0.75 s to add a
   note, nearly all of it here. If that shows in use, compare `entries.json` change dates instead.
