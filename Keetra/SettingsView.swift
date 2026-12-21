@@ -2,6 +2,28 @@ import ServiceManagement
 import SwiftUI
 
 struct SettingsView: View {
+  var body: some View {
+    TabView {
+      Tab("General", systemImage: "gearshape") { GeneralSettings() }
+      Tab("Hotkeys", systemImage: "keyboard") { HotkeySettings() }
+    }
+  }
+}
+
+extension View {
+  func settingsForm() -> some View {
+    formStyle(.grouped)
+      .scrollContentBackground(.hidden)
+      // The form ignores `listRowBackground` and draws its own row colour over this.
+      .background(Color.surfaceCard)
+      .foregroundStyle(Color.onSurface)
+      .tint(Color.accent)
+      .frame(width: 560)
+      .fixedSize(horizontal: false, vertical: true)
+  }
+}
+
+private struct GeneralSettings: View {
   // Read from the system each time, never stored: the person can also change it in Login Items.
   @State private var launchAtLogin = LaunchAtLogin.off
   @State private var failure: String?
@@ -30,14 +52,7 @@ struct SettingsView: View {
         }
       }
     }
-    .formStyle(.grouped)
-    .scrollContentBackground(.hidden)
-    // The form ignores `listRowBackground` and draws its own row colour over this.
-    .background(Color.surfaceCard)
-    .foregroundStyle(Color.onSurface)
-    .tint(Color.accent)
-    .frame(width: 560)
-    .fixedSize(horizontal: false, vertical: true)
+    .settingsForm()
     .onAppear { readLaunchAtLogin(turningOn: false) }
     .onReceive(
       NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)

@@ -12,6 +12,7 @@ struct KeetraApp: App {
   var body: some Scene {
     Window("Keetra", id: "main") {
       MainView(model: delegate.model)
+        .environment(delegate.hotkeys)
         .onAppear { delegate.openMainWindow = { openWindow(id: "main") } }
         .task {
           // Loading would download the speech model on every test run.
@@ -20,7 +21,7 @@ struct KeetraApp: App {
     }
     .windowStyle(.hiddenTitleBar)
     .defaultSize(width: 1200, height: 800)
-    Settings { SettingsView() }
+    Settings { SettingsView().environment(delegate.hotkeys) }
   }
 }
 
@@ -76,6 +77,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
     microphone: SystemMicrophone(),
     // A cold start of the microphone takes about 3 seconds.
     firstAudioLimit: .seconds(10))
+  let hotkeys = GlobalHotkeys()
   var openMainWindow: (() -> Void)?
   private var quitsOnUnhide = false
   private var hud: HUDPanel?
@@ -108,10 +110,10 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
         }
       }
     }
-    let hud = HUDPanel(model: model)
+    let hud = HUDPanel(model: model, hotkeys: hotkeys)
     hud.orderFrontRegardless()
     self.hud = hud
-    let heldByAnotherApp = Hotkey.register { [model] hotkey in
+    hotkeys.start { [model] hotkey in
       hud.moveToActiveDisplay()
       switch hotkey {
       case .record:
@@ -127,12 +129,15 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
         if !model.isRecording { NSSound.beep() }
         model.star()
       }
-    } onRelease: { [model] stillHeld in
-      model.updateTakenHotkeys(byAnotherApp: stillHeld)
+    } onClashChange: { [model, hotkeys] in
+      model.updateTakenHotkeys(
+        byTheMac: hotkeys.usedByTheMac.compactMap { hotkeys.keys[$0] },
+        byAnotherApp: hotkeys.usedByAnotherApp.compactMap { hotkeys.keys[$0] })
     }
-    let usedByTheMac = Hotkey.usedByTheMac()
-    if !usedByTheMac.isEmpty || !heldByAnotherApp.isEmpty {
-      model.showTakenHotkeys(byTheMac: usedByTheMac, byAnotherApp: heldByAnotherApp)
+    if !hotkeys.usedByTheMac.isEmpty || !hotkeys.usedByAnotherApp.isEmpty {
+      model.showTakenHotkeys(
+        byTheMac: hotkeys.usedByTheMac.compactMap { hotkeys.keys[$0] },
+        byAnotherApp: hotkeys.usedByAnotherApp.compactMap { hotkeys.keys[$0] })
     }
   }
 

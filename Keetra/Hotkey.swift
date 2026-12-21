@@ -1,104 +1,89 @@
+import AppKit
 import Carbon.HIToolbox
-import os
 
-/// Keetra's global hotkeys. Carbon's hotkeys need no permission, and pressing one leaves the app in
-/// front where it is (`docs/decisions/0005-hotkeys-and-region-screenshots.md`). Which clashes can be
-/// found is in `docs/decisions/0010-exclusive-hotkeys.md`.
+/// What a global hotkey does. `GlobalHotkeys` holds the keys each one has now.
 enum Hotkey: UInt32, CaseIterable {
   case record = 1
   case screenshot
   case star
 
-  var label: String {
-    switch self {
-    case .record: "⌃⌥T"
-    case .screenshot: "⌃⌥S"
-    case .star: "⌃⌥B"
-    }
-  }
-
-  private var keyCode: Int {
-    switch self {
-    case .record: kVK_ANSI_T
-    case .screenshot: kVK_ANSI_S
-    case .star: kVK_ANSI_B
-    }
-  }
-
-  @MainActor private static var action: ((Hotkey) -> Void)?
-
-  /// Registers every hotkey for the life of the app. Call it once. Returns the hotkeys another app
-  /// holds. They are tried again until they are free, and `onRelease` gets the ones still held each
-  /// time that changes.
-  @MainActor static func register(
-    _ action: @escaping @MainActor (Hotkey) -> Void,
-    onRelease: @escaping @MainActor ([Hotkey]) -> Void
-  ) -> [Hotkey] {
-    Self.action = action
-    var pressed = EventTypeSpec(
-      eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
-    InstallEventHandler(
-      GetApplicationEventTarget(),
-      { _, event, _ in
-        var id = EventHotKeyID()
-        GetEventParameter(
-          event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID), nil,
-          MemoryLayout<EventHotKeyID>.size, nil, &id)
-        // Carbon delivers application events on the main thread.
-        MainActor.assumeIsolated {
-          if let hotkey = Hotkey(rawValue: id.id) { Hotkey.action?(hotkey) }
-        }
-        return noErr
-      }, 1, &pressed, nil, nil)
-    let heldAtLaunch = allCases.filter { !$0.register() }
-    Task {
-      var held = heldAtLaunch
-      while !held.isEmpty {
-        // Carbon says nothing when the app that holds a hotkey quits or lets it go.
-        try? await Task.sleep(for: .seconds(10))
-        let stillHeld = held.filter { !$0.register() }
-        if stillHeld != held { onRelease(stillHeld) }
-        held = stillHeld
+  var defaultKeys: KeyCombination {
+    let (keyCode, key) =
+      switch self {
+      case .record: (kVK_ANSI_T, "T")
+      case .screenshot: (kVK_ANSI_S, "S")
+      case .star: (kVK_ANSI_B, "B")
       }
+    return KeyCombination(keyCode: keyCode, modifiers: controlKey | optionKey, key: key)
+  }
+}
+
+/// The keys of a hotkey, as Carbon's key code and modifier mask.
+struct KeyCombination: Codable, Equatable {
+  let keyCode: Int
+  let modifiers: Int
+  /// The key's name when it was recorded: the key code doesn't say which character the keyboard
+  /// layout puts there.
+  let key: String
+
+  init(keyCode: Int, modifiers: Int, key: String) {
+    self.keyCode = keyCode
+    self.modifiers = modifiers
+    self.key = key
+  }
+
+  /// Nil with fewer than two of ⌃, ⌥ and ⌘. One alone is what apps use for their own commands (⌘C),
+  /// accented letters (⌥E) and text editing (⌃A), and a global hotkey would take it from every app.
+  init?(_ event: NSEvent) {
+    guard
+      event.modifierFlags.intersection([.control, .option, .command]).rawValue.nonzeroBitCount >= 2
+    else { return nil }
+    keyCode = Int(event.keyCode)
+    modifiers = Self.symbols.reduce(0) { mask, modifier in
+      event.modifierFlags.contains(modifier.flag) ? mask | modifier.carbon : mask
     }
-    return heldAtLaunch
+    let character = event.characters(byApplyingModifiers: []) ?? ""
+    key =
+      Self.keyNames[keyCode]
+      // A key that only adds an accent to the next one can have no character of its own.
+      ?? (character.isEmpty ? "Key \(keyCode)" : character.uppercased())
   }
 
-  /// Returns false when another app holds the hotkey.
-  private func register() -> Bool {
-    var reference: EventHotKeyRef?
-    // Without the exclusive option, registering a hotkey that another app holds succeeds.
-    let status = RegisterEventHotKey(
-      UInt32(keyCode), UInt32(controlKey | optionKey),
-      EventHotKeyID(signature: OSType(0x4B45_4554), id: rawValue),
-      GetApplicationEventTarget(), OptionBits(kEventHotKeyExclusive), &reference)
-    if status != noErr {
-      Logger(subsystem: "dev.marksamuelku.Keetra", category: "hotkeys")
-        .info("Couldn't register \(label, privacy: .public): \(status)")
-    }
-    return status == noErr
+  var label: String {
+    Self.symbols.filter { modifiers & $0.carbon != 0 }.map(\.symbol).joined() + key
   }
 
-  /// The hotkeys that a shortcut turned on in System Settings › Keyboard also uses.
-  static func usedByTheMac() -> [Hotkey] {
-    var shortcuts: Unmanaged<CFArray>?
-    guard CopySymbolicHotKeys(&shortcuts) == noErr,
-      let shortcuts = shortcuts?.takeRetainedValue() as? [[String: Any]]
-    else { return [] }
-    return clashes(with: shortcuts)
-  }
-
-  /// `shortcuts` is in the form `CopySymbolicHotKeys` gives.
-  static func clashes(with shortcuts: [[String: Any]]) -> [Hotkey] {
+  /// Whether a shortcut that is turned on has the same keys. `shortcuts` is in the form
+  /// `CopySymbolicHotKeys` gives.
+  func isUsed(by shortcuts: [[String: Any]]) -> Bool {
     // Some shortcuts also carry flags that aren't keys, such as the one for arrow and function keys.
     let keys = cmdKey | shiftKey | optionKey | controlKey
-    return allCases.filter { hotkey in
-      shortcuts.contains { shortcut in
-        shortcut[kHISymbolicHotKeyEnabled] as? Bool == true
-          && shortcut[kHISymbolicHotKeyCode] as? Int == hotkey.keyCode
-          && (shortcut[kHISymbolicHotKeyModifiers] as? Int).map { $0 & keys }
-            == controlKey | optionKey
-      }
+    return shortcuts.contains { shortcut in
+      shortcut[kHISymbolicHotKeyEnabled] as? Bool == true
+        && shortcut[kHISymbolicHotKeyCode] as? Int == keyCode
+        && (shortcut[kHISymbolicHotKeyModifiers] as? Int).map { $0 & keys } == modifiers
     }
   }
+
+  // The name is only a label: the same key is one combination on any keyboard layout.
+  static func == (lhs: KeyCombination, rhs: KeyCombination) -> Bool {
+    lhs.keyCode == rhs.keyCode && lhs.modifiers == rhs.modifiers
+  }
+
+  /// In the order macOS menus show them.
+  private static let symbols: [(flag: NSEvent.ModifierFlags, carbon: Int, symbol: String)] = [
+    (.control, controlKey, "⌃"), (.option, optionKey, "⌥"), (.shift, shiftKey, "⇧"),
+    (.command, cmdKey, "⌘"),
+  ]
+
+  /// Keys whose character is blank or has no glyph.
+  private static let keyNames = [
+    kVK_Space: "Space", kVK_Escape: "⎋", kVK_Return: "↩", kVK_ANSI_KeypadEnter: "⌅", kVK_Tab: "⇥",
+    kVK_Delete: "⌫", kVK_ForwardDelete: "⌦", kVK_LeftArrow: "←", kVK_RightArrow: "→",
+    kVK_UpArrow: "↑", kVK_DownArrow: "↓", kVK_Home: "↖", kVK_End: "↘", kVK_PageUp: "⇞",
+    kVK_PageDown: "⇟", kVK_F1: "F1", kVK_F2: "F2", kVK_F3: "F3", kVK_F4: "F4", kVK_F5: "F5",
+    kVK_F6: "F6", kVK_F7: "F7", kVK_F8: "F8", kVK_F9: "F9", kVK_F10: "F10", kVK_F11: "F11",
+    kVK_F12: "F12", kVK_F13: "F13", kVK_F14: "F14", kVK_F15: "F15", kVK_F16: "F16",
+    kVK_F17: "F17", kVK_F18: "F18", kVK_F19: "F19", kVK_F20: "F20",
+  ]
 }

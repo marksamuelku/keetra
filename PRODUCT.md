@@ -42,7 +42,8 @@ The v1 scope. Nothing here is built yet unless `ARCHITECTURE.md` lists it.
 - Correct transcript text in place. The raw transcript is kept.
 - Open a screenshot at full size and zoom in.
 - Copy a capture as Markdown, or export its folder.
-- Change settings in a Settings window (Keetra › Settings…, ⌘,): launch Keetra at login.
+- Change settings in a Settings window (Keetra › Settings…, ⌘,): launch Keetra at login, and change,
+  clear or put back each global hotkey.
 - Keep each capture as a plain folder on disk that any tool can read.
 
 ## What it won't do
