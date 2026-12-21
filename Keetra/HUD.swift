@@ -4,7 +4,7 @@ import SwiftUI
 /// The HUD's window. A non-activating panel that can't become key, so its buttons work without
 /// taking the focus from the app in front. It shows on every Space, full-screen apps included.
 final class HUDPanel: NSPanel {
-  init(model: CaptureModel) {
+  init(model: CaptureModel, hotkeys: GlobalHotkeys) {
     super.init(
       contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered,
       defer: false)
@@ -22,7 +22,8 @@ final class HUDPanel: NSPanel {
       rootView: HUD(model: model) { [weak self] size in
         self?.setContentSize(size)
         self?.moveToActiveDisplay()
-      })
+      }
+      .environment(hotkeys))
     NSWorkspace.shared.notificationCenter.addObserver(
       forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
     ) { [weak self] _ in
@@ -50,6 +51,7 @@ final class HUDPanel: NSPanel {
 private struct HUD: View {
   let model: CaptureModel
   let resize: (CGSize) -> Void
+  @Environment(GlobalHotkeys.self) private var hotkeys
 
   var body: some View {
     VStack(spacing: 8) {
@@ -83,7 +85,9 @@ private struct HUD: View {
             Label {
               HStack(spacing: 8) {
                 Text("Record")
-                Text(Hotkey.record.label).font(.mono).foregroundStyle(Color.onSurfaceMuted)
+                if let keys = hotkeys.keys[.record] {
+                  keys.text.foregroundStyle(Color.onSurfaceMuted)
+                }
               }
             } icon: {
               Circle().fill(Color.recording).frame(width: 10, height: 10)
@@ -141,6 +145,7 @@ private struct ProblemLine: View {
 
 private struct RecordingHUD: View {
   let model: CaptureModel
+  @Environment(GlobalHotkeys.self) private var hotkeys
   @State private var hasJustStarred = false
 
   var body: some View {
@@ -168,7 +173,7 @@ private struct RecordingHUD: View {
             .accessibilityLabel("Star this moment")
         }
         .buttonStyle(CapsuleButtonStyle(kind: .record))
-        .help("Star this moment (\(Hotkey.star.label))")
+        .help(hotkeys.tooltip("Star this moment", for: .star))
         ScreenshotButton(model: model)
       }
     }
@@ -194,6 +199,7 @@ private struct RecordingHUD: View {
 
 private struct ScreenshotButton: View {
   let model: CaptureModel
+  @Environment(GlobalHotkeys.self) private var hotkeys
 
   var body: some View {
     Button {
@@ -208,7 +214,7 @@ private struct ScreenshotButton: View {
 
   private var help: String {
     if model.additionTarget != nil {
-      "Take a screenshot (\(Hotkey.screenshot.label))"
+      hotkeys.tooltip("Take a screenshot", for: .screenshot)
     } else if model.selectedCapture != nil {
       "This capture is damaged, so nothing can be added to it"
     } else {

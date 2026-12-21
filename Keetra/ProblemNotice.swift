@@ -115,20 +115,21 @@ extension CaptureModel.Problem {
     case .hotkeysTaken(let byTheMac, []):
       """
       A shortcut in System Settings › Keyboard › Keyboard Shortcuts already uses \
-      \(byTheMac.map(\.label).formatted(.list(type: .and))). Turn it off, then reopen Keetra. \
-      Until then, use the buttons in the floating bar.
+      \(byTheMac.map(\.label).formatted(.list(type: .and))). Turn it off, or change the hotkey in \
+      Keetra › Settings › Hotkeys. Until then, use the buttons in the floating bar.
       """
     case .hotkeysTaken([], let byAnotherApp) where byAnotherApp.count == 1:
       """
       Another app already uses \(byAnotherApp[0].label). Quit that app or change its shortcut, and \
-      Keetra's works within about 10 seconds. Until then, use the buttons in the floating bar.
+      Keetra's works within about 10 seconds. Or change the hotkey in Keetra › Settings › Hotkeys. \
+      Until then, use the buttons in the floating bar.
       """
     case .hotkeysTaken([], let byAnotherApp):
       """
       One or more other apps already use \
       \(byAnotherApp.map(\.label).formatted(.list(type: .and))). Quit them or change their \
-      shortcuts, and each hotkey works in Keetra within about 10 seconds of becoming free. Until \
-      then, use the buttons in the floating bar.
+      shortcuts, and each hotkey works in Keetra within about 10 seconds of becoming free. Or change \
+      the hotkeys in Keetra › Settings › Hotkeys. Until then, use the buttons in the floating bar.
       """
     case .hotkeysTaken(let byTheMac, let byAnotherApp):
       """
