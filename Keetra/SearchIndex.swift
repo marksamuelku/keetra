@@ -76,14 +76,18 @@ final class SearchIndex {
   }
 
   /// A damaged file fails here, and a new one is made and filled. A failure that a new file doesn't
-  /// fix, such as a full disk, is thrown, and the next call starts over.
+  /// fix, such as a full disk, is thrown, and the next call starts over. A second copy of Keetra can
+  /// use the same file: one it has locked, or has made again, isn't damaged and stays.
   private func repairingOnce<T>(_ body: () throws -> T) throws -> T {
     do {
       return try inStep(body)
-    } catch {
-      Self.logger.error("Making the search index again: \(error)")
-      for suffix in ["", "-journal"] {
-        try? FileManager.default.removeItem(at: URL(filePath: file.path + suffix))
+    } catch let error as SQLiteError where error.code & 0xff != SQLITE_BUSY {
+      // SQLITE_IOERR_VNODE, which Swift doesn't import: the open file is no longer at its path.
+      if error.code != SQLITE_IOERR | (27 << 8) {
+        Self.logger.error("Making the search index again: \(error)")
+        for suffix in ["", "-journal"] {
+          try? FileManager.default.removeItem(at: URL(filePath: file.path + suffix))
+        }
       }
       return try inStep(body)
     }
@@ -105,8 +109,11 @@ final class SearchIndex {
   private func open() throws {
     guard database == nil else { return }
     let status = sqlite3_open_v2(
-      file.path, &database, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, nil)
+      file.path, &database,
+      SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_EXRESCODE, nil)
     guard status == SQLITE_OK else { throw failure(status) }
+    // Another copy of Keetra holds its lock for well under a second, except to fill a new file.
+    sqlite3_busy_timeout(database, 1000)
     // A file that isn't a database opens without an error, and fails here.
     // Erases a removed row's text. Its words in the full-text index need the merge in `write`.
     try execute(
@@ -126,7 +133,8 @@ final class SearchIndex {
     guard indexed != texts else { return }
     let stale = indexed.keys.filter { indexed[$0] != texts[$0] }
     let new = texts.filter { indexed[$0.key] != $0.value }
-    try execute("BEGIN")
+    // Waits for a lock here. Taken later, inside the transaction, it can fail without waiting.
+    try execute("BEGIN IMMEDIATE")
     do {
       for id in stale { try run("DELETE FROM captures WHERE id = ?", [id]) }
       for (id, text) in new {

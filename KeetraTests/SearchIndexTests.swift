@@ -81,6 +81,35 @@ struct SearchIndexTests {
     #expect(try index.search("hello") == ["a", "b"])
   }
 
+  @Test func aLockedIndexIsKept() throws {
+    let index = SearchIndex(file: file)
+    try index.update([capture("a", .note(text: "hello"))])
+    let number = try fileNumber()
+    var other: OpaquePointer?
+    try #require(sqlite3_open(file.path, &other) == SQLITE_OK)
+    defer { sqlite3_close(other) }
+    try #require(sqlite3_exec(other, "BEGIN EXCLUSIVE", nil, nil, nil) == SQLITE_OK)
+
+    #expect(throws: SearchIndex.SQLiteError.self) { try index.search("hello") }
+
+    #expect(try fileNumber() == number)
+    #expect(sqlite3_exec(other, "COMMIT", nil, nil, nil) == SQLITE_OK)
+    #expect(try index.search("hello") == ["a"])
+  }
+
+  @Test func anIndexThatAnotherCopyMadeAgainIsKept() throws {
+    let index = SearchIndex(file: file)
+    try index.update([capture("a", .note(text: "hello"))])
+    try FileManager.default.removeItem(at: file)
+    try SearchIndex(file: file).update([capture("a", .note(text: "hello"))])
+    let number = try fileNumber()
+
+    try index.update([capture("a", .note(text: "changed"))])
+
+    #expect(try fileNumber() == number)
+    #expect(try index.search("changed") == ["a"])
+  }
+
   // File names come decomposed from the path API, and the keyboard types them composed.
   @Test func findsComposedAndDecomposedText() throws {
     let index = SearchIndex(file: file)
@@ -131,6 +160,11 @@ struct SearchIndexTests {
     try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path)
 
     #expect(try index.search("hello") == ["a"])
+  }
+
+  /// Another number means that the file was deleted and made again.
+  private func fileNumber() throws -> Int? {
+    try FileManager.default.attributesOfItem(atPath: file.path)[.systemFileNumber] as? Int
   }
 
   private func capture(_ id: String, _ contents: Entry.Content...) -> Capture {
