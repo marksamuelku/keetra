@@ -22,6 +22,15 @@ enum Permission {
     }
   }
 
+  /// Whether macOS shows its own dialog when asked, which it does once. Keetra never asks for Screen
+  /// Recording (`docs/decisions/0011-screen-recording-without-asking.md`).
+  var canAsk: Bool {
+    switch self {
+    case .microphone: AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined
+    case .screenRecording: false
+    }
+  }
+
   var settingsURL: URL {
     let pane =
       switch self {

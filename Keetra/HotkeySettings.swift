@@ -201,7 +201,7 @@ struct HotkeySettings: View {
 }
 
 extension Hotkey {
-  fileprivate var name: String {
+  var name: String {
     switch self {
     case .record: "Start or stop recording"
     case .screenshot: "Take a screenshot"

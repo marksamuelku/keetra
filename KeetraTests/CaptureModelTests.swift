@@ -1187,6 +1187,47 @@ struct CaptureModelTests {
     #expect(model.problem == .hotkeysTaken(byTheMac: [Hotkey.record.defaultKeys], byAnotherApp: []))
   }
 
+  @Test func aRecordingStartsOnceThePersonAllowsTheMicrophone() async throws {
+    let (answers, answer) = AsyncStream<Bool>.makeStream()
+    let model = model(FakeRecognizer(), microphone: FakeMicrophone(answers: answers))
+    await model.load()
+    var hasStarted = false
+    let recording = Task { await model.record { hasStarted = true } }
+    while model.phase != .starting { try await Task.sleep(for: .milliseconds(5)) }
+    #expect(!hasStarted)
+
+    answer.yield(true)
+    while !model.isRecording { try await Task.sleep(for: .milliseconds(5)) }
+
+    #expect(hasStarted)
+    await model.stop()
+    await recording.value
+  }
+
+  @Test(arguments: [FakeMicrophone(isAllowed: false), SilentMicrophone()] as [any Microphone])
+  func aRecordingThatFailsDoesNotStart(microphone: any Microphone) async {
+    let model = model(FakeRecognizer(), microphone: microphone)
+    await model.load()
+    var hasStarted = false
+
+    await model.record { hasStarted = true }
+
+    #expect(!hasStarted)
+  }
+
+  @Test func aStarIsAddedOnlyWhileRecording() async throws {
+    let model = model(FakeRecognizer(), microphone: FakeMicrophone())
+    await model.load()
+    #expect(!model.star())
+    let recording = Task { await model.record() }
+    while !model.isRecording { try await Task.sleep(for: .milliseconds(5)) }
+
+    #expect(model.star())
+
+    await model.stop()
+    await recording.value
+  }
+
   private func model(
     _ recognizer: FakeRecognizer, microphone: any Microphone = SilentMicrophone()
   ) -> CaptureModel {
@@ -1246,8 +1287,13 @@ struct CaptureModelTests {
 /// Sends one second of a tone.
 private struct FakeMicrophone: Microphone {
   var isAllowed = true
+  /// What the person clicks in macOS's dialog. Nil when they answered it before.
+  var answers: AsyncStream<Bool>?
 
-  func requestAccess() async -> Bool { isAllowed }
+  func requestAccess() async -> Bool {
+    guard let answers else { return isAllowed }
+    return await answers.first { _ in true } ?? false
+  }
   func start() async throws -> any Recording { try ToneRecording() }
 }
 

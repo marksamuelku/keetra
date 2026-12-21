@@ -23,3 +23,4 @@ meaning changes. Alphabetical.
 | Star | A mark the user puts on a moment to say it matters. | bookmark, favourite, flag |
 | Timeline | All entries of one capture, in time order. | feed, transcript (for the whole list) |
 | Typed note | Text the user types or pastes into a capture. | comment, thought |
+| Welcome window | The three screens a new person sees once: Welcome, Permissions and Try It. | onboarding, tour, wizard |
