@@ -181,6 +181,27 @@ struct CaptureModelTests {
     #expect(model.captures.first?.entries == [final])
   }
 
+  @Test func aRetryWhileTheDamagedFileIsGoneKeepsTheMarkdown() async throws {
+    let model = model(FakeRecognizer(), microphone: FakeMicrophone())
+    await model.load()
+    let recording = Task { await model.record() }
+    while model.quitRisk != .endOfRecording { try await Task.sleep(for: .milliseconds(5)) }
+    #expect(model.addNote("a"))
+    let folder = try #require(model.recordingCapture).folder
+    let entries = folder.appending(path: "entries.json")
+    let markdown = try Data(contentsOf: folder.appending(path: "capture.md"))
+    try Data("cut short".utf8).write(to: entries)
+    await model.stop()
+    await recording.value
+
+    try FileManager.default.removeItem(at: entries)
+    await model.retryTranscripts()
+
+    #expect(model.captures.first?.damagedFiles == [.entries])
+    #expect(model.quitRisk == .finalTranscript)
+    #expect(try Data(contentsOf: folder.appending(path: "capture.md")) == markdown)
+  }
+
   @Test func aRepairOfOneFileKeepsTheCaptureDamagedByTheOther() async throws {
     let model = model(FakeRecognizer(), microphone: FakeMicrophone())
     await model.load()
@@ -486,6 +507,26 @@ struct CaptureModelTests {
     model.restoreRawText(at: 1, in: capture)
 
     #expect(model.captures.first?.entries == [corrected])
+    #expect(try Data(contentsOf: markdown) == before)
+  }
+
+  @Test(arguments: ["capture.json", "entries.json"])
+  func anOpenCorrectionEndsWhenItsCaptureIsDamaged(file: String) async throws {
+    let (model, capture) = try await modelWithTranscript()
+    let recording = Task { await model.record() }
+    while model.quitRisk != .endOfRecording { try await Task.sleep(for: .milliseconds(5)) }
+    correct(capture, in: model)
+    try Data("cut short".utf8).write(to: capture.folder.appending(path: file))
+    let markdown = capture.folder.appending(path: "capture.md")
+    let before = try Data(contentsOf: markdown)
+
+    await model.stop()
+    await recording.value
+
+    #expect(model.transcriptEdit == nil)
+    let damaged = try #require(model.captures.first { $0.id == capture.id })
+    #expect(model.problem == .correctionDropped(time: 1, startedAt: damaged.startedAt))
+    #expect(model.finishTranscriptEdit())
     #expect(try Data(contentsOf: markdown) == before)
   }
 

@@ -26,6 +26,8 @@ final class CaptureModel {
     case cannotAddNote
     /// Says where the text is, because it can be in another capture than the one on screen.
     case cannotEditTranscript(time: TimeInterval, startedAt: Date)
+    /// The capture turned out to be damaged, so the open correction was closed.
+    case correctionDropped(time: TimeInterval, startedAt: Date)
     /// One message per file. Each names its file.
     case cannotAddFiles([String])
     case cannotExport(String)
@@ -323,16 +325,22 @@ final class CaptureModel {
   @discardableResult
   func finishTranscriptEdit() -> Bool {
     guard let edit = transcriptEdit else { return true }
-    if let capture = captures.first(where: { $0.id == edit.capture }),
-      !transcriptDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-      !capture.entries.contains(
-        Entry(time: edit.time, content: .transcript(text: transcriptDraft))),
+    if let capture = captureToCorrect,
       !saveTranscriptText(transcriptDraft, at: edit.time, in: capture)
     {
       return false
     }
     cancelTranscriptEdit()
     return true
+  }
+
+  /// The capture whose text the open correction changes. Nil when there is nothing to save.
+  private var captureToCorrect: Capture? {
+    guard let edit = transcriptEdit,
+      !transcriptDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    else { return nil }
+    let corrected = Entry(time: edit.time, content: .transcript(text: transcriptDraft))
+    return captures.first { $0.id == edit.capture && !$0.entries.contains(corrected) }
   }
 
   func restoreRawText(at time: TimeInterval, in capture: Capture) {
@@ -556,7 +564,11 @@ final class CaptureModel {
           return words
         }
         let transcript = [Entry].transcript(from: words)
-        let entries = try store.saveTranscript(transcript, to: capture)
+        let listed = captures.first { $0.id == capture.id }
+        // A person can move the damaged file away before the good copy is back. Saving then would
+        // drop their notes from `capture.md` too.
+        let entries = try store.saveTranscript(
+          transcript, to: capture, needsEntries: listed?.damagedFiles.contains(.entries) == true)
         if let index = captures.firstIndex(where: { $0.id == capture.id }) {
           captures[index].entries = entries
           // Saving reads the file first, so the person has repaired it.
@@ -646,8 +658,18 @@ final class CaptureModel {
 
   private func reload() async {
     do {
-      captures = try await store.captures()
+      let loaded = try await store.captures()
+      let hasCorrection = captureToCorrect != nil
+      captures = loaded
       isListUnreadable = false
+      if let edit = transcriptEdit,
+        let damaged = loaded.first(where: { $0.id == edit.capture && !$0.damagedFiles.isEmpty })
+      {
+        cancelTranscriptEdit()
+        if hasCorrection {
+          problem = .correctionDropped(time: edit.time, startedAt: damaged.startedAt)
+        }
+      }
     } catch {
       logger.error("Couldn't read the captures folder: \(error)")
       problem = .cannotReadCaptures

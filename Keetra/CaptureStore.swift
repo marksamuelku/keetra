@@ -94,7 +94,14 @@ struct CaptureStore: Sendable {
 
   /// Saves the final pass's output as the raw transcript, puts it in the timeline and returns all of
   /// the capture's entries. Like `add`, it must not run twice at once for one capture.
-  func saveTranscript(_ transcript: [Entry], to capture: Capture) throws -> [Entry] {
+  /// With `needsEntries` it throws when `entries.json` is missing, which otherwise means that nothing
+  /// was added yet.
+  func saveTranscript(_ transcript: [Entry], to capture: Capture, needsEntries: Bool = false) throws
+    -> [Entry]
+  {
+    if needsEntries, !FileManager.default.fileExists(atPath: entriesFile(in: capture.folder).path) {
+      throw CocoaError(.fileReadNoSuchFile)
+    }
     let entries = try entries(in: capture.folder).replacingTranscript(with: transcript)
     try encode(transcript).write(to: rawTranscriptFile(in: capture.folder), options: .atomic)
     try write(entries, to: capture)
