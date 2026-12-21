@@ -76,8 +76,8 @@ launch tries again. A folder without any audio is listed and never removed: anot
 may be about to record into it.
 
 **Adding.** A note or file gets the recording's current time, or the end of a finished capture. A file
-is first copied into `files/` under a hidden name, then renamed, so a copy that is cut off never looks
-complete. Then `capture.md` and, last, `entries.json` are written.
+is first copied into the system's temporary items on the same volume, then moved into `files/`, so a
+copy cut off by a quit or a crash never looks complete and never ends up in an export. Then `capture.md` and, last, `entries.json` are written.
 
 **Live text.** While recording, `Parakeet` reads `recording.caf` as it grows and gives it to
 FluidAudio in 3-second chunks. It starts from the beginning of the file, so speech from before the
