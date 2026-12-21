@@ -136,7 +136,9 @@ func runUnload(models directory: URL, samples: [Float]) async throws {
   print("Unload")
   let before = Memory().now
   report("memory before loading", before, "MB")
-  for round in 1...3 {
+  // Memory right after an unload rises over the first rounds and falls by the twelfth, so fewer
+  // rounds can't tell that from a leak.
+  for round in 1...12 {
     let manager = AsrManager(models: try await AsrModels.load(from: directory))
     var state = TdtDecoderState.make()
     _ = try await manager.transcribe(samples, decoderState: &state)
