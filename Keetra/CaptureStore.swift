@@ -275,9 +275,14 @@ struct CaptureStore: Sendable {
     let staging = copyingFolder.appending(path: UUID().uuidString)
     do {
       try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
-      // Some drives that can hold a home folder refuse locks. A copy that is cut off there stays,
-      // because nothing shows that it isn't still being made.
-      let lock = try? FileHandle.copyingLock(on: staging)
+      let lock: FileHandle?
+      do {
+        lock = try FileHandle.copyingLock(on: staging)
+      } catch let error as POSIXError where error.code != .EAGAIN {
+        // Some drives that can hold a home folder refuse locks. A copy that is cut off there stays,
+        // because nothing shows that it isn't still being made.
+        lock = nil
+      }
       defer {
         try? removeProtection(from: staging)
         try? FileManager.default.removeItem(at: staging)
