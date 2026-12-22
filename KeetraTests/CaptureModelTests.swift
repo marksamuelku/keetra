@@ -1532,6 +1532,21 @@ struct CaptureModelTests {
     #expect(model.selectedCapture?.entries == [final])
   }
 
+  @Test func aSwapAfterADismissedNoticeSaysWhyTheFinalPassFails() async throws {
+    let (finished, _) = try finishedCaptures()
+    let recognizer = FakeRecognizer(failingPasses: 1, holdsLiveText: true)
+    let model = model(recognizer, microphone: FakeMicrophone())
+    await model.load()
+    _ = try await recordCaptureThatStopCannotSave(with: model, recognizer)
+    #expect(model.problem == .cannotSave(.cannotWrite))
+    model.dismissProblem()
+    try swapFolders(of: try #require(model.selectedCapture), finished)
+
+    await model.retryTranscripts()
+
+    #expect(model.problem == .cannotSave(.otherCapture))
+  }
+
   @Test func everyDroppedCorrectionIsKeptAndHoldsBackAQuit() async throws {
     let (model, first) = try await modelWithTranscript()
     try await recordCapture(with: model)
@@ -1935,6 +1950,41 @@ struct CaptureModelTests {
     #expect(model.problem == .cannotRename(.damagedFile))
     #expect(model.selectedCapture?.name == nil)
     #expect(try Data(contentsOf: markdown) == before)
+  }
+
+  @Test func aNameThatCannotBeSavedIsStillThereAtTheNextTry() async throws {
+    let model = try await modelWithOpenCapture()
+    #expect(model.addNote("Look at this."))
+    let capture = try #require(model.selectedCapture)
+    try setWritable(false, capture.folder)
+    model.startRename(of: capture)
+    model.nameDraft = "Checkout bug"
+    model.finishRename()
+    #expect(model.problem == .cannotRename(.cannotWrite))
+    try setWritable(true, capture.folder)
+
+    model.startRename(of: capture)
+    #expect(model.nameDraft == "Checkout bug")
+    model.finishRename()
+
+    #expect(model.selectedCapture?.name == "Checkout bug" && model.problem == nil)
+  }
+
+  @Test func aNameThatCouldNotBeSavedIsForgottenOnceItIsCancelled() async throws {
+    let model = try await modelWithOpenCapture()
+    #expect(model.addNote("Look at this."))
+    let capture = try #require(model.selectedCapture)
+    try setWritable(false, capture.folder)
+    model.startRename(of: capture)
+    model.nameDraft = "Checkout bug"
+    model.finishRename()
+    try setWritable(true, capture.folder)
+
+    model.startRename(of: capture)
+    model.cancelRename()
+
+    model.startRename(of: capture)
+    #expect(model.nameDraft == "Look at this")
   }
 
   @Test func aCaptureMovedToTheTrashLeavesTheListAndTheSearch() async throws {
