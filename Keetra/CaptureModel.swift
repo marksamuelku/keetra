@@ -400,11 +400,12 @@ final class CaptureModel {
     }
   }
 
-  /// Saves the live text and the length of a recording that a quit ends, and of those that Stop
-  /// couldn't save. No later launch can find them out.
+  /// Saves the live text and the length of a recording that a quit ends, and of those that wait for
+  /// their final pass. No later launch can find them out, and an older `entries.json` can have been
+  /// restored since the last save.
   func saveBeforeQuit() {
     finishRename()
-    var unsaved = pending.filter { !$0.isSaved }.map { ($0.capture, $0.duration) }
+    var unsaved = pending.map { ($0.capture, $0.duration) }
     if let capture = recordingCapture, let recorder = current?.recorder {
       unsaved.append((capture, recorder.audio.duration))
     }
@@ -564,7 +565,9 @@ final class CaptureModel {
     -> Problem?
   {
     do {
-      let entries = try store.editTranscript(at: time, to: text, in: capture)
+      // `capture` can be from before the last change.
+      let entries = try store.editTranscript(
+        at: time, to: text, in: self.capture(capture.id) ?? capture)
       if let index = captures.firstIndex(where: { $0.id == capture.id }) {
         captures[index].entries = entries
       }
@@ -741,7 +744,7 @@ final class CaptureModel {
       let waiting = pending.firstIndex { $0.capture.id == id }
       // Or `capture.md` could lose live text that only it holds.
       if let waiting { _ = try savePending(at: waiting) }
-      try store.rename(captures[index], to: name)
+      captures[index].entries = try store.rename(captures[index], to: name)
       captures[index].name = name
       if let waiting { pending[waiting].capture.name = name }
     } catch {
@@ -812,8 +815,7 @@ final class CaptureModel {
   private func add(_ entry: Entry, to capture: Capture) throws {
     // `capture` can be from before a long copy, and miss a name given since.
     let capture = self.capture(capture.id) ?? capture
-    // Or the entries on disk, which are taken below, could miss some that Keetra holds: Stop couldn't
-    // save them, or the person restored an older file.
+    // Or a quit would still ask about text that is saved below.
     let waiting = pending.firstIndex { $0.capture.id == capture.id }
     if let waiting {
       _ = try savePending(at: waiting)
@@ -1046,11 +1048,13 @@ final class CaptureModel {
     let waiting = Set(pending.map(\.capture.id))
     do {
       let saved = try await store.captures()
-      // The list can hold live text that isn't on disk. The read can also finish a transcript that was
-      // saved only halfway, and that one replaces the live text.
+      // The list can hold text that isn't on disk. The read can also finish a transcript that was saved
+      // only halfway, and that one replaces the live text. A finished capture can be damaged since.
       let listed = saved.map { capture in
-        guard waiting.contains(capture.id), capture.rawTranscript.isEmpty else { return capture }
-        return captures.first { $0.id == capture.id } ?? capture
+        let isOnDisk =
+          waiting.contains(capture.id)
+          ? !capture.rawTranscript.isEmpty : !capture.damagedFiles.isEmpty
+        return isOnDisk ? capture : captures.first { $0.id == capture.id } ?? capture
       }
       // The folder of a recording that still waits can be away, and only the list offers a retry.
       let missing = Set(pending.map(\.capture.id)).subtracting(saved.map(\.id))

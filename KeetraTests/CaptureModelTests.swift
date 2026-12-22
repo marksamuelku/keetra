@@ -200,16 +200,12 @@ struct CaptureModelTests {
 
   @Test func whatADamagedFileStopsIsNotBlamedOnTheDisk() async throws {
     let (model, capture) = try await modelWithTranscript()
-    let entries = capture.folder.appending(path: "entries.json")
-    try Data("[]".utf8).write(to: entries)
+    try FileManager.default.removeItem(at: capture.folder.appending(path: "entries.json"))
     correct(capture, in: model)
     #expect(!model.finishTranscriptEdit())
-    let notSaved = CaptureModel.Problem.cannotEditTranscript(
-      time: 1, startedAt: capture.startedAt, .damagedFile)
-    #expect(model.problem == notSaved)
-    try FileManager.default.removeItem(at: entries)
-    #expect(!model.finishTranscriptEdit())
-    #expect(model.problem == notSaved)
+    #expect(
+      model.problem
+        == .cannotEditTranscript(time: 1, startedAt: capture.startedAt, .damagedFile))
     model.cancelTranscriptEdit()
 
     #expect(!model.addNote("a"))
@@ -461,18 +457,52 @@ struct CaptureModelTests {
     await recording.value
   }
 
-  @Test func aNoteDeletedInAnotherAppStaysDeletedInAFinishedCapture() async throws {
+  @Test(arguments: [0, 1, 2])
+  func anOlderFileRestoredInAFinishedCaptureKeepsNewerNotesAndText(change: Int) async throws {
     let (model, capture) = try await modelWithTranscript()
-    #expect(model.addNote("secret"))
-    try JSONEncoder().encode([final]).write(to: capture.folder.appending(path: "entries.json"))
-
+    let entries = capture.folder.appending(path: "entries.json")
+    let backup = try Data(contentsOf: entries)
+    #expect(model.addNote("a"))
     correct(capture, in: model)
     #expect(model.finishTranscriptEdit())
-    #expect(model.captures.first?.entries == [corrected])
-    #expect(model.addNote("b"))
+    try backup.write(to: entries)
+    var expected = [corrected.content, .note(text: "a")]
+
+    switch change {
+    case 0:
+      #expect(model.addNote("b"))
+      expected.append(.note(text: "b"))
+    case 1:
+      model.restoreRawText(at: 1, in: capture)
+      expected[0] = final.content
+    default:
+      model.startRename(of: capture)
+      model.nameDraft = "Named"
+      model.finishRename()
+    }
+
+    // Not in order, because the note and the text have the same time.
+    let kept = try #require(model.captures.first).entries
+    #expect(kept.count == expected.count)
+    #expect(expected.allSatisfy { content in kept.contains { $0.content == content } })
+    #expect(try await store.captures().first?.entries == kept)
+  }
+
+  @Test func aQuitKeepsNotesThatAnOlderFileMissesInAWaitingCapture() async throws {
+    let model = model(FakeRecognizer(failingPasses: 1), microphone: FakeMicrophone())
+    await model.load()
+    try await recordCapture(with: model)
+    let entries = try #require(model.captures.first).folder.appending(path: "entries.json")
+    let backup = try Data(contentsOf: entries)
+    #expect(model.addNote("a"))
+    try backup.write(to: entries)
+
+    model.saveBeforeQuit()
 
     #expect(
-      model.captures.first?.entries.map(\.content) == [corrected.content, .note(text: "b")])
+      try await store.captures().first?.entries.map(\.content) == [
+        live.content, .note(text: "a"),
+      ])
   }
 
   @Test func aRepairThatCannotBeSavedIsUnsavedUntilAQuitSavesIt() async throws {

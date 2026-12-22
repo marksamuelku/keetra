@@ -10,7 +10,7 @@ struct CaptureStore: Sendable {
     var duration: TimeInterval?
   }
 
-  /// `entries.json` is missing or can't be read, or an entry that was in it is gone.
+  /// `entries.json` is missing or can't be read.
   struct UnreadableEntries: LocalizedError {
     let cause: any Error
 
@@ -154,21 +154,24 @@ struct CaptureStore: Sendable {
       to: capture.folder)
   }
 
-  /// Saves the name in `capture.json`, and in `capture.md` as its title. Like `add`, it must not run
-  /// twice at once for one capture.
-  func rename(_ capture: Capture, to name: String?) throws {
+  /// Saves the name in `capture.json`, and in `capture.md` as its title. Returns all of the capture's
+  /// entries. Like `add`, it must not run twice at once for one capture.
+  @discardableResult
+  func rename(_ capture: Capture, to name: String?) throws -> [Entry] {
     var metadata = try metadata(in: capture.folder)
-    let entries = try entries(in: capture.folder)
+    let saved = try entries(in: capture.folder)
     var renamed = capture
     renamed.name = name
     metadata.name = name
     do {
+      let entries = try savedAndHeldEntries(of: capture)
       try write(entries, to: renamed)
       // Last, because this file decides the name.
       try write(metadata, to: capture.folder)
+      return entries
     } catch {
       var unchanged = capture
-      unchanged.entries = entries
+      unchanged.entries = saved
       // Only this file, because a locked `entries.json` would fail again.
       try Data(unchanged.markdown().utf8)
         .write(to: markdownFile(in: capture.folder), options: .atomic)
@@ -179,7 +182,7 @@ struct CaptureStore: Sendable {
   /// Saves the entry and returns all of the capture's entries. It must not run twice at once for one
   /// capture, or one of the two entries is lost.
   func add(_ entry: Entry, to capture: Capture) throws -> [Entry] {
-    var entries = try entries(in: capture.folder)
+    var entries = try savedAndHeldEntries(of: capture)
     entries.insertInTimeOrder(entry)
     try writeChange(entries, to: capture)
     return entries
@@ -212,16 +215,15 @@ struct CaptureStore: Sendable {
   }
 
   /// Puts the person's text in the transcript entry at `time` and returns all of the capture's
-  /// entries. Throws when another app has removed that entry. The raw transcript doesn't change. Like
-  /// `add`, it must not run twice at once for one capture.
+  /// entries. The raw transcript doesn't change. Like `add`, it must not run twice at once for one
+  /// capture.
   func editTranscript(at time: TimeInterval, to text: String, in capture: Capture) throws
     -> [Entry]
   {
-    var entries = try entries(in: capture.folder)
-    guard let index = entries.firstIndex(where: { $0.isTranscript && $0.time == time }) else {
-      throw UnreadableEntries(cause: CocoaError(.fileReadCorruptFile))
+    let entries = try savedAndHeldEntries(of: capture).map { entry in
+      entry.isTranscript && entry.time == time
+        ? Entry(time: time, content: .transcript(text: text)) : entry
     }
-    entries[index] = Entry(time: time, content: .transcript(text: text))
     try writeChange(entries, to: capture)
     return entries
   }
@@ -402,12 +404,13 @@ struct CaptureStore: Sendable {
     return try decoder.decode(Metadata.self, from: Data(contentsOf: metadataFile(in: folder)))
   }
 
-  /// The entries on disk, and what `capture` holds beside its transcript that the disk misses. A person
-  /// can restore a file from before the last notes, and the next save would drop those for good. A note
-  /// that another app has edited keeps the text on disk. Only for a capture that records or waits for
-  /// its final pass: in a finished one, the folder decides.
+  /// The entries on disk, with the transcript that `capture` holds, and what it holds beside that and
+  /// the disk misses. A person can restore a file from before the last notes and corrections, and the
+  /// next save would drop those for good. A note that another app has edited keeps the text on disk.
   private func savedAndHeldEntries(of capture: Capture) throws -> [Entry] {
     var entries = try entries(in: capture.folder)
+    // Read while its file was damaged, so what it holds isn't what the file had.
+    if capture.damagedFiles.contains(.entries) { return entries }
     var unmatched = entries
     let changed = capture.entries.filter { entry in
       guard !entry.isTranscript, let index = unmatched.firstIndex(of: entry) else {
@@ -426,7 +429,9 @@ struct CaptureStore: Sendable {
         entries.insertInTimeOrder(entry)
       }
     }
-    return entries
+    let transcript = capture.entries.filter(\.isTranscript)
+    return entries.filter(\.isTranscript) == transcript
+      ? entries : entries.replacingTranscript(with: transcript)
   }
 
   private func entries(in folder: URL) throws(UnreadableEntries) -> [Entry] {

@@ -250,12 +250,12 @@ struct CaptureStoreTests {
   }
 
   @Test func aCorrectionKeepsItsTimeAndTheRawTranscript() async throws {
-    let capture = try store.create(startedAt: startedAt)
+    var capture = try store.create(startedAt: startedAt)
     let raw = [
       Entry(time: 0, content: .transcript(text: "Hello word.")),
       Entry(time: 1, content: .transcript(text: "Second.")),
     ]
-    _ = try store.saveTranscript(raw, to: capture)
+    capture.entries = try store.saveTranscript(raw, to: capture)
     let rawFile = try Data(contentsOf: capture.folder.appending(path: "transcript.json"))
 
     let edited = Entry(time: 0, content: .transcript(text: "Hello world."))
@@ -302,8 +302,8 @@ struct CaptureStoreTests {
   }
 
   @Test func markdownThatCannotBeReadDoesNotBlockASave() async throws {
-    let capture = try store.create(startedAt: .now)
-    _ = try store.saveTranscript(
+    var capture = try store.create(startedAt: .now)
+    capture.entries = try store.saveTranscript(
       [Entry(time: 1, content: .transcript(text: "Final."))], to: capture)
     let markdown = capture.folder.appending(path: "capture.md")
     try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: markdown.path)
@@ -315,21 +315,15 @@ struct CaptureStoreTests {
     #expect(try String(contentsOf: markdown, encoding: .utf8).contains("Fixed."))
   }
 
-  @Test func aCorrectionOfAnEntryThatIsGoneIsNotSaved() async throws {
-    let capture = try store.create(startedAt: .now)
-    _ = try store.saveTranscript(
+  @Test func aCorrectionBringsBackAnEntryThatAnotherAppRemoved() async throws {
+    var capture = try store.create(startedAt: .now)
+    capture.entries = try store.saveTranscript(
       [Entry(time: 1, content: .transcript(text: "Final."))], to: capture)
-    // Without `capture.md` too, the missing timeline doesn't count as damaged.
-    for file in ["entries.json", "capture.md"] {
-      try FileManager.default.removeItem(at: capture.folder.appending(path: file))
-    }
-    let before = try contents(of: capture)
+    try Data("[]".utf8).write(to: capture.folder.appending(path: "entries.json"))
 
-    #expect(throws: (any Error).self) {
-      try store.editTranscript(at: 1, to: "Fixed.", in: capture)
-    }
-
-    #expect(try contents(of: capture) == before)
+    let corrected = [Entry(time: 1, content: .transcript(text: "Fixed."))]
+    #expect(try store.editTranscript(at: 1, to: "Fixed.", in: capture) == corrected)
+    #expect(try await store.captures().first?.entries == corrected)
   }
 
   @Test func aDamagedRawTranscriptDoesNotHideTheCapture() async throws {

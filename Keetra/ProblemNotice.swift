@@ -101,9 +101,8 @@ extension CaptureModel.Problem {
     case .cannotEditTranscript(let time, let startedAt, .damagedFile):
       """
       It is at \(time.timestamp) in the capture from \
-      \(startedAt.formatted(date: .abbreviated, time: .shortened)). That text is gone from the \
-      capture's entries.json file, or the file is missing, damaged or locked. Restore the file from \
-      a backup, then save it again. The raw transcript is kept.
+      \(startedAt.formatted(date: .abbreviated, time: .shortened)). \(Self.restoreEntries), then save \
+      it again. The raw transcript is kept.
       """
     case .cannotEditTranscript(let time, let startedAt, .cannotWrite):
       """
