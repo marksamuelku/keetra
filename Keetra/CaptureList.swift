@@ -112,8 +112,7 @@ struct CaptureList: View {
         recording itself is lost.
         """
     }
-    // First, so Return doesn't delete.
-    alert.addButton(withTitle: "Cancel")
+    alert.addCancelButton()
     alert.addButton(withTitle: "Move to Trash").hasDestructiveAction = true
     guard alert.runModal() == .alertSecondButtonReturn else { return }
     Task { await model.moveToTrash(capture.id) }

@@ -18,7 +18,7 @@ The sections below say what is planned; the ticket that builds a part moves it i
 
 | Part | Where | Owns |
 |---|---|---|
-| App | `Keetra/KeetraApp.swift`, `Keetra/MainView.swift` and the views it holds, `Keetra/QuitQuestion.swift` | The entry point, the two-pane window, and the question before a quit loses audio or text |
+| App | `Keetra/KeetraApp.swift`, `Keetra/MainView.swift` and the views it holds, `Keetra/QuitQuestion.swift`, `Keetra/AlertCancelButton.swift` | The entry point, the two-pane window, the question before a quit loses audio or text, and the Cancel button of the alerts that ask first |
 | Theme | `Keetra/Theme.swift`, `Keetra/Fonts/` | `DESIGN.md`'s colour and type tokens, button styles, and the bundled Geist Sans and Geist Mono, release 1.10.0 of `vercel/geist-font` (OFL) |
 | Capture model | `Keetra/CaptureModel.swift` | What the window shows: the recording's state, the list, the selection and the current problem |
 | Capture store | `Keetra/CaptureStore.swift` | Reading, writing and exporting capture folders |

@@ -77,7 +77,7 @@ private final class QuitPanel: NSPanel {
   override var canBecomeKey: Bool { true }
 }
 
-private struct QuitQuestion: View {
+struct QuitQuestion: View {
   let model: CaptureModel
 
   var body: some View {
@@ -93,7 +93,13 @@ private struct QuitQuestion: View {
           .buttonStyle(ControlButtonStyle(kind: .secondary))
         Button("Cancel") { NSApp.stopModal(withCode: .cancel) }
           .buttonStyle(ControlButtonStyle(kind: .primary))
-          .keyboardShortcut(.cancelAction)
+          .keyboardShortcut(.defaultAction)
+          // A button takes one shortcut.
+          .background {
+            Button("Cancel") { NSApp.stopModal(withCode: .cancel) }
+              .keyboardShortcut(.cancelAction)
+              .hidden()
+          }
       }
       .padding(.top, 8)
     }
