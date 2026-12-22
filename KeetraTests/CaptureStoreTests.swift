@@ -429,6 +429,64 @@ struct CaptureStoreTests {
     #expect(attributes[.immutable] as? Bool == true)
   }
 
+  @Test func aCopyWithALockedLinkAndALockedHiddenFileCanBeDeleted() async throws {
+    let capture = try store.create(startedAt: startedAt)
+    let outside = try source("outside.txt", "one")
+    let folder = try source("._plan.txt", "one").deletingLastPathComponent()
+    let link = folder.appending(path: "link.txt")
+    try FileManager.default.createSymbolicLink(at: link, withDestinationURL: outside)
+    for item in [outside, link, folder.appending(path: "._plan.txt")] {
+      try #require(lchflags(item.path, UInt32(UF_IMMUTABLE)) == 0)
+    }
+
+    let content = try await store.copyFile(folder, into: capture)
+    store.removeCopy(content, from: capture)
+
+    #expect(try filesAdded(to: capture).isEmpty)
+    let attributes = try FileManager.default.attributesOfItem(atPath: outside.path)
+    #expect(attributes[.immutable] as? Bool == true)
+  }
+
+  @Test func aFileIsAddedWhenItsCopyCannotBeLocked() async throws {
+    let capture = try store.create(startedAt: startedAt)
+    let copying = store.root.appending(path: ".copying")
+    try FileManager.default.createDirectory(at: copying, withIntermediateDirectories: false)
+    // A folder that can't be listed can't be opened for a lock either, but still takes files.
+    try addRule("everyone deny list,directory_inherit,only_inherit", to: copying)
+    let probe = copying.appending(path: "probe")
+    try FileManager.default.createDirectory(at: probe, withIntermediateDirectories: false)
+    #expect(throws: POSIXError.self) { try FileHandle.copyingLock(on: probe) }
+
+    _ = try await store.copyFile(try source("plan.txt", "one"), into: capture)
+
+    #expect(try filesAdded(to: capture) == ["plan.txt"])
+    #expect(try FileManager.default.contentsOfDirectory(atPath: copying.path) == ["probe"])
+  }
+
+  @Test func aFullDiskIsReportedByTheFilesOwnName() async throws {
+    let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    let volume = folder.appending(path: "volume")
+    try FileManager.default.createDirectory(at: volume, withIntermediateDirectories: true)
+    let image = folder.appending(path: "small.dmg").path
+    try run("/usr/bin/hdiutil", "create", "-quiet", "-size", "4m", "-fs", "HFS+", image)
+    try run(
+      "/usr/bin/hdiutil", "attach", "-quiet", "-nobrowse", "-mountpoint", volume.path, image)
+    defer { try? run("/usr/bin/hdiutil", "detach", "-quiet", "-force", volume.path) }
+    let store = CaptureStore(root: volume.appending(path: "Captures"))
+    let capture = try store.create(startedAt: startedAt)
+    let file = try source("plan.txt", String(repeating: "a", count: 8_000_000))
+
+    let error = await #expect(throws: CocoaError.self) {
+      try await store.copyFile(file, into: capture)
+    }
+
+    #expect(error?.code == .fileWriteOutOfSpace)
+    let message = try #require(error).localizedDescription
+    #expect(message.contains("“plan.txt”") && !message.contains(/[0-9A-F]{8}-/))
+    let copying = store.root.appending(path: ".copying")
+    #expect(try FileManager.default.contentsOfDirectory(atPath: copying.path).isEmpty)
+  }
+
   @Test func aCopyOfAnAppendOnlyFileCanBeDeleted() async throws {
     let capture = try store.create(startedAt: startedAt)
     let file = try source("log.txt", "one")
@@ -637,10 +695,13 @@ struct CaptureStoreTests {
   }
 
   private func addRule(_ rule: String, to item: URL) throws {
-    let chmod = try Process.run(
-      URL(filePath: "/bin/chmod"), arguments: ["+a", rule, item.path])
-    chmod.waitUntilExit()
-    #expect(chmod.terminationStatus == 0)
+    try run("/bin/chmod", "+a", rule, item.path)
+  }
+
+  private func run(_ tool: String, _ arguments: String...) throws {
+    let process = try Process.run(URL(filePath: tool), arguments: arguments)
+    process.waitUntilExit()
+    #expect(process.terminationStatus == 0)
   }
 
   private func filesAdded(to capture: Capture) throws -> [String] {

@@ -121,7 +121,8 @@ duration first.
 is first copied into the hidden `.copying/` folder beside the captures, then moved into `files/`, so a
 copy cut off by a quit or a crash never looks complete and never ends up in an export. The next launch
 deletes it once the captures are listed, unless a file lock shows that another copy of the app is
-still copying. Then `capture.md` and, last, `entries.json` are written.
+still copying. On a drive that refuses file locks, files are added without one, and a copy that was cut
+off stays. Then `capture.md` and, last, `entries.json` are written.
 
 **Live text.** While recording, `Parakeet` reads `RecordedAudio` as it grows and FluidAudio
 transcribes it in 3-second chunks. It starts from the beginning, so speech from before the model was
