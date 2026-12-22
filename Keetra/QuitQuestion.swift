@@ -38,11 +38,17 @@ extension CaptureModel {
 
   /// Asks in a panel of its own. Bringing the window's Space forward instead doesn't work for a quit
   /// from outside Keetra, such as from the Dock: macOS can refuse it.
+  ///
+  /// Once nothing is lost any more, the question closes unanswered. Like the main window's dialog, that
+  /// lets a log out go on, and cancels a quit the person asked for.
   func confirmsQuitOnThisSpace() -> Bool {
+    // Before the panel opens, because the quit's event is only current until another one arrives.
+    let isForSystem = NSApp.isQuittingForSystem
     let panel = QuitPanel(model: self)
     defer { panel.orderOut(nil) }
     panel.orderFrontRegardless()
-    return NSApp.runModal(for: panel) == .OK
+    let answer = NSApp.runModal(for: panel)
+    return answer == .OK || (answer == .stop && isForSystem)
   }
 }
 
@@ -95,5 +101,16 @@ private struct QuitQuestion: View {
     .frame(width: 400)
     .foregroundStyle(Color.onSurface)
     .background(Color.surfaceCard)
+    .onChange(of: model.quitRisk == nil) { _, isSafe in
+      guard isSafe else { return }
+      NSApp.stopModal()
+      // Outside an event's handling, the modal loop only sees the stop at the next event.
+      if let wakeUp = NSEvent.otherEvent(
+        with: .applicationDefined, location: .zero, modifierFlags: [], timestamp: 0,
+        windowNumber: 0, context: nil, subtype: 0, data1: 0, data2: 0)
+      {
+        NSApp.postEvent(wakeUp, atStart: false)
+      }
+    }
   }
 }

@@ -30,7 +30,7 @@ The sections below say what is planned; the ticket that builds a part moves it i
 | Hotkeys | `Keetra/GlobalHotkeys.swift`, `Keetra/Hotkey.swift` | Registering the global hotkeys through Carbon, changing and saving them, and finding clashes with other apps and the Mac's own shortcuts |
 | Settings | `Keetra/SettingsView.swift`, `Keetra/HotkeySettings.swift` | The Settings window: launch at login through `SMAppService`, whose state is read from the system and not stored, and the hotkey recorder |
 | Updates | `Keetra/Updates.swift` | The menu item and the setting for Sparkle, whose own windows show an update. `AppDelegate` holds the updater and starts it, except in a Debug build |
-| Welcome window | `Keetra/WelcomeView.swift` | The Welcome, Permissions and Try It screens, and when they show |
+| Welcome window | `Keetra/WelcomeView.swift` | The Welcome, Permissions, Get Parakeet and Try It screens, and when they show |
 | Recorder | `Keetra/MicrophoneRecorder.swift`, `Keetra/RecordedAudio.swift` | The microphone, and holding its audio in memory |
 | Speech model | `Keetra/SpeechModel.swift`, `Keetra/Parakeet.swift` | When Parakeet is downloaded, loaded and unloaded, and running it through FluidAudio |
 | Transcript | `Keetra/Transcript.swift` | Grouping words into timeline entries |
@@ -91,12 +91,15 @@ launch.
 
 ## Flows
 
-**First launch.** The main window opens and starts the model's download. Once the captures are read,
-the Welcome window opens over it when there are none, they could be read, and `welcomeCompleted` isn't
-set. The main window stays open, because only it asks before a quit loses a recording. Quitting from
-the Welcome window doesn't complete it, because macOS can quit and reopen Keetra after a Screen
-Recording grant. A quit confirmed in the main window's dialog does, because SwiftUI closes the windows
-first. The window wouldn't show again anyway: that quit leaves a capture.
+**First launch.** `AppDelegate` starts the model's download and reads the captures, whichever window
+opens. Before SwiftUI opens the first window, `AppDelegate` looks for capture folders. When there are
+none, the captures folder isn't unreadable, and `welcomeCompleted` isn't set, only the Welcome window
+opens. The main window opens when it closes, and a recording goes on. Until then a quit that would lose
+a recording is asked about in the panel of `QuitQuestion.swift`, for a log out too. Quitting from the
+Welcome window doesn't complete it, because macOS can quit and reopen Keetra after a Screen Recording
+grant. That can cut macOS's preparation of the model off, so on a first launch a model on disk is loaded at
+once and counts as preparing until that load succeeds. When Help opened it, a quit confirmed in the main window's dialog does, because SwiftUI closes
+the windows first.
 
 **Recording.** Record starts the microphone, and creates the folder and `capture.json` once the first
 audio has arrived, so a quit before that leaves nothing. The microphone's buffers are converted to
@@ -192,7 +195,9 @@ person cancels, the update waits and is installed after the next quit, and Keetr
 (`docs/decisions/0016-releases-follow-slashie.md`).
 
 **The quit question.** The main window asks through SwiftUI's own dialog. SwiftUI skips it while the
-window is on another Space, and then the app delegate asks the same in a panel.
+window is on another Space, and there is none before a first launch's Welcome window has closed. Then the
+app delegate asks the same in a panel. When nothing is at risk any more, both close unanswered: a quit the
+person asked for is cancelled, and a log out goes on.
 
 **Search.** Every time the list changes, the index is brought in line with it: only the captures
 whose text changed are written. Typing runs a query on each change. SQLite checks the whole file when

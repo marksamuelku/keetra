@@ -15,12 +15,15 @@ actor FakeRecognizer: SpeechRecognizer {
   private var failingPasses: Int
   private var holdsLiveText: Bool
   private var holdsPasses = false
+  private var holdsLoad: Bool
 
   init(
-    isDownloaded: Bool = true, failingLoads: Int = 0, failingPasses: Int = 0,
+    isDownloaded: Bool = true, holdsLoad: Bool = false, failingLoads: Int = 0,
+    failingPasses: Int = 0,
     holdsLiveText: Bool = false
   ) {
     self.holdsLiveText = holdsLiveText
+    self.holdsLoad = holdsLoad
     self.isDownloaded = isDownloaded
     self.failingLoads = failingLoads
     self.failingPasses = failingPasses
@@ -28,7 +31,10 @@ actor FakeRecognizer: SpeechRecognizer {
 
   func load(progress: @escaping @Sendable (Double?) -> Void) async throws {
     loads += 1
+    // Parakeet reports this for a model on disk too.
+    progress(nil)
     await Task.yield()
+    while holdsLoad { try await Task.sleep(for: .milliseconds(5)) }
     if failingLoads > 0 {
       failingLoads -= 1
       throw Failure()
@@ -47,6 +53,7 @@ actor FakeRecognizer: SpeechRecognizer {
     return [WordTiming(word: "Final.", startTime: 1, endTime: 2)]
   }
 
+  func releaseLoad() { holdsLoad = false }
   func holdPasses() { holdsPasses = true }
   func releasePasses() { holdsPasses = false }
   func releaseLiveText() { holdsLiveText = false }
@@ -92,6 +99,29 @@ struct SpeechModelTests {
     async let second: Void = model.use { _ in }
     _ = try await (first, second)
     #expect(await recognizer.loads == 1)
+  }
+
+  @Test(arguments: [
+    (isDownloaded: true, isPrepared: true, status: SpeechModel.Status.loading),
+    (true, false, .preparing),
+    (false, true, .preparing),
+  ])
+  func onlyAPreparedModelIsUsableWhileItLoads(
+    isDownloaded: Bool, isPrepared: Bool, status: SpeechModel.Status
+  ) async throws {
+    let recognizer = FakeRecognizer(isDownloaded: isDownloaded, holdsLoad: true)
+    let model = SpeechModel(
+      recognizer: recognizer, idleTime: .seconds(60), isPrepared: isPrepared)
+    #expect(model.status.isUsable == (isDownloaded && isPrepared))
+
+    let use = Task { try await model.use { _ in } }
+    while await recognizer.loads == 0 { await Task.yield() }
+    try await Task.sleep(for: .milliseconds(50))
+    #expect(model.status == status)
+
+    await recognizer.releaseLoad()
+    try await use.value
+    #expect(model.status == .ready)
   }
 
   @Test func aFailedLoadCanBeRetried() async throws {

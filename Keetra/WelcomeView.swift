@@ -3,27 +3,26 @@ import SwiftUI
 enum WelcomeStep: Int, CaseIterable {
   case welcome = 1
   case permissions
+  case parakeet
   case tryIt
 
   fileprivate var primaryTitle: String {
     switch self {
     case .welcome: "Get Started"
-    case .permissions: "Continue"
+    case .permissions, .parakeet: "Continue"
     case .tryIt: "Done"
     }
   }
 }
 
-/// The Welcome to Keetra window. It opens over the main window, which asks before a quit loses a
-/// recording and so has to stay open.
+/// The Welcome to Keetra window. On a first launch it is the only one, and the main window opens when
+/// it closes. From Help it opens over the main window.
 struct WelcomeView: View {
   static let completedKey = "welcomeCompleted"
 
   /// An unreadable captures folder may hold captures, so its owner isn't taken for a new person.
-  nonisolated static func shows(isCompleted: Bool, hasCaptures: Bool, isListUnreadable: Bool)
-    -> Bool
-  {
-    !isCompleted && !hasCaptures && !isListUnreadable
+  nonisolated static func opensAtLaunch(isCompleted: Bool, store: CaptureStore) -> Bool {
+    !isCompleted && (try? store.hasCaptures()) == false
   }
 
   let model: CaptureModel
@@ -40,8 +39,9 @@ struct WelcomeView: View {
       header
       Group {
         switch step {
-        case .welcome: IntroStep(model: model)
+        case .welcome: IntroStep()
         case .permissions: PermissionsStep()
+        case .parakeet: ParakeetStep(model: model)
         case .tryIt: TryItStep(model: model)
         }
       }
@@ -70,13 +70,19 @@ struct WelcomeView: View {
     }
     .onDisappear {
       // Or the closed window's Permissions screen would go on reading the permissions every second.
-      step = .welcome
+      show(.welcome)
+      model.isWelcomeBeforeTryIt = false
       if !isQuitting { isCompleted = true }
     }
   }
 
+  private func show(_ step: WelcomeStep) {
+    self.step = step
+    model.isWelcomeBeforeTryIt = step != .tryIt
+  }
+
   private func restart() {
-    step = .welcome
+    show(.welcome)
     hotkeys.used = []
   }
 
@@ -112,11 +118,12 @@ struct WelcomeView: View {
     HStack(spacing: 8) {
       Spacer()
       if let previous = WelcomeStep(rawValue: step.rawValue - 1) {
-        Button("Back") { step = previous }.buttonStyle(ControlButtonStyle(kind: .secondary))
+        Button("Back") { show(previous) }.buttonStyle(ControlButtonStyle(kind: .secondary))
       }
       Button(step.primaryTitle) {
-        if let next = WelcomeStep(rawValue: step.rawValue + 1) { step = next } else { close() }
+        if let next = WelcomeStep(rawValue: step.rawValue + 1) { show(next) } else { close() }
       }
+      .disabled(step == .parakeet && !model.speech.status.isUsable)
       .buttonStyle(ControlButtonStyle(kind: .primary))
       .keyboardShortcut(.defaultAction)
     }
@@ -126,8 +133,6 @@ struct WelcomeView: View {
 }
 
 private struct IntroStep: View {
-  let model: CaptureModel
-
   var body: some View {
     VStack(spacing: 24) {
       Image("KeetraMark")
@@ -138,9 +143,72 @@ private struct IntroStep: View {
       StepTitle(
         title: "Give your coding agent the full picture",
         text: "Say it, show it, then paste it into Claude Code or Cursor.")
-      ModelDownload(model: model)
+      ExampleCapture()
     }
-    .padding(.top, 24)
+  }
+}
+
+/// Looks like the timeline, with made-up content.
+private struct ExampleCapture: View {
+  var body: some View {
+    VStack(alignment: .leading, spacing: 10) {
+      row(time: 4) {
+        Text("When I save an invoice, the total goes back to zero.").font(.bodyText)
+      }
+      row(time: 9) {
+        HStack(spacing: 16) {
+          screenshot
+          Label("Screenshot", systemImage: "photo")
+            .font(.actionText)
+            .foregroundStyle(Color.onSurfaceMuted)
+        }
+      }
+      row(time: 15) {
+        VStack(alignment: .leading, spacing: 4) {
+          Label("Typed note", systemImage: "square.and.pencil")
+            .font(.actionText)
+            .foregroundStyle(Color.accent)
+          Text("Only for invoices with a discount.").font(.bodyText)
+        }
+        .padding(.horizontal, 15)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.surfaceNote, in: .rect(cornerRadius: Radius.control))
+      }
+    }
+    .padding(.vertical, 12)
+    .padding(.horizontal, 16)
+    .frame(width: 520)
+    .overlay { RoundedRectangle(cornerRadius: Radius.large).strokeBorder(Color.outline) }
+    .accessibilityElement(children: .combine)
+    .accessibilityLabel("Example of a capture: a line of transcript, a screenshot and a typed note")
+  }
+
+  private func row(time: TimeInterval, @ViewBuilder content: () -> some View) -> some View {
+    HStack(spacing: 0) {
+      Text(time.timestamp)
+        .font(.mono)
+        .foregroundStyle(Color.onSurfaceMuted)
+        .frame(width: 64, alignment: .leading)
+      content()
+    }
+  }
+
+  private var screenshot: some View {
+    VStack(alignment: .leading, spacing: 5) {
+      Capsule().fill(Color.outlineStrong).frame(width: 32, height: 4)
+      Capsule().fill(Color.outline).frame(height: 4)
+      HStack {
+        Text("Total")
+        Spacer(minLength: 0)
+        Text("$0.00")
+      }
+      .font(.monoSmall)
+    }
+    .padding(8)
+    .frame(width: 104, height: 52)
+    .background(Color.surface, in: .rect(cornerRadius: Radius.medium))
+    .overlay { RoundedRectangle(cornerRadius: Radius.medium).strokeBorder(Color.outline) }
   }
 }
 
@@ -164,14 +232,9 @@ private struct PermissionsStep: View {
             canAsk: Permission.screenRecording.canAsk)
         }
       }
-      VStack(alignment: .leading, spacing: 8) {
-        Text("Your audio stays on this Mac and is never saved.")
-        Text("Keetra goes online only to download its speech model and to check for updates.")
-        Text("What you paste into an agent goes to that agent's provider.")
-      }
-      .font(.bodySmall)
-      .foregroundStyle(Color.onSurfaceMuted)
-      .frame(width: 520, alignment: .leading)
+      Text("Your audio stays on this Mac and is never saved.")
+        .font(.bodySmall)
+        .foregroundStyle(Color.onSurfaceMuted)
     }
   }
 }
@@ -214,13 +277,43 @@ private struct PermissionRow: View {
   }
 }
 
+private struct ParakeetStep: View {
+  let model: CaptureModel
+
+  var body: some View {
+    VStack(spacing: 24) {
+      StepTitle(
+        title: "Get Parakeet", text: "Parakeet turns your voice into text, on this Mac.")
+      if model.speech.status.isUsable {
+        RowBox {
+          HStack(spacing: 16) {
+            Text("Parakeet").font(.titleText)
+            Spacer(minLength: 0)
+            Label("Ready", systemImage: "checkmark.circle")
+              .font(.titleText)
+              .foregroundStyle(Color.accent)
+          }
+          .frame(minHeight: 64)
+          .accessibilityElement(children: .combine)
+        }
+      } else {
+        SpeechModelStatus(status: model.speech.status) {
+          Task { await model.retryTranscripts() }
+        }
+        .frame(width: 520)
+      }
+    }
+  }
+}
+
 private struct TryItStep: View {
   let model: CaptureModel
   @Environment(GlobalHotkeys.self) private var hotkeys
+  @State private var recorded: Capture.ID?
 
   var body: some View {
     let working = hotkeys.working
-    VStack(spacing: 24) {
+    VStack(spacing: 16) {
       StepTitle(
         title: "Try it from any app",
         text: "Start a recording first. Screenshots and stars go into it.")
@@ -228,15 +321,53 @@ private struct TryItStep: View {
         if working.isEmpty {
           Text("Keetra's hotkeys are off or taken. Choose others in Keetra › Settings › Hotkeys.")
             .font(.bodySmall)
-            .frame(maxWidth: .infinity, minHeight: 48)
+            .frame(maxWidth: .infinity, minHeight: 44)
         }
         ForEach(working, id: \.self) { hotkey in
           if hotkey != working.first { Rectangle().fill(Color.outline).frame(height: 1) }
           row(hotkey, isUsed: hotkeys.used.contains(hotkey))
         }
+        Rectangle().fill(Color.outline).frame(height: 1)
+        HStack(spacing: 16) {
+          screenWithHUD
+          Text("Or point at the thin line at the edge of your screen.").font(.bodyText)
+          Spacer(minLength: 0)
+        }
+        .frame(minHeight: 44)
       }
-      ModelDownload(model: model)
+      words
+      Text("What you paste into an agent goes to that agent's provider.")
+        .font(.bodySmall)
+        .foregroundStyle(Color.onSurfaceMuted)
     }
+    .onChange(of: model.recordingCapture?.id, initial: true) { _, id in
+      // Kept after Stop, so the final transcript shows too.
+      if let id { recorded = id }
+    }
+  }
+
+  private var words: some View {
+    let text = recorded.flatMap { model.capture($0)?.latestTranscript }
+    return Text(
+      text?.ending(maxLength: 130)
+        ?? (model.isRecording ? "Listening…" : "Your words show here as you speak.")
+    )
+    .font(.bodyText)
+    .foregroundStyle(text == nil ? Color.onSurfaceMuted : Color.onSurface)
+    .lineLimit(2)
+    .padding(.horizontal, 16)
+    .frame(width: 520, height: 60, alignment: .leading)
+    .overlay { RoundedRectangle(cornerRadius: Radius.large).strokeBorder(Color.outline) }
+  }
+
+  private var screenWithHUD: some View {
+    RoundedRectangle(cornerRadius: 3)
+      .strokeBorder(Color.onSurfaceMuted)
+      .frame(width: 24, height: 16)
+      .overlay(alignment: .bottom) {
+        Capsule().fill(Color.accent).frame(width: 10, height: 2).padding(.bottom, 3)
+      }
+      .accessibilityHidden(true)
   }
 
   private func row(_ hotkey: Hotkey, isUsed: Bool) -> some View {
@@ -249,33 +380,10 @@ private struct TryItStep: View {
       Spacer(minLength: 0)
       hotkeys.keys[hotkey]?.text
     }
-    .frame(minHeight: 48)
+    .frame(minHeight: 44)
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(hotkeys.tooltip(hotkey.name, for: hotkey))
     .accessibilityValue(isUsed ? "Done" : "Not done")
-  }
-}
-
-private struct ModelDownload: View {
-  let model: CaptureModel
-
-  var body: some View {
-    VStack(spacing: 8) {
-      // Unloaded only means that it isn't in memory, which a new person can't act on.
-      if model.speech.status != .unloaded {
-        SpeechModelStatus(status: model.speech.status) {
-          Task { await model.retryTranscripts() }
-        }
-      }
-      switch model.speech.status {
-      case .downloading, .preparing:
-        Text("Parakeet turns your voice into text. You can go on while it gets ready.")
-          .font(.bodySmall)
-          .foregroundStyle(Color.onSurfaceMuted)
-      case .unloaded, .ready, .failed: EmptyView()
-      }
-    }
-    .frame(width: 520)
   }
 }
 

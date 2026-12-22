@@ -1,22 +1,12 @@
 import SwiftUI
 
-/// The speech model's state, at the bottom of the list.
+/// What the speech model still needs before it can be used, or nothing.
 struct SpeechModelStatus: View {
   let status: SpeechModel.Status
   let retry: () -> Void
 
   var body: some View {
-    switch status {
-    case .unloaded:
-      Label("Parakeet unloaded", systemImage: "moon")
-        .font(.mono)
-        .foregroundStyle(Color.onSurfaceMuted)
-        .help("It loads again when you record.")
-    case .ready:
-      Label("Parakeet ready", systemImage: "checkmark.circle")
-        .font(.mono)
-        .foregroundStyle(Color.accent)
-    case .downloading, .preparing, .failed:
+    if !status.isUsable {
       VStack(alignment: .leading, spacing: 8) {
         Text(status == .failed ? "Parakeet didn't download" : status.progressLabel).font(.mono)
         if status == .failed {
@@ -45,9 +35,9 @@ struct PendingBanner: View {
         Button("Try again", action: retry).buttonStyle(ControlButtonStyle(kind: .secondary))
       case .waitingForModel:
         Text(
-          modelStatus == .preparing
-            ? "Will transcribe once Parakeet is ready"
-            : "Will transcribe once Parakeet finishes downloading")
+          modelStatus.isDownloading
+            ? "Will transcribe once Parakeet finishes downloading"
+            : "Will transcribe once Parakeet is ready")
         SpeechModelProgress(status: modelStatus)
         Text(modelStatus.progressLabel).font(.mono.monospacedDigit())
       case .waitingForOtherCaptures:
@@ -80,11 +70,15 @@ private struct SpeechModelProgress: View {
     }
     .progressViewStyle(.linear)
     .tint(Color.pending)
-    .accessibilityLabel(status == .preparing ? "Preparing Parakeet" : "Parakeet download")
+    .accessibilityLabel(status.isDownloading ? "Parakeet download" : "Preparing Parakeet")
   }
 }
 
 extension SpeechModel.Status {
+  fileprivate var isDownloading: Bool {
+    if case .downloading = self { true } else { false }
+  }
+
   fileprivate var progressLabel: String {
     if case .downloading(let fraction) = self {
       // Rounded down, so it never says 100% before the download has ended.
