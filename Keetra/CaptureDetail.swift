@@ -193,11 +193,9 @@ private struct DamageNotice: View {
 }
 
 private struct CaptureActions: View {
-  private enum Action { case copied, exported }
-
   let model: CaptureModel
   let capture: Capture
-  @State private var finished: Action?
+  @State private var isExported = false
 
   var body: some View {
     HStack(spacing: 8) {
@@ -212,33 +210,22 @@ private struct CaptureActions: View {
           guard let directory = await model.choose(in: panel).first,
             await model.export(capture, to: directory)
           else { return }
-          show(.exported, announcement: "Exported")
+          isExported = true
+          AccessibilityNotification.Announcement("Exported").post()
         }
       } label: {
-        Label(finished == .exported ? "Exported" : "Export folder", systemImage: "folder")
+        Label(isExported ? "Exported" : "Export folder", systemImage: "folder")
           .foregroundStyle(Color.onSurfaceMuted)
       }
       .buttonStyle(ControlButtonStyle(kind: .toolbar))
       .disabled(model.isCopyingFiles)
-      Button(finished == .copied ? "Copied" : "Copy as Markdown", systemImage: "doc.on.doc") {
-        guard let markdown = model.markdown(of: capture) else { return }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(markdown, forType: .string)
-        show(.copied, announcement: "Copied")
-      }
-      .buttonStyle(ControlButtonStyle(kind: .primary))
-      .disabled(capture.entries.isEmpty)
+      CopyButton(model: model, capture: capture)
     }
     .fixedSize()
-    .task(id: finished) {
-      guard finished != nil, (try? await Task.sleep(for: .seconds(2))) != nil else { return }
-      finished = nil
+    .task(id: isExported) {
+      guard isExported, (try? await Task.sleep(for: .seconds(2))) != nil else { return }
+      isExported = false
     }
-  }
-
-  private func show(_ action: Action, announcement: String) {
-    finished = action
-    AccessibilityNotification.Announcement(announcement).post()
   }
 }
 
