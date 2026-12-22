@@ -642,6 +642,22 @@ struct CaptureModelTests {
     #expect(model.quitRisk == nil)
   }
 
+  @Test func stopKeepsACaptureRenamedInFinder() async throws {
+    let (model, capture) = try await modelWithTranscript()
+    let renamed = store.root.appending(path: "Renamed in Finder")
+    try FileManager.default.moveItem(at: capture.folder, to: renamed)
+
+    try await recordCapture(with: model)
+
+    #expect(model.captures.count == 2)
+    let listed = try #require(model.captures.first { $0.id == "Renamed in Finder" })
+    #expect(listed.entries == [final] && listed.rawTranscript == [final])
+    model.selection = listed.id
+    #expect(model.addNote("a"))
+    #expect(try contents(of: renamed).contains("capture.md"))
+    #expect(try await store.captures().first { $0.id == listed.id }?.entries.count == 2)
+  }
+
   @Test(arguments: [false, true])
   func aQuitDoesNotAskAboutARecordingWhoseFolderWasDeleted(isSaved: Bool) async throws {
     let recognizer = FakeRecognizer(failingPasses: 1, holdsLiveText: !isSaved)

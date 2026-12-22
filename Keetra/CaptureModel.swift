@@ -343,16 +343,26 @@ final class CaptureModel {
     await transcribePending()
   }
 
-  /// Puts the capture in the list, and drops those whose folder was deleted in Finder. Reading the
-  /// others' entries again could bring back text from before a final pass that ends meanwhile.
+  /// Puts the capture in the list, follows folders that were renamed in Finder, and drops those that
+  /// were deleted there. Reading the others' entries again could bring back text from before a final
+  /// pass that ends meanwhile.
   private func showStopped(_ capture: Capture) {
     dropDeletedRecordings()
     var listed = captures.filter { $0.id != capture.id }
     do {
+      // A capture that waits for its final pass keeps its old name, which the pass looks for.
       let kept = try store.folderNames().union(pending.map(\.capture.id))
-      listed.removeAll { !kept.contains($0.id) }
+      listed = try listed.compactMap { capture in
+        if kept.contains(capture.id) { return capture }
+        guard let place = capture.place, let folder = try store.folder(at: place) else {
+          return nil
+        }
+        var renamed = capture
+        renamed.folder = folder
+        return renamed
+      }
     } catch {
-      logger.error("Couldn't look for deleted captures: \(error)")
+      logger.error("Couldn't look for renamed and deleted captures: \(error)")
     }
     list(listed + [capture])
   }

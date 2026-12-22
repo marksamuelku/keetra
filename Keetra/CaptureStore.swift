@@ -127,7 +127,13 @@ struct CaptureStore: Sendable {
   func isDeleted(_ capture: Capture, lastAt place: Place) throws -> Bool {
     let names = try folderNames()
     guard !names.contains(capture.id), try fileNumber(of: root) == place.root else { return false }
-    return try !names.contains { try fileNumber(of: root.appending(path: $0)) == place.folder }
+    return try folder(at: place) == nil
+  }
+
+  /// The folder that was at `place`, under the name it has now. Nil once it left the captures folder.
+  func folder(at place: Place) throws -> URL? {
+    try folderNames().map { root.appending(path: $0) }
+      .first { try fileNumber(of: $0) == place.folder }
   }
 
   private func fileNumber(of folder: URL) throws -> Int? {
