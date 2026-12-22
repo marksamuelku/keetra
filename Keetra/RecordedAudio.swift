@@ -21,11 +21,14 @@ final class RecordedAudio: Sendable {
     var products: [Float]
     /// The power of each channel in the last block alone.
     var lastPowers: [Float]
+    /// Whether each channel was the loudest one with its sound in the last block.
+    var leads: [Bool]
 
     init(channelCount: Int) {
       gains = Array(repeating: 1, count: channelCount)
       products = Array(repeating: 0, count: channelCount * channelCount)
       lastPowers = Array(repeating: 0, count: channelCount)
+      leads = Array(repeating: false, count: channelCount)
     }
   }
 
@@ -209,6 +212,10 @@ extension RecordedAudio.Mix {
     // Many quieter copies turn a channel down by more than they add back. The loudest channel with a
     // sound makes up the difference. One that shares its sound with a louder channel must not: a late
     // copy would cancel more of that sound.
+    //
+    // A leading channel keeps the lead until another is 1 dB louder. With opposite channels, every
+    // change of the lead takes the sound through silence, and a little hiss would change it often.
+    let strength = (0..<channelCount).map { average[$0] * (leads[$0] ? 1.25 : 1) }
     let missing = (0..<channelCount).map { row in
       guard average[row] > 0 else { return Float(0) }
       var kept: Float = 0
@@ -222,11 +229,12 @@ extension RecordedAudio.Mix {
         kept += gains[column] * correlation * abs(product) / max(average[row], average[column])
         // Of two equally loud channels the first leads. If both made up the difference, opposite ones
         // would still cancel each other.
-        if (average[column], row) > (average[row], column) {
+        if (strength[column], row) > (strength[row], column) {
           sharedWithLouder += correlation * correlation
         }
       }
       // Unrelated sounds correlate a little by chance, so the limit is a tenth and not 0.
+      leads[row] = sharedWithLouder < 0.1
       return max(1 - kept, 0) * max(1 - 10 * sharedWithLouder, 0)
     }
     vDSP.add(gains, missing, result: &gains)

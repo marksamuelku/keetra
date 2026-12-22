@@ -121,16 +121,32 @@ struct RecordedAudioTests {
     #expect((0.45..<0.55).contains(peak))
   }
 
+  /// The hiss makes one input and then the other a little louder.
   @Test func equalInputsOfOppositePolarityDoNotCancelEachOther() throws {
-    for _ in 0..<5 {
+    for _ in 0..<10 {
       let buffer = try tone(seconds: 0.1, channels: 2)
-      let inverted = try #require(buffer.floatChannelData)[1]
-      for frame in 0..<Int(buffer.frameLength) { inverted[frame] = -inverted[frame] }
+      let second = try #require(buffer.floatChannelData)[1]
+      for frame in 0..<Int(buffer.frameLength) { second[frame] = -second[frame] }
+      try addHiss(to: buffer)
       _ = try audio.append(buffer)
     }
 
-    let peak = try #require(audio.samples.map(abs).max())
-    #expect((0.45..<0.55).contains(peak))
+    #expect((0.45..<0.55).contains(speechLevel()))
+  }
+
+  /// Each of the first three inputs is 0.8 dB louder than the one before, and the second is opposite.
+  @Test func almostEqualInputsKeepTheirLevelBesideQuieterCopies() throws {
+    for _ in 0..<10 {
+      let buffer = try tone(seconds: 0.1, channels: 10)
+      let channels = try #require(buffer.floatChannelData)
+      for channel in 0..<10 {
+        let gain: Float = channel < 3 ? [0.83, -0.91, 1][channel] : 0.3
+        for frame in 0..<Int(buffer.frameLength) { channels[channel][frame] *= gain }
+      }
+      _ = try audio.append(buffer)
+    }
+
+    #expect((0.45..<0.55).contains(speechLevel()))
   }
 
   @Test func aCloseInputKeepsItsLevelBesideQuieterCopiesAndALouderHum() throws {
