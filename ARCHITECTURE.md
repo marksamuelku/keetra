@@ -18,7 +18,7 @@ The sections below say what is planned; the ticket that builds a part moves it i
 
 | Part | Where | Owns |
 |---|---|---|
-| App | `Keetra/KeetraApp.swift`, `Keetra/MainView.swift` and the views it holds, `Keetra/QuitQuestion.swift`, `Keetra/AlertCancelButton.swift` | The entry point, the two-pane window, the question before a quit loses audio or text, and the Cancel button of the alerts that ask first |
+| App | `Keetra/KeetraApp.swift`, `Keetra/MainView.swift` and the views it holds, `Keetra/FilePanel.swift`, `Keetra/QuitQuestion.swift`, `Keetra/AlertCancelButton.swift` | The entry point, the two-pane window, the file panels of Add files and Export folder, the question before a quit loses audio or text, and the Cancel button of the alerts that ask first |
 | Theme | `Keetra/Theme.swift`, `Keetra/Fonts/` | `DESIGN.md`'s colour and type tokens, button styles, and the bundled Geist Sans and Geist Mono, release 1.10.0 of `vercel/geist-font` (OFL) |
 | Capture model | `Keetra/CaptureModel.swift` | What the window shows: the recording's state, the list and the selection |
 | Notices | `Keetra/Notices.swift`, `Keetra/ProblemNotice.swift` | Which notice shows, which ones wait behind it and what dismissing removes, and the notice's text and buttons |
@@ -220,7 +220,8 @@ person cancels, the update waits and is installed after the next quit, and Keetr
 **The quit question.** The main window asks through SwiftUI's own dialog. SwiftUI skips it while the
 window is on another Space, and there is none before a first launch's Welcome window has closed. Over the
 file panel of Add files or Export folder it can't open, so the window doesn't ask then. Each time, the
-app delegate asks the same in a panel. When nothing is at risk any more, both close unanswered: a quit the
+app delegate asks the same in a panel. The file panels are AppKit's, not SwiftUI's `fileImporter`: that
+one closes when a recording starts or stops, and still counts as open. When nothing is at risk any more, both close unanswered: a quit the
 person asked for is cancelled, and a log out goes on.
 
 **Search.** Every time the list changes, the index is brought in line with it: only the captures

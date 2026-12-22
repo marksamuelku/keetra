@@ -188,13 +188,23 @@ private struct CaptureActions: View {
 
   let model: CaptureModel
   let capture: Capture
-  @State private var isChoosingFolder = false
   @State private var finished: Action?
 
   var body: some View {
     HStack(spacing: 8) {
       Button {
-        isChoosingFolder = true
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.canCreateDirectories = true
+        panel.message = "Choose where to save a copy of this capture's folder."
+        panel.prompt = "Export"
+        Task {
+          guard let directory = await model.choose(in: panel).first,
+            await model.export(capture, to: directory)
+          else { return }
+          show(.exported, announcement: "Exported")
+        }
       } label: {
         Label(finished == .exported ? "Exported" : "Export folder", systemImage: "folder")
           .foregroundStyle(Color.onSurfaceMuted)
@@ -215,17 +225,6 @@ private struct CaptureActions: View {
       guard finished != nil, (try? await Task.sleep(for: .seconds(2))) != nil else { return }
       finished = nil
     }
-    .fileImporter(isPresented: $isChoosingFolder, allowedContentTypes: [.folder]) { result in
-      guard case .success(let directory) = result else { return }
-      Task {
-        if await model.export(capture, to: directory) {
-          show(.exported, announcement: "Exported")
-        }
-      }
-    }
-    .fileDialogMessage("Choose where to save a copy of this capture's folder.")
-    .fileDialogConfirmationLabel("Export")
-    .preference(key: FilePanelIsOpen.self, value: isChoosingFolder)
   }
 
   private func show(_ action: Action, announcement: String) {

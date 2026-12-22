@@ -1,12 +1,5 @@
 import SwiftUI
 
-/// Whether a view of the main window shows a file panel. A quit dialog can't open over one, and AppKit
-/// would ignore every later quit while the first one waits for it.
-struct FilePanelIsOpen: PreferenceKey {
-  static let defaultValue = false
-  static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
-}
-
 struct MainView: View {
   let model: CaptureModel
   @State private var isDropTargeted = false
@@ -14,7 +7,6 @@ struct MainView: View {
   /// By name, because the timeline and its thumbnails are built again when a recording stops.
   @FocusState private var focusedScreenshot: ScreenshotViewer.Opening?
   @State private var quitAnswer: Timer?
-  @State private var isFilePanelOpen = false
 
   var body: some View {
     GeometryReader { window in
@@ -63,13 +55,9 @@ struct MainView: View {
       }
       .ignoresSafeArea()
     }
-    .onPreferenceChange(FilePanelIsOpen.self) { [$isFilePanelOpen] in
-      $isFilePanelOpen.wrappedValue = $0
-    }
-    // The app delegate asks when this doesn't.
     .dismissalConfirmationDialog(
       model.quitQuestion,
-      shouldPresent: model.quitRisk != nil && !isFilePanelOpen
+      shouldPresent: model.quitRisk != nil && !model.isFilePanelOpen
     ) {
       // Here too, because after this dialog SwiftUI quits without asking the app delegate.
       Button(model.quitButton) {

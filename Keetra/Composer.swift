@@ -5,7 +5,6 @@ struct Composer: View {
   /// Held by the parent, so text that isn't added yet survives the switch from recording to saved.
   @Binding var draft: String
   @Environment(GlobalHotkeys.self) private var hotkeys
-  @State private var isChoosingFiles = false
   @State private var isWritingWhileRecording = false
   @State private var selection: TextSelection?
   @FocusState private var isFieldFocused: Bool
@@ -54,13 +53,6 @@ struct Composer: View {
         hasFocus ? Color(nsColor: .keyboardFocusIndicatorColor) : Color.outline,
         lineWidth: hasFocus ? 3 : 1)
     }
-    .fileImporter(
-      isPresented: $isChoosingFiles, allowedContentTypes: [.item], allowsMultipleSelection: true
-    ) { result in
-      if case .success(let files) = result { Task { await model.addFiles(files) } }
-    }
-    .fileDialogConfirmationLabel("Add")
-    .preference(key: FilePanelIsOpen.self, value: isChoosingFiles)
   }
 
   private var showsField: Bool { !model.isRecording || isWritingWhileRecording }
@@ -80,7 +72,15 @@ struct Composer: View {
       }
       .disabled(model.isTakingScreenshot)
       .help(hotkeys.tooltip("Take a screenshot", for: .screenshot))
-      Button("Add files", systemImage: "paperclip") { isChoosingFiles = true }
+      Button("Add files", systemImage: "paperclip") {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = true
+        panel.prompt = "Add"
+        Task {
+          let files = await model.choose(in: panel)
+          if !files.isEmpty { await model.addFiles(files) }
+        }
+      }
       if model.isRecording { Button("Text", systemImage: "text.alignleft", action: write) }
     }
     .buttonStyle(ControlButtonStyle(kind: .toolbar))

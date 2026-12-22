@@ -144,6 +144,9 @@ final class CaptureModel {
   @ObservationIgnored private var openedName = ""
   /// The names that couldn't be saved, for the next time the person opens the field.
   @ObservationIgnored private var unsavedNames: [Capture.ID: String] = [:]
+  /// The quit dialog can't open over a file panel, and AppKit would ignore every later quit while the
+  /// first one waits for it. So the app delegate asks then.
+  var isFilePanelOpen = false
   /// The person chose to keep an unsaved correction after the quit dialog. SwiftUI closes the window
   /// after that dialog all the same, and by then the correction can be saved.
   @ObservationIgnored var isQuitCancelled = false
