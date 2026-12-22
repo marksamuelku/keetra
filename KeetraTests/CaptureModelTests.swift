@@ -1427,6 +1427,267 @@ struct CaptureModelTests {
     #expect(try contents(of: copy).contains("transcript.json") == (copied == [final]))
   }
 
+  @Test func aNameIsShownFoundAndCopiedUntilItIsEmptied() async throws {
+    let model = try await modelWithOpenCapture()
+    #expect(model.addNote("Look at this."))
+    let capture = try #require(model.selectedCapture)
+
+    model.startRename(of: capture)
+    #expect(model.nameDraft == "Look at this")
+    model.nameDraft = " Checkout  bug "
+    model.finishRename()
+
+    #expect(model.renaming == nil && model.selectedCapture?.excerpt.heading == "Checkout bug")
+    #expect(model.markdown(of: capture)?.hasPrefix("# Checkout bug\n") == true)
+    model.search("checkout")
+    #expect(model.listedCaptures.map(\.id) == [capture.id])
+    #expect(try await store.captures().map(\.name) == ["Checkout bug"])
+
+    model.startRename(of: try #require(model.selectedCapture))
+    model.nameDraft = " "
+    model.finishRename()
+    #expect(model.selectedCapture?.excerpt.heading == "Look at this")
+    #expect(try await store.captures().map(\.name) == [nil])
+  }
+
+  @Test(arguments: [false, true])
+  func aHeadingThatIsNotChangedIsNotSavedAsAName(isCancelled: Bool) async throws {
+    let model = try await modelWithOpenCapture()
+    #expect(model.addNote("Look at this."))
+
+    model.startRename(of: try #require(model.selectedCapture))
+    if isCancelled {
+      model.nameDraft = "Checkout bug"
+      model.cancelRename()
+    }
+    model.finishRename()
+
+    #expect(model.selectedCapture?.name == nil)
+    #expect(try await store.captures().map(\.name) == [nil])
+  }
+
+  @Test func theFinalPassKeepsAName() async throws {
+    let recognizer = FakeRecognizer(failingPasses: 1, holdsLiveText: true)
+    let model = model(recognizer, microphone: FakeMicrophone())
+    await model.load()
+    // Its length isn't saved either, so the final pass writes `capture.json` again.
+    let folder = try await recordCaptureThatStopCannotSave(with: model, recognizer)
+
+    model.startRename(of: try #require(model.captures.first))
+    model.nameDraft = "Checkout bug"
+    model.finishRename()
+    await model.retryTranscripts()
+
+    let saved = try #require(try await store.captures().first)
+    #expect(saved.name == "Checkout bug" && saved.entries == [final] && saved.duration != nil)
+    let markdown = try String(contentsOf: folder.appending(path: "capture.md"), encoding: .utf8)
+    #expect(markdown == saved.markdown())
+  }
+
+  @Test func aFieldLeftAloneDuringTheFinalPassSavesNoName() async throws {
+    let recognizer = FakeRecognizer(failingPasses: 1, holdsLiveText: true)
+    let model = model(recognizer, microphone: FakeMicrophone())
+    await model.load()
+    _ = try await recordCaptureThatStopCannotSave(with: model, recognizer)
+
+    model.startRename(of: try #require(model.captures.first))
+    let opened = model.nameDraft
+    await model.retryTranscripts()
+    try #require(model.captures.first?.excerpt.heading != opened)
+    model.finishRename()
+
+    #expect(try await store.captures().map(\.name) == [nil])
+  }
+
+  @Test func aNameStillBeingTypedIsInACopyAndAnExport() async throws {
+    let model = try await modelWithOpenCapture()
+    let capture = try #require(model.selectedCapture)
+
+    model.startRename(of: capture)
+    model.nameDraft = "Copied"
+    #expect(model.markdown(of: capture)?.hasPrefix("# Copied\n") == true)
+
+    model.startRename(of: try #require(model.selectedCapture))
+    model.nameDraft = "Exported"
+    let directory = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    #expect(await model.export(capture, to: directory))
+    #expect(try await CaptureStore(root: directory).captures().map(\.name) == ["Exported"])
+  }
+
+  @Test func aNameGivenDuringAFileCopyStays() async throws {
+    let model = try await modelWithOpenCapture()
+    let capture = try #require(model.selectedCapture)
+    let source = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
+    for number in 0..<2000 { try Data().write(to: source.appending(path: "\(number)")) }
+
+    async let adding: Void = model.addFiles([source])
+    while !model.isCopyingFiles { await Task.yield() }
+    model.startRename(of: capture)
+    model.nameDraft = "Checkout bug"
+    model.finishRename()
+    try #require(model.isCopyingFiles)
+    await adding
+
+    let saved = try #require(try await store.captures().first)
+    #expect(saved.name == "Checkout bug" && saved.entries.count == 1)
+    let markdown = try String(
+      contentsOf: capture.folder.appending(path: "capture.md"), encoding: .utf8)
+    #expect(markdown == saved.markdown())
+  }
+
+  @Test(arguments: ["capture.json", "entries.json"])
+  func aCaptureThatTurnsOutDamagedIsNotRenamed(file: String) async throws {
+    let model = try await modelWithOpenCapture()
+    #expect(model.addNote("a"))
+    let capture = try #require(model.selectedCapture)
+    try Data("cut short".utf8).write(to: capture.folder.appending(path: file))
+    let markdown = capture.folder.appending(path: "capture.md")
+    let before = try Data(contentsOf: markdown)
+
+    model.startRename(of: capture)
+    model.nameDraft = "Checkout bug"
+    model.finishRename()
+
+    #expect(model.problem == .cannotRename(.damagedFile))
+    #expect(model.selectedCapture?.name == nil)
+    #expect(try Data(contentsOf: markdown) == before)
+  }
+
+  @Test func aCaptureMovedToTheTrashLeavesTheListAndTheSearch() async throws {
+    let model = try await modelWithOpenCapture()
+    let capture = try #require(model.selectedCapture)
+    #expect(model.addNote("needle"))
+    model.search("needle")
+    try #require(model.listedCaptures.count == 1)
+
+    let trashed = try #require(await model.moveToTrash(capture.id))
+    defer { try? FileManager.default.removeItem(at: trashed) }
+
+    #expect(try contents(of: trashed) == ["capture.json", "capture.md", "entries.json"])
+    #expect(try contents(of: store.root).isEmpty)
+    #expect(model.captures.isEmpty && model.selection == nil && model.hasNoMatches)
+  }
+
+  @Test func aCaptureThatCannotBeMovedToTheTrashStays() async throws {
+    let model = try await modelWithOpenCapture()
+    let capture = try #require(model.selectedCapture)
+    try setWritable(false, store.root)
+    defer { try? setWritable(true, store.root) }
+
+    #expect(await model.moveToTrash(capture.id) == nil)
+
+    #expect(model.selectedCapture?.id == capture.id)
+    guard case .cannotMoveToTrash = model.problem else {
+      Issue.record("No problem is shown")
+      return
+    }
+  }
+
+  @Test func aCaptureWhoseFolderIsGoneLeavesTheList() async throws {
+    let model = try await modelWithOpenCapture()
+    let capture = try #require(model.selectedCapture)
+    try FileManager.default.removeItem(at: capture.folder)
+
+    await model.moveToTrash(capture.id)
+
+    #expect(model.captures.isEmpty && model.selection == nil && model.problem == nil)
+  }
+
+  @Test(arguments: [false, true])
+  func aCaptureRenamedInFinderIsNotTakenForDeleted(isRecordedNow: Bool) async throws {
+    let model: CaptureModel
+    if isRecordedNow {
+      model = self.model(FakeRecognizer(failingPasses: 1), microphone: FakeMicrophone())
+      await model.load()
+      try await recordCapture(with: model)
+    } else {
+      model = try await modelWithOpenCapture()
+    }
+    let capture = try #require(model.captures.first)
+    let risk = model.quitRisk
+    try FileManager.default.moveItem(
+      at: capture.folder, to: store.root.appending(path: "Renamed in Finder"))
+
+    await model.moveToTrash(capture.id)
+
+    #expect(model.captures.map(\.id) == [capture.id] && model.quitRisk == risk)
+    guard case .cannotMoveToTrash = model.problem else {
+      Issue.record("No problem is shown")
+      return
+    }
+  }
+
+  @Test func aCaptureDeletedBeforeItsFinalPassIsLetGo() async throws {
+    let model = model(FakeRecognizer(failingPasses: 1), microphone: FakeMicrophone())
+    await model.load()
+    try await recordCapture(with: model)
+    let capture = try #require(model.captures.first)
+    try #require(model.quitRisk == .finalTranscript)
+
+    let trashed = try #require(await model.moveToTrash(capture.id))
+    defer { try? FileManager.default.removeItem(at: trashed) }
+    await model.retryTranscripts()
+
+    #expect(model.quitRisk == nil && model.problem == nil && model.captures.isEmpty)
+    #expect(try contents(of: store.root).isEmpty)
+  }
+
+  @Test func aCaptureDeletedDuringItsFinalPassDoesNotComeBack() async throws {
+    let recognizer = FakeRecognizer(failingPasses: 1)
+    let model = model(recognizer, microphone: FakeMicrophone())
+    await model.load()
+    try await recordCapture(with: model)
+    let capture = try #require(model.captures.first)
+    await recognizer.holdPasses()
+    let retry = Task { await model.retryTranscripts() }
+    while model.transcriptStep(of: capture) != .transcribing {
+      try await Task.sleep(for: .milliseconds(5))
+    }
+
+    let trashed = try #require(await model.moveToTrash(capture.id))
+    defer { try? FileManager.default.removeItem(at: trashed) }
+    await recognizer.releasePasses()
+    await retry.value
+
+    #expect(model.captures.isEmpty && model.problem == nil && model.quitRisk == nil)
+    #expect(try contents(of: store.root).isEmpty)
+    #expect(try !contents(of: trashed).contains("transcript.json"))
+  }
+
+  @Test func deletingACaptureDropsItsOpenCorrectionWithoutANotice() async throws {
+    let (model, capture) = try await modelWithTranscript()
+    correct(capture, in: model)
+
+    let trashed = try #require(await model.moveToTrash(capture.id))
+    defer { try? FileManager.default.removeItem(at: trashed) }
+
+    #expect(model.transcriptEdit == nil && model.problem == nil)
+    #expect(try contents(of: store.root).isEmpty)
+  }
+
+  @Test func deletingACaptureWaitsForItsExport() async throws {
+    let model = try await modelWithOpenCapture()
+    let capture = try #require(model.selectedCapture)
+    let files = capture.folder.appending(path: "files")
+    try FileManager.default.createDirectory(at: files, withIntermediateDirectories: false)
+    for number in 0..<2000 { try Data().write(to: files.appending(path: "\(number)")) }
+    let directory = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+
+    async let isExported = model.export(capture, to: directory)
+    while try contents(of: directory).isEmpty {
+      try await Task.sleep(for: .milliseconds(1))
+    }
+    let trashed = try #require(await model.moveToTrash(capture.id))
+    defer { try? FileManager.default.removeItem(at: trashed) }
+
+    #expect(await isExported)
+    #expect(try contents(of: directory.appending(path: "\(capture.id)/files")).count == 2000)
+    #expect(try contents(of: store.root).isEmpty)
+  }
+
   private let final = Entry(time: 1, content: .transcript(text: "Final."))
   private let live = Entry(time: 0, content: .transcript(text: "live"))
   private let corrected = Entry(time: 1, content: .transcript(text: "Fixed."))

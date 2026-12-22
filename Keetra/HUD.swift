@@ -1,111 +1,205 @@
 import AppKit
 import SwiftUI
 
-/// The HUD's window. A non-activating panel that can't become key, so its buttons work without
-/// taking the focus from the app in front. It shows on every Space, full-screen apps included.
-final class HUDPanel: NSPanel {
-  init(model: CaptureModel, hotkeys: GlobalHotkeys) {
-    super.init(
-      contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered,
-      defer: false)
-    isFloatingPanel = true
-    level = .statusBar
-    collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
-    // A panel hides when its app is inactive, and Keetra is inactive while the person works.
-    hidesOnDeactivate = false
-    canHide = false
-    isOpaque = false
-    backgroundColor = .clear
-    // The capsule draws its own, which follows its shape.
-    hasShadow = false
-    contentView = NSHostingView(
-      rootView: HUD(model: model) { [weak self] size in
-        self?.setContentSize(size)
-        self?.moveToActiveDisplay()
-      }
-      .environment(hotkeys))
-    NSWorkspace.shared.notificationCenter.addObserver(
-      forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
-    ) { [weak self] _ in
-      MainActor.assumeIsolated { self?.moveToActiveDisplay() }
-    }
-    NotificationCenter.default.addObserver(
-      forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
-    ) { [weak self] _ in
-      MainActor.assumeIsolated { self?.moveToActiveDisplay() }
-    }
-  }
-
-  /// To the bottom centre of the display that holds the pointer, above the Dock.
-  func moveToActiveDisplay() {
-    let pointer = NSEvent.mouseLocation
-    guard
-      let screen = NSScreen.screens.first(where: { NSMouseInRect(pointer, $0.frame, false) })
-        ?? NSScreen.main
-    else { return }
-    let area = screen.visibleFrame
-    setFrameOrigin(CGPoint(x: (area.midX - frame.width / 2).rounded(), y: area.minY))
-  }
-}
-
-private struct HUD: View {
-  let model: CaptureModel
+/// The line at rest, and the capsule while it is open.
+struct HUD: View {
+  let state: HUDState
   let resize: (CGSize) -> Void
-  @Environment(GlobalHotkeys.self) private var hotkeys
+  let hide: (Bool) -> Void
+  @State private var hasJustStarred = false
 
   var body: some View {
-    VStack(spacing: 8) {
-      if let problem = model.problem { ProblemLine(problem: problem, model: model) }
-      bar
+    Group {
+      if state.isOpen {
+        HUDCapsule(model: state.model, edge: state.edge, hasJustStarred: hasJustStarred)
+      } else {
+        HUDLine(model: state.model, edge: state.edge)
+      }
     }
-    // Room for the shadow, inside the window.
-    .padding(24)
+    .accessibilityElement(children: .contain)
+    .accessibilityLabel(state.model.isRecording ? "Keetra, recording" : "Keetra, not recording")
     .fixedSize()
     .onGeometryChange(for: CGSize.self, of: \.size, action: resize)
     .foregroundStyle(Color.onSurface)
     .tint(Color.accent)
-    // Or the bar would be in the person's screenshot.
-    .opacity(model.isTakingScreenshot ? 0 : 1)
+    // Or it would be in the person's screenshot.
+    .onChange(of: state.model.isTakingScreenshot) { hide(state.model.isTakingScreenshot) }
+    // Here and not in the capsule, which would announce the last star each time it opens.
+    .task(id: stars) {
+      // A Stop can cut the reset below off.
+      hasJustStarred = false
+      guard stars > 0 else { return }
+      hasJustStarred = true
+      AccessibilityNotification.Announcement("Starred").post()
+      guard (try? await Task.sleep(for: .seconds(2))) != nil else { return }
+      hasJustStarred = false
+    }
   }
 
-  private var bar: some View {
+  private var stars: Int {
+    state.model.recordingCapture?.entries.count { $0.content == .star } ?? 0
+  }
+}
+
+private struct HUDLine: View {
+  let model: CaptureModel
+  let edge: HUDPosition.Edge
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+  var body: some View {
     Group {
-      if model.isRecording {
-        RecordingHUD(model: model)
+      if model.isRecording, !reduceMotion {
+        line.phaseAnimator([1, 0.55]) { line, opacity in
+          line.opacity(opacity)
+        } animation: { _ in
+          .easeInOut(duration: 1.4)
+        }
       } else {
-        HStack(spacing: 8) {
-          Image("KeetraMark")
-            .resizable()
-            .frame(width: 18, height: 18)
-            .padding(.horizontal, 8)
-            .foregroundStyle(Color.accent)
-            .accessibilityLabel("Keetra")
-          Button {
-            Task { await model.record() }
-          } label: {
-            Label {
-              HStack(spacing: 8) {
-                Text("Record").font(.titleText)
-                if let keys = hotkeys.keys[.record] {
-                  keys.text.foregroundStyle(Color.onSurfaceMuted)
-                }
-              }
-            } icon: {
-              Circle().fill(Color.recording).frame(width: 10, height: 10)
+        line
+      }
+    }
+    .padding(edge.isVertical ? .vertical : .horizontal, 5)
+    .padding(edge.isVertical ? .horizontal : .vertical, 7)
+    // Barely visible, because a click goes through what is fully transparent.
+    .background(Color.black.opacity(0.01))
+    // The buttons it opens into. VoiceOver has no pointer to open them with.
+    .accessibilityRepresentation {
+      edge.stack(spacing: 0) {
+        if model.isRecording {
+          StopButton(model: model)
+          StarButton(model: model, hasJustStarred: false)
+        } else {
+          RecordButton(model: model)
+        }
+        ScreenshotButton(model: model)
+      }
+      // From a button's 28 pt to the 19 pt of the line, or VoiceOver's frames leave the screen.
+      .scaleEffect(19 / 28, anchor: .topLeading)
+    }
+  }
+
+  private var line: some View {
+    Capsule()
+      .fill(model.isRecording ? Color.recording : Color.surfaceCard)
+      .frame(width: edge.isVertical ? 5 : 56, height: edge.isVertical ? 56 : 5)
+      .background { Capsule().fill(Color.outlineStrong).padding(-1) }
+  }
+}
+
+private struct HUDCapsule: View {
+  let model: CaptureModel
+  let edge: HUDPosition.Edge
+  let hasJustStarred: Bool
+
+  var body: some View {
+    edge.stack(spacing: 3) {
+      if model.isRecording {
+        StopButton(model: model)
+        LevelBars(model: model, count: 5, height: 16).padding(.horizontal, 2)
+        HUDTime(model: model, isVertical: edge.isVertical)
+        Rectangle()
+          .fill(Color.outline)
+          .frame(width: edge.isVertical ? 16 : 1, height: edge.isVertical ? 1 : 16)
+          .padding(edge.isVertical ? .vertical : .horizontal, 3)
+        StarButton(model: model, hasJustStarred: hasJustStarred)
+      } else {
+        RecordButton(model: model)
+      }
+      ScreenshotButton(model: model)
+    }
+    .imageScale(.large)
+    .padding(5)
+    .background(Color.surfaceCard, in: .capsule)
+    .capsuleBorder(.outline)
+  }
+}
+
+extension HUDPosition.Edge {
+  fileprivate func stack(spacing: CGFloat, @ViewBuilder content: () -> some View) -> some View {
+    let layout =
+      isVertical
+      ? AnyLayout(VStackLayout(spacing: spacing)) : AnyLayout(HStackLayout(spacing: spacing))
+    return layout(content)
+  }
+}
+
+extension View {
+  /// On macOS 26, a border over buttons takes the clicks across the middle of the capsule.
+  fileprivate func capsuleBorder(_ color: Color) -> some View {
+    overlay { Capsule().strokeBorder(color).allowsHitTesting(false) }
+  }
+}
+
+/// On its own, because the time changes many times a second.
+private struct HUDTime: View {
+  let model: CaptureModel
+  let isVertical: Bool
+
+  var body: some View {
+    let time = model.recordedTime.timestamp
+    Group {
+      if isVertical {
+        // An hour-long time is wider than the capsule, so its seconds go on a second line.
+        Text(time.count > 5 ? "\(time.dropLast(3))\n\(time.suffix(3))" : time)
+          .font(.monoSmall)
+          .multilineTextAlignment(.center)
+          .fixedSize()
+          .frame(width: 28)
+          .padding(.vertical, 4)
+      } else {
+        Text(time).font(.mono).padding(.horizontal, 4)
+      }
+    }
+    .accessibilityLabel("Recording time")
+    .accessibilityValue(time)
+  }
+}
+
+/// What shows beside the capsule: a problem until it is dismissed, and the latest transcript text.
+struct HUDMessages: View {
+  let state: HUDState
+  let resize: (CGSize) -> Void
+
+  var body: some View {
+    VStack(spacing: 8) {
+      if !state.isDragging {
+        if let problem = state.model.problem { ProblemLine(problem: problem, model: state.model) }
+        if state.isOpen, let latestText {
+          Text(latestText)
+            .font(.bodySmall)
+            .foregroundStyle(Color.onSurfaceMuted)
+            .frame(width: 190, alignment: .leading)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(Color.surfaceCard, in: .rect(cornerRadius: Radius.medium))
+            .overlay {
+              RoundedRectangle(cornerRadius: Radius.medium).strokeBorder(Color.outline)
             }
-          }
-          .buttonStyle(ControlButtonStyle(kind: .inset))
-          .disabled(model.phase != .idle)
-          ScreenshotButton(model: model)
         }
       }
     }
-    .imageScale(.large)
-    .padding(8)
-    .background {
-      Capsule().fill(Color.surfaceCard).shadow(color: .black.opacity(0.18), radius: 12, y: 4)
-    }
-    .overlay { Capsule().strokeBorder(Color.outline) }
+    .fixedSize()
+    .onGeometryChange(for: CGSize.self, of: \.size, action: resize)
+    .foregroundStyle(Color.onSurface)
+    .tint(Color.accent)
+  }
+
+  private var latestText: String? {
+    guard
+      case .transcript(let text)? = state.model.recordingCapture?.entries
+        .last(where: \.isTranscript)?.content
+    else { return nil }
+    return text.ending(maxLength: 80)
+  }
+}
+
+extension String {
+  /// The last whole words, about three lines of the HUD's panel. `truncationMode` cuts only the last
+  /// line of a text, and keeps its start.
+  func ending(maxLength: Int) -> String {
+    guard count > maxLength else { return self }
+    let end = suffix(maxLength)
+    return "…" + (end.firstIndex(of: " ").map { end[end.index(after: $0)...] } ?? end)
   }
 }
 
@@ -140,63 +234,60 @@ private struct ProblemLine: View {
     .padding(.leading, 16)
     .padding(.trailing, 4)
     .padding(.vertical, 8)
-    .background {
-      Capsule().fill(Color.surfaceCard).shadow(color: .black.opacity(0.18), radius: 12, y: 4)
-    }
-    .overlay { Capsule().strokeBorder(Color.outlineStrong) }
+    .background(Color.surfaceCard, in: .capsule)
+    .capsuleBorder(.outlineStrong)
   }
 }
 
-private struct RecordingHUD: View {
+private struct RecordButton: View {
   let model: CaptureModel
   @Environment(GlobalHotkeys.self) private var hotkeys
-  @State private var hasJustStarred = false
 
   var body: some View {
-    HStack(spacing: 16) {
-      RecordingControls(model: model)
-      Rectangle().fill(Color.outline).frame(width: 1, height: 18)
-      Group {
-        if let text = latestText {
-          Text(text).foregroundStyle(Color.onSurface)
-        } else {
-          Text("Listening…").foregroundStyle(Color.onSurfaceMuted)
-        }
-      }
-      .font(.bodySmall)
-      .lineLimit(1)
-      .truncationMode(.head)
-      .frame(width: 246, alignment: .leading)
-      HStack(spacing: 8) {
-        Button {
-          model.star()
-        } label: {
-          Image(systemName: hasJustStarred ? "star.fill" : "star")
-            .foregroundStyle(hasJustStarred ? Color.accent : Color.onSurface)
-            .accessibilityLabel("Star this moment")
-        }
-        .buttonStyle(IconButtonStyle())
-        .help(hotkeys.tooltip("Star this moment", for: .star))
-        ScreenshotButton(model: model)
-      }
+    Button {
+      Task { await model.record() }
+    } label: {
+      Circle().fill(Color.recording).frame(width: 11, height: 11).accessibilityLabel("Record")
     }
-    .task(id: stars) {
-      guard stars > 0 else { return }
-      hasJustStarred = true
-      AccessibilityNotification.Announcement("Starred").post()
-      guard (try? await Task.sleep(for: .seconds(2))) != nil else { return }
-      hasJustStarred = false
-    }
+    .buttonStyle(IconButtonStyle())
+    .disabled(model.phase != .idle)
+    .help(hotkeys.tooltip("Record", for: .record))
   }
+}
 
-  private var entries: [Entry] { model.recordingCapture?.entries ?? [] }
-  private var stars: Int { entries.count { $0.content == .star } }
+private struct StopButton: View {
+  let model: CaptureModel
+  @Environment(GlobalHotkeys.self) private var hotkeys
 
-  private var latestText: String? {
-    guard case .transcript(let text)? = entries.last(where: \.isTranscript)?.content else {
-      return nil
+  var body: some View {
+    Button {
+      Task { await model.stop() }
+    } label: {
+      RoundedRectangle(cornerRadius: 3)
+        .fill(Color.recording)
+        .frame(width: 11, height: 11)
+        .accessibilityLabel("Stop")
     }
-    return text
+    .buttonStyle(IconButtonStyle())
+    .help(hotkeys.tooltip("Stop", for: .record))
+  }
+}
+
+private struct StarButton: View {
+  let model: CaptureModel
+  let hasJustStarred: Bool
+  @Environment(GlobalHotkeys.self) private var hotkeys
+
+  var body: some View {
+    Button {
+      model.star()
+    } label: {
+      Image(systemName: hasJustStarred ? "star.fill" : "star")
+        .foregroundStyle(hasJustStarred ? Color.accent : Color.onSurface)
+        .accessibilityLabel("Star this moment")
+    }
+    .buttonStyle(IconButtonStyle())
+    .help(hotkeys.tooltip("Star this moment", for: .star))
   }
 }
 

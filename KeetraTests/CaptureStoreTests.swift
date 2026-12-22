@@ -78,6 +78,44 @@ struct CaptureStoreTests {
     #expect(saved == listed.markdown())
   }
 
+  /// One that was cut off by a crash has no `entries.json` yet, and a `capture.md` alone counts as damage.
+  @Test(arguments: [false, true])
+  func aNameIsSavedAndChangesNoOtherContent(hasEntries: Bool) async throws {
+    var capture = try store.create(startedAt: startedAt)
+    try store.finish(capture, duration: 2)
+    if hasEntries {
+      capture.entries = try store.saveTranscript(
+        [Entry(time: 1, content: .transcript(text: "Final."))], to: capture)
+    }
+
+    try store.rename(capture, to: "Checkout bug")
+
+    let listed = try #require(try await store.captures().first)
+    #expect(listed.id == capture.id && listed.damagedFiles.isEmpty)
+    #expect(listed.name == "Checkout bug" && listed.duration == 2)
+    #expect(listed.startedAt == startedAt && listed.entries == capture.entries)
+    #expect(listed.rawTranscript == capture.entries)
+    let markdown = try String(
+      contentsOf: capture.folder.appending(path: "capture.md"), encoding: .utf8)
+    #expect(markdown == listed.markdown() && markdown.hasPrefix("# Checkout bug\n"))
+  }
+
+  @Test(arguments: ["capture.json", "entries.json"])
+  func aNameThatCannotBeSavedLeavesTheMarkdownAsItWas(locked: String) throws {
+    let capture = try store.create(startedAt: startedAt)
+    _ = try store.add(Entry(time: 1, content: .star), to: capture)
+    let markdown = capture.folder.appending(path: "capture.md")
+    let before = try Data(contentsOf: markdown)
+    let file = capture.folder.appending(path: locked).path
+    try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: file)
+    defer {
+      try? FileManager.default.setAttributes([.immutable: false], ofItemAtPath: file)
+    }
+
+    #expect(throws: (any Error).self) { try store.rename(capture, to: "Checkout bug") }
+    #expect(try Data(contentsOf: markdown) == before)
+  }
+
   @Test func finishingKeepsEntries() async throws {
     let capture = try store.create(startedAt: startedAt)
     _ = try store.add(Entry(time: 1, content: .note(text: "a")), to: capture)

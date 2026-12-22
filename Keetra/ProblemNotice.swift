@@ -57,6 +57,8 @@ extension CaptureModel.Problem {
     case .cannotAddFiles(let reasons):
       reasons.count == 1 ? "A file wasn't added" : "\(reasons.count) files weren't added"
     case .cannotExport: "The folder wasn't exported"
+    case .cannotRename: "The name wasn't saved"
+    case .cannotMoveToTrash: "The capture wasn't moved to the Trash"
     case .permissionRefused(.screenRecording): "Keetra can't take screenshots"
     case .cannotAddScreenshot: "Your screenshot wasn't added"
     case .cannotStar: "The star wasn't added"
@@ -118,6 +120,14 @@ extension CaptureModel.Problem {
     case .cannotAddFiles(let reasons):
       (reasons + ["The rest of the capture is kept."]).joined(separator: "\n")
     case .cannotExport(let reason): "\(reason) The capture itself is unchanged."
+    case .cannotRename(.damagedFile):
+      """
+      A file in the capture's folder is missing, damaged or locked. Restore it from a backup, then \
+      rename the capture again.
+      """
+    case .cannotRename(.cannotWrite):
+      "Check that your disk has free space, then rename the capture again."
+    case .cannotMoveToTrash(let reason): "\(reason) It is still in your list."
     case .permissionRefused(.screenRecording):
       """
       Turn on Keetra in Screen & System Audio Recording settings. If this message is still here \
@@ -134,20 +144,22 @@ extension CaptureModel.Problem {
       """
       A shortcut in System Settings › Keyboard › Keyboard Shortcuts already uses \
       \(byTheMac.map(\.label).formatted(.list(type: .and))). Turn it off, or change the hotkey in \
-      Keetra › Settings › Hotkeys. Until then, use the buttons in the floating bar.
+      Keetra › Settings › Hotkeys. Until then, use the buttons that open from the \
+      line at the edge of your screen.
       """
     case .hotkeysTaken([], let byAnotherApp) where byAnotherApp.count == 1:
       """
       Another app already uses \(byAnotherApp[0].label). Quit that app or change its shortcut, and \
       Keetra's works within about 10 seconds. Or change the hotkey in Keetra › Settings › Hotkeys. \
-      Until then, use the buttons in the floating bar.
+      Until then, use the buttons that open from the line at the edge of your screen.
       """
     case .hotkeysTaken([], let byAnotherApp):
       """
       One or more other apps already use \
       \(byAnotherApp.map(\.label).formatted(.list(type: .and))). Quit them or change their \
       shortcuts, and each hotkey works in Keetra within about 10 seconds of becoming free. Or change \
-      the hotkeys in Keetra › Settings › Hotkeys. Until then, use the buttons in the floating bar.
+      the hotkeys in Keetra › Settings › Hotkeys. Until then, use the buttons that open from \
+      the line at the edge of your screen.
       """
     case .hotkeysTaken(let byTheMac, let byAnotherApp):
       """

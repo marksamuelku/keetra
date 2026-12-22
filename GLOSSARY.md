@@ -14,7 +14,7 @@ meaning changes. Alphabetical.
 | Entry | One item in a timeline: transcript text, a screenshot, a file or a typed note. | event, block |
 | Export folder | Saving a copy of a capture's folder somewhere else. | share |
 | Final pass | The transcription of the whole recording after it stops, which replaces the chunks. | cleanup, reprocessing |
-| HUD | The horizontal floating bar at the bottom centre of the active display. | overlay, widget, pill |
+| HUD | The thin line at an edge of the active display that opens into a small capsule of buttons. | overlay, widget, pill |
 | Pending transcript | A recording that has stopped and waits for its final pass, such as while the model isn't ready. Its audio is only in memory. | queued, processing |
 | Permission helper | The panel beside System Settings that holds a tile of Keetra to drag into a permission's list. | drag panel, onboarding |
 | Raw transcript | The final pass's output, kept unchanged when the user edits the text. | original, backup |

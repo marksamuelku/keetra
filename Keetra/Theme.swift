@@ -55,6 +55,8 @@ extension Font {
   static let actionText = Font.custom("Geist-Medium", fixedSize: 13)
   static let labelText = Font.custom("Geist-Medium", fixedSize: 12)
   static let mono = Font.custom("GeistMono-Regular", fixedSize: 12)
+  /// For the timer in the vertical HUD.
+  static let monoSmall = Font.custom("GeistMono-Regular", fixedSize: 11)
   static let timer = Font.custom("GeistMono-Regular", fixedSize: 13)
   /// Geist has no glyphs for ⌃, ⌥ and ⌘.
   static let keys = Font.system(size: 12, design: .monospaced)
@@ -92,7 +94,7 @@ struct ControlButtonStyle: ButtonStyle {
     case primary, secondary
     /// Without a fill or a border, for actions in a row.
     case toolbar
-    /// A capsule on the HUD or the recording bar.
+    /// A capsule on the recording bar.
     case inset
     case hotkeyRecorder
     case microphone

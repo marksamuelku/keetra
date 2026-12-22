@@ -14,6 +14,7 @@ actor FakeRecognizer: SpeechRecognizer {
   private var failingLoads: Int
   private var failingPasses: Int
   private var holdsLiveText: Bool
+  private var holdsPasses = false
 
   init(
     isDownloaded: Bool = true, failingLoads: Int = 0, failingPasses: Int = 0,
@@ -37,7 +38,8 @@ actor FakeRecognizer: SpeechRecognizer {
 
   func unload() { isLoaded = false }
 
-  func transcribe(_ samples: [Float]) throws -> [WordTiming] {
+  func transcribe(_ samples: [Float]) async throws -> [WordTiming] {
+    while holdsPasses { try await Task.sleep(for: .milliseconds(5)) }
     if failingPasses > 0 {
       failingPasses -= 1
       throw Failure()
@@ -45,6 +47,8 @@ actor FakeRecognizer: SpeechRecognizer {
     return [WordTiming(word: "Final.", startTime: 1, endTime: 2)]
   }
 
+  func holdPasses() { holdsPasses = true }
+  func releasePasses() { holdsPasses = false }
   func releaseLiveText() { holdsLiveText = false }
 
   func follow(_ audio: RecordedAudio, onUpdate: @escaping @MainActor ([WordTiming]) -> Void) async {
