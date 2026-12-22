@@ -174,7 +174,7 @@ person cancels, the update waits and is installed after the next quit, and Keetr
 (`docs/decisions/0016-releases-follow-slashie.md`).
 
 **The quit question.** The main window asks through SwiftUI's own dialog. SwiftUI skips it while the
-window is on another Space, and then the app delegate asks the same in an alert.
+window is on another Space, and then the app delegate asks the same in a panel.
 
 **Search.** Every time the list changes, the index is brought in line with it: only the captures
 whose text changed are written. Typing runs a query on each change. SQLite checks the whole file when

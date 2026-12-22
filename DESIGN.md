@@ -282,6 +282,9 @@ Both show "Paper stack": a voice note with three level bars, on top of another p
   - Try It: a row per hotkey with its keys in mono, and a circle that becomes a filled check mark once
     the hotkey has done something. A hotkey that is cleared or used elsewhere is left out. The model
     status is under them, as on Welcome.
+- **Quit question:** the main window asks in a system dialog. While that window is on another Space, a
+  400 pt wide panel on `surface-card` asks the same, over full-screen apps too: the question in `title`,
+  what is lost in `body-sm`, then the quit button and "Cancel", which is the primary one. Escape cancels.
 - **Hotkey recorder:** a capsule with the `button-record` colours at the trailing end of the row.
   It shows the keys in system mono, or "Record hotkey" when there are none. A click turns it
   into "Type hotkey…" with a

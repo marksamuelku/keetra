@@ -1,4 +1,4 @@
-import AppKit
+import SwiftUI
 
 /// What Keetra asks before a quit loses audio or text.
 extension CaptureModel {
@@ -36,15 +36,64 @@ extension CaptureModel {
       + (hasUnsavedText ? ", and text that Keetra couldn't save can be lost." : ".")
   }
 
-  /// Asks in an alert of its own, which shows on every desktop. Bringing the window's Space forward
-  /// instead doesn't work for a quit from outside Keetra, such as from the Dock: macOS can refuse it.
+  /// Asks in a panel of its own. Bringing the window's Space forward instead doesn't work for a quit
+  /// from outside Keetra, such as from the Dock: macOS can refuse it.
   func confirmsQuitOnThisSpace() -> Bool {
-    let alert = NSAlert()
-    alert.messageText = quitQuestion
-    alert.informativeText = quitMessage
-    alert.addButton(withTitle: "Cancel")
-    alert.addButton(withTitle: quitButton).hasDestructiveAction = true
-    alert.window.collectionBehavior = .canJoinAllSpaces
-    return alert.runModal() == .alertSecondButtonReturn
+    let panel = QuitPanel(model: self)
+    defer { panel.orderOut(nil) }
+    panel.orderFrontRegardless()
+    return NSApp.runModal(for: panel) == .OK
+  }
+}
+
+/// Shows on every Space. macOS keeps an `NSAlert` hidden while another app is full screen, whatever its
+/// level and collection behaviour: only a panel that is non-activating from the start shows there.
+private final class QuitPanel: NSPanel {
+  init(model: CaptureModel) {
+    super.init(
+      contentRect: .zero, styleMask: [.titled, .fullSizeContentView, .nonactivatingPanel],
+      backing: .buffered, defer: false)
+    // Hidden, but VoiceOver reads it.
+    title = model.quitQuestion
+    titleVisibility = .hidden
+    titlebarAppearsTransparent = true
+    isFloatingPanel = true
+    hidesOnDeactivate = false
+    collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+    let content = NSHostingView(rootView: QuitQuestion(model: model))
+    // Or the hidden title bar adds its height.
+    content.safeAreaRegions = []
+    contentView = content
+    setContentSize(content.fittingSize)
+    center()
+  }
+
+  override var canBecomeKey: Bool { true }
+}
+
+private struct QuitQuestion: View {
+  let model: CaptureModel
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 8) {
+      Text(model.quitQuestion).font(.titleText)
+      Text(model.quitMessage)
+        .font(.bodySmall)
+        .foregroundStyle(Color.onSurfaceMuted)
+        .fixedSize(horizontal: false, vertical: true)
+      HStack(spacing: 8) {
+        Spacer()
+        Button(model.quitButton) { NSApp.stopModal(withCode: .OK) }
+          .buttonStyle(ControlButtonStyle(kind: .secondary))
+        Button("Cancel") { NSApp.stopModal(withCode: .cancel) }
+          .buttonStyle(ControlButtonStyle(kind: .primary))
+          .keyboardShortcut(.cancelAction)
+      }
+      .padding(.top, 8)
+    }
+    .padding(24)
+    .frame(width: 400)
+    .foregroundStyle(Color.onSurface)
+    .background(Color.surfaceCard)
   }
 }
