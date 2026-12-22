@@ -1554,6 +1554,16 @@ struct CaptureModelTests {
     }
   }
 
+  @Test func aCaptureWhoseFolderIsGoneLeavesTheList() async throws {
+    let model = try await modelWithOpenCapture()
+    let capture = try #require(model.selectedCapture)
+    try FileManager.default.removeItem(at: capture.folder)
+
+    await model.moveToTrash(capture.id)
+
+    #expect(model.captures.isEmpty && model.selection == nil && model.problem == nil)
+  }
+
   @Test func aCaptureDeletedBeforeItsFinalPassIsLetGo() async throws {
     let model = model(FakeRecognizer(failingPasses: 1), microphone: FakeMicrophone())
     await model.load()

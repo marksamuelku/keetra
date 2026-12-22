@@ -693,7 +693,7 @@ final class CaptureModel {
   }
 
   /// Moves the capture's whole folder to the Trash, and lets go of the audio of one that waits for its
-  /// final pass. Returns where the folder is now, or nil when it stays.
+  /// final pass. Returns where the folder is now, or nil when it wasn't moved.
   @discardableResult
   func moveToTrash(_ id: Capture.ID) async -> URL? {
     problem = nil
@@ -703,6 +703,9 @@ final class CaptureModel {
     let trashed: URL?
     do {
       trashed = try store.moveToTrash(capture)
+    } catch CocoaError.fileNoSuchFile {
+      // Already deleted, in Finder for example.
+      trashed = nil
     } catch {
       logger.error("Couldn't move a capture to the Trash: \(error)")
       problem = .cannotMoveToTrash(error.localizedDescription)
