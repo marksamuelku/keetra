@@ -127,8 +127,12 @@ jobs:
           "$RUNNER_TEMP/dmgbuild/bin/pip" install --quiet --require-hashes --no-deps \
             -r .github/dmgbuild-requirements.txt
           "$RUNNER_TEMP/dmgbuild/bin/dmgbuild" -s design/dmg/dmg.json Keetra Keetra.dmg
-          codesign --sign "$IDENTITY" --keychain "$KEYCHAIN" --timestamp Keetra.dmg
-          codesign --verify --strict Keetra.dmg
+          # macOS won't open a downloaded image that carries our self-signed signature
+          # (docs/decisions/0017-unsigned-disk-image.md).
+          if codesign --display Keetra.dmg; then
+            echo "::error::Keetra.dmg is signed, so macOS would refuse to open it. Nothing was published."
+            exit 1
+          fi
           # The copy a person drags out must still pass: Finder info set on the bundle breaks it.
           hdiutil attach -nobrowse -readonly -mountpoint "$RUNNER_TEMP/dmg" Keetra.dmg
           codesign --verify --strict --deep -R .github/release-requirement.txt "$RUNNER_TEMP/dmg/Keetra.app"
