@@ -57,10 +57,17 @@ struct CaptureList: View {
             isRecording: capture.id == model.recordingCapture?.id
           )
           .contextMenu {
-            if capture.id != model.recordingCapture?.id {
+            let isSaved = capture.id != model.recordingCapture?.id
+            if isSaved {
               Button("Rename…") { model.startRename(of: capture) }
-                .disabled(!capture.damagedFiles.isEmpty)
-              Button("Move to Trash…") { askToMoveToTrash(capture) }
+                .disabled(!model.canRename(capture))
+            }
+            Button("Show in Finder") {
+              if !NSWorkspace.shared.open(capture.folder) { NSSound.beep() }
+            }
+            if isSaved {
+              Button("Move to Trash…") { model.askToMoveToTrash(capture) }
+                .disabled(model.waitingForTrash.contains(capture.id))
             }
           }
         }
@@ -84,6 +91,10 @@ struct CaptureList: View {
         scroll.scrollTo(Self.noMatches, anchor: .top)
       }
     }
+    // The menu bar can rename a capture whose row is out of view, and the name field is in the row.
+    .onChange(of: model.renaming) {
+      if let renaming = model.renaming { scroll.scrollTo(renaming) }
+    }
   }
 
   private var recordButton: some View {
@@ -101,23 +112,6 @@ struct CaptureList: View {
     }
     .buttonStyle(ControlButtonStyle(kind: .secondary))
     .disabled(model.phase != .idle)
-  }
-
-  /// Not SwiftUI's alert: while its sheet closes, `MainView` would take it for the quit dialog.
-  private func askToMoveToTrash(_ capture: Capture) {
-    let alert = NSAlert()
-    alert.messageText = "Move “\(capture.excerpt.heading)” to the Trash?"
-    alert.informativeText = "Its transcript, notes, screenshots and files go with it."
-    if model.transcriptStep(of: capture) != nil {
-      alert.informativeText += """
-         Its final transcript isn't done and won't be made. Keetra doesn't save audio, so the \
-        recording itself is lost.
-        """
-    }
-    alert.addCancelButton()
-    alert.addButton(withTitle: "Move to Trash").hasDestructiveAction = true
-    guard alert.runModal() == .alertSecondButtonReturn else { return }
-    Task { await model.moveToTrash(capture.id) }
   }
 
   private static let noMatches = "no matches"
@@ -148,6 +142,8 @@ private struct SearchField: View {
       .accessibilityLabel("Search captures")
       .font(.bodySmall)
       .focused($isFocused)
+      .focusedValue(\.isTyping, true)
+      .focusedSceneValue(\.searchField, $isFocused)
       .onKeyPress(.escape) {
         if text.isEmpty { return .ignored }
         text = ""
@@ -190,14 +186,14 @@ private struct SearchFailure: View {
     .fixedSize(horizontal: false, vertical: true)
   }
 }
-  let words: SearchWords
 
 private struct CaptureRow: View {
-  @State private var isScreenshotUnreadable = false
   let model: CaptureModel
   let capture: Capture
+  let words: SearchWords
   let isSelected: Bool
   let isRecording: Bool
+  @State private var isScreenshotUnreadable = false
 
   var body: some View {
     let excerpt = capture.excerpt
@@ -273,6 +269,7 @@ private struct NameField: View {
       .textFieldStyle(.plain)
       .accessibilityLabel("Name")
       .focused($isFocused)
+      .focusedValue(\.isTyping, true)
       .onSubmit(model.finishRename)
       .onExitCommand(perform: model.cancelRename)
       .onChange(of: isFocused) { if !isFocused { model.finishRename() } }

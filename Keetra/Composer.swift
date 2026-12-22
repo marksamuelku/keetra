@@ -102,6 +102,7 @@ struct Composer: View {
       .font(.bodyText)
       .lineLimit(1...8)
       .focused($isFieldFocused)
+      .focusedValue(\.isTyping, true)
       .onSubmit(addNote)
       .onExitCommand(perform: model.isRecording ? { isWritingWhileRecording = false } : nil)
       // In recording, as high as Add note beside it.

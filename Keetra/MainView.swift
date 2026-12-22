@@ -27,6 +27,7 @@ struct MainView: View {
     .frame(minWidth: 681, minHeight: 400)
     .foregroundStyle(Color.onSurface)
     .tint(Color.accent)
+    .focusedSceneValue(\.takesCommands, screenshot == nil && !model.isFilePanelOpen)
     .environment(\.openScreenshot, $screenshot)
     .environment(\.focusedScreenshot, $focusedScreenshot)
     .overlay {

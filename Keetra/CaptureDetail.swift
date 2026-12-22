@@ -226,17 +226,17 @@ private struct CaptureActions: View {
       .disabled(!canCopy)
     }
     .fixedSize()
+    .focusedSceneValue(
+      \.openCapture,
+      OpenCapture(
+        capture: capture, copy: canCopy ? { copy() } : nil, export: canExport ? { export() } : nil)
+    )
     .task(id: finished) {
       guard finished != nil, (try? await Task.sleep(for: .seconds(2))) != nil else { return }
       finished = nil
     }
   }
 
-  private func show(_ action: Action, announcement: String) {
-    finished = action
-    AccessibilityNotification.Announcement(announcement).post()
-  }
-}
   private func export() {
     let panel = NSOpenPanel()
     panel.canChooseFiles = false
@@ -259,11 +259,17 @@ private struct CaptureActions: View {
     show(.copied, announcement: "Copied")
   }
 
+  private func show(_ action: Action, announcement: String) {
+    finished = action
+    AccessibilityNotification.Announcement(announcement).post()
+  }
+}
 
 struct Thumbnail: View {
   let image: URL
   let maxSize: CGSize
   let radius: CGFloat
+  @Binding var isUnreadable: Bool
 
   var body: some View {
     FittedLayout(maxSize: maxSize) {
@@ -322,7 +328,6 @@ struct Thumbnail: View {
 private struct FittedLayout: Layout {
   let maxSize: CGSize
 
-  @Binding var isUnreadable: Bool
   func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
     subviews[0].sizeThatFits(
       ProposedViewSize(
@@ -341,6 +346,7 @@ private struct EntryRow: View {
   let model: CaptureModel
   let capture: Capture
   let entry: Entry
+  let words: SearchWords
   let screenshots: [URL]
   let screenshotIndex: Int?
   let hasJustArrived: Bool
@@ -366,6 +372,7 @@ private struct EntryRow: View {
         } else {
           Text(words.marked(in: text))
             .foregroundStyle(hasJustArrived ? Color.accent : Color.onSurface)
+            .textSelection(.enabled)
         }
       }
       .font(.bodyText)
@@ -379,6 +386,7 @@ private struct EntryRow: View {
         Text(words.marked(in: text))
           .font(.bodyText)
           .lineSpacing(bodyLineSpacing)
+          .textSelection(.enabled)
       }
       .padding(.horizontal, 15)
       .padding(.vertical, 12)
@@ -404,7 +412,6 @@ private struct EntryRow: View {
       : AnyLayout(HStackLayout(spacing: 16))
     return layout {
       if let screenshotIndex {
-  let words: SearchWords
         ScreenshotThumbnail(
           capture: capture.id, screenshots: screenshots, index: screenshotIndex)
       }
@@ -423,10 +430,10 @@ private struct TranscriptText: View {
   let capture: Capture
   let time: TimeInterval
   let text: String
+  let words: SearchWords
   @State private var editor = LineEditor()
   @State private var isHovered = false
   @FocusState private var isFocused: Bool
-            .textSelection(.enabled)
 
   var body: some View {
     if isEditing {
@@ -440,7 +447,6 @@ private struct TranscriptText: View {
             // Enough of its own lower lines to reach the last one, or clicks there would miss it.
             // It counts 19 pt for a line, and a single line is half a point higher.
             field.lineLimit(Int(((room.size.height - 1) / 19).rounded(.up))...)
-          .textSelection(.enabled)
           }
         }
         // Outside the text's frame, so the text doesn't move when editing starts.
@@ -465,6 +471,10 @@ private struct TranscriptText: View {
       .onHover { isHovered = $0 }
       .accessibilityHint("Edits the text")
       .contextMenu {
+        Button("Copy") {
+          NSPasteboard.general.clearContents()
+          NSPasteboard.general.setString(text, forType: .string)
+        }
         if text != model.rawText(at: time, in: capture) {
           Button("Restore Raw Text") { model.restoreRawText(at: time, in: capture) }
         }
@@ -477,6 +487,7 @@ private struct TranscriptText: View {
       .textFieldStyle(.plain)
       .accessibilityLabel("Transcript text")
       .focused($isFocused)
+      .focusedValue(\.isTyping, true)
       .onSubmit(submit)
       // Return and the keypad's Enter. Left to AppKit, they select all of the text, and after a
       // failed save the next key would replace it.
@@ -484,7 +495,6 @@ private struct TranscriptText: View {
         // Option-Return adds a line, and an input method takes Return for the text it composes.
         guard !press.modifiers.contains(.option), editor.textView?.hasMarkedText() != true else {
           return .ignored
-  let words: SearchWords
         }
         submit()
         return .handled
@@ -525,10 +535,6 @@ private struct TranscriptText: View {
     DispatchQueue.main.async {
       isFocused = true
     }
-        Button("Copy") {
-          NSPasteboard.general.clearContents()
-          NSPasteboard.general.setString(text, forType: .string)
-        }
   }
 
   private func submit() {
@@ -582,8 +588,10 @@ private struct FileChip: View {
   let file: URL
   /// A folder has none.
   let size: String?
+  let words: SearchWords
 
   var body: some View {
+    let name = file.lastPathComponent
     Label {
       HStack(spacing: 8) {
         Text(words.marked(in: name)).lineLimit(1).truncationMode(.middle).help(name)
@@ -597,10 +605,6 @@ private struct FileChip: View {
     .padding(.vertical, 8)
     .background(Color.surface, in: .rect(cornerRadius: Radius.medium))
     .overlay { RoundedRectangle(cornerRadius: Radius.medium).strokeBorder(Color.outline) }
-  }
-}
-  let words: SearchWords
-    let name = file.lastPathComponent
     .contentShape([.interaction, .focusEffect], .rect(cornerRadius: Radius.medium))
     .focusable()
     .onTapGesture(count: 2, perform: open)
@@ -624,3 +628,5 @@ private struct FileChip: View {
   /// Beeps when the file was moved or deleted in Finder.
   private func open() {
     if !NSWorkspace.shared.open(file) { NSSound.beep() }
+  }
+}
