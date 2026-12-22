@@ -428,6 +428,30 @@ struct CaptureStoreTests {
     #expect(attributes[.immutable] as? Bool == true)
   }
 
+  @Test func aFullDiskIsReportedByTheFilesOwnName() async throws {
+    let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    let volume = folder.appending(path: "volume")
+    try FileManager.default.createDirectory(at: volume, withIntermediateDirectories: true)
+    let image = folder.appending(path: "small.dmg").path
+    try run("/usr/bin/hdiutil", "create", "-quiet", "-size", "4m", "-fs", "HFS+", image)
+    try run(
+      "/usr/bin/hdiutil", "attach", "-quiet", "-nobrowse", "-mountpoint", volume.path, image)
+    defer { try? run("/usr/bin/hdiutil", "detach", "-quiet", "-force", volume.path) }
+    let store = CaptureStore(root: volume.appending(path: "Captures"))
+    let capture = try store.create(startedAt: startedAt)
+    let file = try source("plan.txt", String(repeating: "a", count: 8_000_000))
+
+    let error = await #expect(throws: CocoaError.self) {
+      try await store.copyFile(file, into: capture)
+    }
+
+    #expect(error?.code == .fileWriteOutOfSpace)
+    let message = try #require(error).localizedDescription
+    #expect(message.contains("“plan.txt”") && !message.contains(/[0-9A-F]{8}-/))
+    let copying = store.root.appending(path: ".copying")
+    #expect(try FileManager.default.contentsOfDirectory(atPath: copying.path).isEmpty)
+  }
+
   @Test func aCopyOfAnAppendOnlyFileCanBeDeleted() async throws {
     let capture = try store.create(startedAt: startedAt)
     let file = try source("log.txt", "one")

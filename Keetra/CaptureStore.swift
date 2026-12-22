@@ -273,15 +273,21 @@ struct CaptureStore: Sendable {
   /// Copies outside the capture first, so a copy cut off by a quit or a crash is never in an export.
   private func copyWhole(_ source: URL, into directory: URL) throws -> URL {
     let staging = copyingFolder.appending(path: UUID().uuidString)
-    try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
-    let lock = try FileHandle.copyingLock(on: staging)
-    defer {
-      try? removeProtection(from: staging)
-      try? FileManager.default.removeItem(at: staging)
-      try? lock.close()
+    do {
+      try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
+      let lock = try FileHandle.copyingLock(on: staging)
+      defer {
+        try? removeProtection(from: staging)
+        try? FileManager.default.removeItem(at: staging)
+        try? lock.close()
+      }
+      let partial = staging.appending(path: source.lastPathComponent)
+      return try copy(source, into: directory, by: partial) { try removeProtection(from: partial) }
+    } catch CocoaError.fileWriteOutOfSpace {
+      // The system's own error names the hidden folder.
+      let file = directory.appending(path: source.lastPathComponent)
+      throw CocoaError(.fileWriteOutOfSpace, userInfo: [NSFilePathErrorKey: file.path])
     }
-    let partial = staging.appending(path: source.lastPathComponent)
-    return try copy(source, into: directory, by: partial) { try removeProtection(from: partial) }
   }
 
   /// Deletes what a quit or crash left of files that were being added. It can take seconds.
