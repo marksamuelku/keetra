@@ -375,6 +375,7 @@ final class CaptureModel {
     do {
       // A capture that waits for its final pass keeps its old name, which the pass looks for.
       let kept = try store.folderNames().union(pending.map(\.capture.id))
+      var edit = transcriptEdit
       listed = try listed.compactMap { capture in
         if kept.contains(capture.id) { return capture }
         guard let place = capture.place, let folder = try store.folder(at: place) else {
@@ -382,8 +383,12 @@ final class CaptureModel {
         }
         var renamed = capture
         renamed.folder = folder
+        if let open = edit, open.capture == capture.id {
+          edit = TranscriptEdit(capture: renamed.id, time: open.time)
+        }
         return renamed
       }
+      transcriptEdit = edit
     } catch {
       logger.error("Couldn't look for renamed and deleted captures: \(error)")
     }

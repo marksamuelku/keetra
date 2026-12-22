@@ -713,13 +713,19 @@ struct CaptureModelTests {
   @Test func stopKeepsACaptureRenamedInFinder() async throws {
     let (model, capture) = try await modelWithTranscript()
     let renamed = store.root.appending(path: "Renamed in Finder")
+    let recording = Task { await model.record() }
+    while model.quitRisk != .endOfRecording { try await Task.sleep(for: .milliseconds(5)) }
+    correct(capture, in: model)
     try FileManager.default.moveItem(at: capture.folder, to: renamed)
 
-    try await recordCapture(with: model)
+    await model.stop()
+    await recording.value
 
     #expect(model.captures.count == 2)
+    // Stop opens the new capture, which saves the correction.
+    #expect(model.transcriptEdit == nil && model.problem == nil)
     let listed = try #require(model.captures.first { $0.id == "Renamed in Finder" })
-    #expect(listed.entries == [final] && listed.rawTranscript == [final])
+    #expect(listed.entries == [corrected] && listed.rawTranscript == [final])
     model.selection = listed.id
     #expect(model.addNote("a"))
     #expect(try contents(of: renamed).contains("capture.md"))
