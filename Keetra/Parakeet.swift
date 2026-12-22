@@ -54,10 +54,12 @@ actor Parakeet: SpeechRecognizer {
   func load(progress: @escaping @Sendable (Double?) -> Void) async throws {
     try FileManager.default.createDirectory(at: ownModels, withIntermediateDirectories: true)
     if !isDownloaded, !FileManager.default.fileExists(atPath: ownModel.path) {
-      // Apps with a FluidAudio from before 0.14 keep the model under this name. A copied link would
-      // make a later download write into their folder.
-      let older = sharedModels.appending(path: "\(Self.name)-coreml").resolvingSymlinksInPath()
-      try? FileManager.default.copyItem(at: older, to: ownModel)
+      // Apps with a FluidAudio from before 0.14 keep the model under this name. FileManager would copy
+      // links as links, and a later download would write through them into the other app's folder.
+      let older = sharedModels.appending(path: "\(Self.name)-coreml")
+      try? Process.run(
+        URL(filePath: "/bin/cp"), arguments: ["-RLc", older.path, ownModel.path]
+      ).waitUntilExit()
     }
     loaded = readFromDisk(progress: progress)
     if loaded == nil {
@@ -79,6 +81,8 @@ actor Parakeet: SpeechRecognizer {
         return (models, AsrManager(models: models))
       } catch {
         logger.error("The speech model on disk doesn't load: \(error)")
+        // A download skips a damaged file that has the right size.
+        if model == ownModel { try? FileManager.default.removeItem(at: model) }
       }
     }
     return nil

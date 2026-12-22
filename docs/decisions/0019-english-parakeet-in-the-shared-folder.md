@@ -65,8 +65,12 @@ can't be moved there, because the folder is read-only or on another disk, Keetra
 
 **A model with FluidAudio's older folder name is copied to `Keetra/Models` and used there.** FluidAudio
 before 0.14 named the folder `parakeet-tdt-0.6b-v2-coreml`, and apps with such a version still do. On APFS
-the copy takes no space. It isn't shared under the new name, because only a load shows whether it is
-damaged.
+the copy takes no space. The copy holds the files behind any links, so a later download can't write through
+one into the other app's folder. It isn't shared under the new name, because only a load shows whether it
+is damaged.
+
+**A model in `Keetra/Models` that doesn't load is deleted.** FluidAudio's download skips a file that has the
+published size, so it would keep a damaged one.
 
 **Keetra never changes a model there that it can't replace with a whole one.** FluidAudio's own `load`
 deletes a model that doesn't load and downloads it again. When that download fails too, such as on a full
@@ -97,7 +101,7 @@ Rejected:
 - An update from 0.1.1 or earlier downloads v2 once, unless it is there. The v3 copy in `Keetra/Models`
   isn't used any more, and stays until the person deletes it.
 - Another app can delete or replace the shared model. Keetra downloads it again at the next load.
-- A quit while the older copy is being copied, on a disk that can't clone files, leaves part of it. Keetra
+- A quit while the older copy is being copied, on a disk that can't clone files, can leave part of it. Keetra
   then downloads the rest, although the older copy is whole.
 - Not measured: what 0002 lists as not measured, and the delays of 5 s and 11 s chunks with v2.
 - Before taking a new FluidAudio version, run `make bench` as 0002 describes, on chapter 5338/284437, and

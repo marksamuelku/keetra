@@ -24,27 +24,36 @@ struct ParakeetTests {
     #expect(try files(in: model) == before)
   }
 
-  @Test func readsACopyUnderTheOlderNameAndDoesNotShareIt() async throws {
+  @Test func dropsACopyOfTheOlderModelThatDoesNotLoad() async throws {
     let older = try makeModel(named: "parakeet-tdt-0.6b-v2-coreml")
     let before = try files(in: older)
     let parakeet = Parakeet(sharedModels: shared, ownModels: own)
     #expect(!parakeet.isDownloaded)
 
-    // The model is only a stand-in that doesn't load, so a download is tried after all.
-    await #expect(throws: URLError.self) { try await parakeet.load { _ in } }
+    await confirmation("a complete copy is read before the download") { isRead in
+      await #expect(throws: URLError.self) { try await parakeet.load { if $0 == nil { isRead() } } }
+    }
 
-    #expect(parakeet.isDownloaded)
+    #expect(!parakeet.isDownloaded)
     #expect(try files(in: older) == before)
     // Nothing that doesn't load gets the name that other apps look for.
     #expect(
       try FileManager.default.contentsOfDirectory(atPath: shared.path) == [older.lastPathComponent])
   }
 
-  @Test func copiesTheFilesAndNotTheLinkWhenTheOlderNameIsALink() async throws {
+  @Test func copiesTheFilesBehindLinks() async throws {
     let target = try makeModel(named: "another-app")
+    // Without its vocabulary the copy isn't read, so it stays for the download to complete.
+    try FileManager.default.removeItem(at: target.appending(path: "parakeet_vocab.json"))
+    let links = shared.appending(path: "links")
+    try FileManager.default.createDirectory(at: links, withIntermediateDirectories: true)
+    for bundle in try FileManager.default.contentsOfDirectory(atPath: target.path) {
+      try FileManager.default.createSymbolicLink(
+        atPath: links.appending(path: bundle).path, withDestinationPath: "../another-app/\(bundle)")
+    }
     try FileManager.default.createSymbolicLink(
       atPath: shared.appending(path: "parakeet-tdt-0.6b-v2-coreml").path,
-      withDestinationPath: target.lastPathComponent)
+      withDestinationPath: "links")
     // An incomplete model under the current name doesn't hide the older one.
     try FileManager.default.createDirectory(
       at: shared.appending(path: "parakeet-tdt-0.6b-v2"), withIntermediateDirectories: true)

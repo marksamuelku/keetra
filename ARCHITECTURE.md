@@ -233,9 +233,9 @@ search is part of the search result, shown under the search field, not a notice.
 one that has FluidAudio's older name into its own folder, and reads it there. When there is none, or no
 model loads, it downloads one into its own folder and moves it to the shared folder once it is whole. A
 download that can't be moved, such as to another disk, is read where it is. A shared model that doesn't
-load stays until a whole one can replace it. macOS prepares the model for each app, which takes about 20
-seconds, and a quit can cut that off. So until the first load has succeeded, Keetra loads a model on disk
-at launch and shows that it is being prepared.
+load stays until a whole one can replace it; one in Keetra's own folder is deleted. macOS prepares the
+model for each app, which takes about 20 seconds, and a quit can cut that off. So until the first load has
+succeeded, Keetra loads a model on disk at launch and shows that it is being prepared.
 
 **Model memory.** `SpeechModel` loads Parakeet for the first user, a recording or a final pass, and
 unloads it 5 minutes after the last one ends.
