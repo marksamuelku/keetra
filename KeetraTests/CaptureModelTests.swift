@@ -189,6 +189,21 @@ struct CaptureModelTests {
     await recording.value
   }
 
+  @Test func aQuietPersonIsNotToldThatTheMicrophoneIsSilent() async throws {
+    let microphone = try MutedMicrophone()
+    let model = model(FakeRecognizer(), microphone: microphone)
+    await model.load()
+    let recording = Task { await model.record() }
+
+    // About -51 dB, where the level bars show nothing.
+    try await microphone.recording.send(seconds: 11, amplitude: 0.004)
+    while model.recordedTime < 11 { try await Task.sleep(for: .milliseconds(5)) }
+
+    #expect(model.levels.allSatisfy { $0 == 0 } && model.problem == nil)
+    await model.stop()
+    await recording.value
+  }
+
   @Test func aNoticeAboutASilentMicrophoneStaysAwayOnceDismissedAndEndsWithTheRecording()
     async throws
   {

@@ -1082,17 +1082,17 @@ final class CaptureModel {
 
   private func followLevels() async {
     guard let recorder = current?.recorder else { return }
-    var canBeSilent = true
+    var hasWarned = false
     do {
       for try await level in recorder.levels {
         levels = (levels + [level]).suffix(Self.levelCount)
         recordedTime = recorder.audio.duration
-        if level > 0 {
-          canBeSilent = false
+        // Not the level, which is also 0 while the person is only quiet.
+        if recorder.audio.hasSound {
           // Only then, or every level would update the views that show a notice.
           if notices.silentMicrophone != nil { notices.silentMicrophone = nil }
-        } else if canBeSilent, recordedTime >= Self.silenceLimit {
-          canBeSilent = false
+        } else if !hasWarned, recordedTime >= Self.silenceLimit {
+          hasWarned = true
           notices.showSilentMicrophone(input: microphone.inputName)
         }
       }

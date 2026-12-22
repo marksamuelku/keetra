@@ -137,8 +137,9 @@ off stays. Then `capture.md` and, last, `entries.json` are written.
 Adding the note deletes the file at once, and clearing the text deletes it at the next quit. A crash loses
 what was typed since the launch.
 
-**Silent microphone.** When every level of a recording's first 10 seconds is 0, a notice names the input.
-The first level above 0 removes it. A microphone that goes silent later isn't noticed.
+**Silent microphone.** When a recording's first 10 seconds have no sound above -80 dB, a notice names the
+input. The first sound above that removes it. The input levels can't tell: they are 0 below -50 dB, and so
+in a quiet room too. A microphone that goes silent later isn't noticed.
 
 **Live text.** While recording, `Parakeet` reads `RecordedAudio` as it grows and FluidAudio
 transcribes it in 3-second chunks. It starts from the beginning, so speech from before the model was

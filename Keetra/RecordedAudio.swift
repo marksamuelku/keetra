@@ -34,6 +34,7 @@ final class RecordedAudio: Sendable {
 
   private let state = Mutex(State())
   private let sampleCount = Atomic(0)
+  private let hasHeardSound = Atomic(false)
 
   /// Returns the buffer's level, from 0 (silent) to 1. The format may change between calls, as it
   /// does when the person switches microphones.
@@ -81,12 +82,20 @@ final class RecordedAudio: Sendable {
         state.samples += UnsafeBufferPointer(start: channel, count: Int(output.frameLength))
       }
       sampleCount.store(state.samples.count, ordering: .relaxed)
-      return Self.level(of: output)
+      let decibels = Self.decibels(of: output)
+      // Far below a quiet room, which the level already shows as 0. A muted input sends zeros, or a
+      // little noise of its own.
+      if decibels > -80 { hasHeardSound.store(true, ordering: .relaxed) }
+      // Speech sits between about -50 dB and -10 dB.
+      return min(max((decibels + 50) / 40, 0), 1)
     }
   }
 
   /// Read while recording without waiting for `append`.
   var duration: TimeInterval { Double(sampleCount.load(ordering: .relaxed)) / Self.sampleRate }
+
+  /// Whether the microphone has sent anything but silence so far.
+  var hasSound: Bool { hasHeardSound.load(ordering: .relaxed) }
 
   var samples: [Float] { state.withLock { $0.samples } }
 
@@ -125,12 +134,13 @@ final class RecordedAudio: Sendable {
     return slice
   }
 
-  private static func level(of buffer: AVAudioPCMBuffer) -> Float {
-    guard let samples = buffer.floatChannelData?[0], buffer.frameLength > 0 else { return 0 }
+  private static func decibels(of buffer: AVAudioPCMBuffer) -> Float {
+    guard let samples = buffer.floatChannelData?[0], buffer.frameLength > 0 else {
+      return -.infinity
+    }
     var rms: Float = 0
     vDSP_rmsqv(samples, 1, &rms, vDSP_Length(buffer.frameLength))
-    // Speech sits between about -50 dB and -10 dB.
-    return min(max((20 * log10(max(rms, .leastNormalMagnitude)) + 50) / 40, 0), 1)
+    return 20 * log10(max(rms, .leastNormalMagnitude))
   }
 }
 

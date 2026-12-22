@@ -19,6 +19,13 @@ struct RecordedAudioTests {
     #expect(audio.duration == Double(audio.samples.count) / 16_000)
   }
 
+  /// The amplitudes are about -63 dB, a very quiet room, and -93 dB, the noise of a muted input.
+  @Test(arguments: [(Float(0.001), true), (0.000_03, false), (0, false)])
+  func tellsAQuietRoomFromASilentInput(amplitude: Float, hasSound: Bool) throws {
+    #expect(try audio.append(tone(seconds: 0.1, amplitude: amplitude)) == 0)
+    #expect(audio.hasSound == hasSound)
+  }
+
   @Test(arguments: [(7_500.0, 0.9..<1.1), (9_000, 0..<0.01)])
   func keepsHighSpeechSoundsAndDropsWhatTheModelCannotHear(
     frequency: Double, level: Range<Float>
