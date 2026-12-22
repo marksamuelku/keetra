@@ -68,8 +68,20 @@ extension String {
     utf8.split { $0 != byte }.map(\.count).max() ?? 0
   }
 
+  /// Results of `closingCodeBlock`. Live text saves every note again at each update, on the main
+  /// thread, and parsing a long one takes tens of milliseconds. `NSCache` is thread-safe.
+  nonisolated(unsafe) private static let closedCodeBlocks = NSCache<NSString, NSString>()
+
   /// Without the closing fence, a code block left open takes in every entry after it.
   fileprivate var closingCodeBlock: String {
+    let key = self as NSString
+    if let closed = Self.closedCodeBlocks.object(forKey: key) { return closed as String }
+    let closed = parsedClosingCodeBlock
+    Self.closedCodeBlocks.setObject(closed as NSString, forKey: key)
+    return closed
+  }
+
+  private var parsedClosingCodeBlock: String {
     let backticks = longestRun(of: UInt8(ascii: "`"))
     let tildes = longestRun(of: UInt8(ascii: "~"))
     guard max(backticks, tildes) >= 3, leavesCodeBlockOpen else { return self }
@@ -82,7 +94,7 @@ extension String {
 
   /// Asks the Markdown parser, because a fence in a list or a quote ends with it.
   private var leavesCodeBlockOpen: Bool {
-    // Not `AttributedString`: it took 9 times as long on a 120 KB note, and this runs on every save.
+    // Not `AttributedString`: it took 9 times as long on a 120 KB note.
     guard
       let parsed = try? NSAttributedString(
         markdown: Data("\(self)\n\nNext entry".utf8), options: .init(interpretedSyntax: .full),

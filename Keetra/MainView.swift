@@ -90,7 +90,7 @@ struct MainView: View {
           if isForSystem { model.finishTranscriptEdit() }
           NSApp.reply(
             toApplicationShouldTerminate: isForSystem
-              || (!isAsking && model.submitTranscriptEdit()))
+              || (!isAsking && model.submitCorrectionsBeforeQuit()))
         }
       }
       RunLoop.main.add(answer, forMode: .modalPanel)

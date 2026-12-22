@@ -3,6 +3,8 @@ import SwiftUI
 struct ProblemNotice: View {
   let problem: CaptureModel.Problem
   let dismiss: () -> Void
+  /// Not a flag, because the notice of another correction can take this one's place.
+  @State private var copiedText: String?
 
   var body: some View {
     HStack(alignment: .top, spacing: 16) {
@@ -17,6 +19,16 @@ struct ProblemNotice: View {
           Button("Open \(permission.name) Settings", action: permission.openSettings)
             .buttonStyle(ControlButtonStyle(kind: .primary))
             .padding(.top, 8)
+        }
+        if case .correctionDropped(_, _, let text) = problem {
+          Button(copiedText == text ? "Copied" : "Copy Your Text") {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(text, forType: .string)
+            copiedText = text
+            AccessibilityNotification.Announcement("Copied").post()
+          }
+          .buttonStyle(ControlButtonStyle(kind: .primary))
+          .padding(.top, 8)
         }
       }
       Spacer(minLength: 0)
@@ -83,6 +95,13 @@ extension CaptureModel.Problem {
       "No sound reached Keetra. Check the input in Sound settings, then click Record again."
     case .recordingInterrupted:
       "The microphone stopped responding. Everything up to then is kept."
+    case .cannotSave(.otherCapture), .cannotAddNote(.otherCapture),
+      .cannotEditTranscript(_, _, .otherCapture), .cannotRename(.otherCapture),
+      .cannotAddScreenshot(.otherCapture), .cannotStar(.otherCapture):
+      """
+      Its folder was renamed in Finder, and another capture's folder now has its name. Give both \
+      folders their old names back, then try again.
+      """
     case .cannotSave(.damagedFile):
       """
       A file in its folder is missing, damaged or locked. Restore it from a backup before you quit, \
@@ -101,9 +120,8 @@ extension CaptureModel.Problem {
     case .cannotEditTranscript(let time, let startedAt, .damagedFile):
       """
       It is at \(time.timestamp) in the capture from \
-      \(startedAt.formatted(date: .abbreviated, time: .shortened)). That text is gone from the \
-      capture's entries.json file, or the file is missing, damaged or locked. Restore the file from \
-      a backup, then save it again. The raw transcript is kept.
+      \(startedAt.formatted(date: .abbreviated, time: .shortened)). \(Self.restoreEntries), then save \
+      it again. The raw transcript is kept.
       """
     case .cannotEditTranscript(let time, let startedAt, .cannotWrite):
       """
@@ -111,11 +129,11 @@ extension CaptureModel.Problem {
       \(startedAt.formatted(date: .abbreviated, time: .shortened)). Check that your disk has free \
       space, then save it again. The raw transcript is kept.
       """
-    case .correctionDropped(let time, let startedAt):
+    case .correctionDropped(let time, let startedAt, _):
       """
       It was at \(time.timestamp) in the capture from \
       \(startedAt.formatted(date: .abbreviated, time: .shortened)). A file of that capture is \
-      missing or damaged, so its text can't be changed.
+      missing or damaged, so its text can't be changed. Copy what you typed to keep it.
       """
     case .cannotAddFiles(let reasons):
       (reasons + ["The rest of the capture is kept."]).joined(separator: "\n")

@@ -200,16 +200,12 @@ struct CaptureModelTests {
 
   @Test func whatADamagedFileStopsIsNotBlamedOnTheDisk() async throws {
     let (model, capture) = try await modelWithTranscript()
-    let entries = capture.folder.appending(path: "entries.json")
-    try Data("[]".utf8).write(to: entries)
+    try FileManager.default.removeItem(at: capture.folder.appending(path: "entries.json"))
     correct(capture, in: model)
     #expect(!model.finishTranscriptEdit())
-    let notSaved = CaptureModel.Problem.cannotEditTranscript(
-      time: 1, startedAt: capture.startedAt, .damagedFile)
-    #expect(model.problem == notSaved)
-    try FileManager.default.removeItem(at: entries)
-    #expect(!model.finishTranscriptEdit())
-    #expect(model.problem == notSaved)
+    #expect(
+      model.problem
+        == .cannotEditTranscript(time: 1, startedAt: capture.startedAt, .damagedFile))
     model.cancelTranscriptEdit()
 
     #expect(!model.addNote("a"))
@@ -461,18 +457,52 @@ struct CaptureModelTests {
     await recording.value
   }
 
-  @Test func aNoteDeletedInAnotherAppStaysDeletedInAFinishedCapture() async throws {
+  @Test(arguments: [0, 1, 2])
+  func anOlderFileRestoredInAFinishedCaptureKeepsNewerNotesAndText(change: Int) async throws {
     let (model, capture) = try await modelWithTranscript()
-    #expect(model.addNote("secret"))
-    try JSONEncoder().encode([final]).write(to: capture.folder.appending(path: "entries.json"))
-
+    let entries = capture.folder.appending(path: "entries.json")
+    let backup = try Data(contentsOf: entries)
+    #expect(model.addNote("a"))
     correct(capture, in: model)
     #expect(model.finishTranscriptEdit())
-    #expect(model.captures.first?.entries == [corrected])
-    #expect(model.addNote("b"))
+    try backup.write(to: entries)
+    var expected = [corrected.content, .note(text: "a")]
+
+    switch change {
+    case 0:
+      #expect(model.addNote("b"))
+      expected.append(.note(text: "b"))
+    case 1:
+      model.restoreRawText(at: 1, in: capture)
+      expected[0] = final.content
+    default:
+      model.startRename(of: capture)
+      model.nameDraft = "Named"
+      model.finishRename()
+    }
+
+    // Not in order, because the note and the text have the same time.
+    let kept = try #require(model.captures.first).entries
+    #expect(kept.count == expected.count)
+    #expect(expected.allSatisfy { content in kept.contains { $0.content == content } })
+    #expect(try await store.captures().first?.entries == kept)
+  }
+
+  @Test func aQuitKeepsNotesThatAnOlderFileMissesInAWaitingCapture() async throws {
+    let model = model(FakeRecognizer(failingPasses: 1), microphone: FakeMicrophone())
+    await model.load()
+    try await recordCapture(with: model)
+    let entries = try #require(model.captures.first).folder.appending(path: "entries.json")
+    let backup = try Data(contentsOf: entries)
+    #expect(model.addNote("a"))
+    try backup.write(to: entries)
+
+    model.saveBeforeQuit()
 
     #expect(
-      model.captures.first?.entries.map(\.content) == [corrected.content, .note(text: "b")])
+      try await store.captures().first?.entries.map(\.content) == [
+        live.content, .note(text: "a"),
+      ])
   }
 
   @Test func aRepairThatCannotBeSavedIsUnsavedUntilAQuitSavesIt() async throws {
@@ -596,6 +626,57 @@ struct CaptureModelTests {
     #expect(model.problem == nil)
   }
 
+  @Test func theNoticeAboutAnUnsavedCaptureComesBackUntilItIsSaved() async throws {
+    let recognizer = FakeRecognizer(holdsLiveText: true)
+    let model = model(recognizer, microphone: FakeMicrophone())
+    await model.load()
+    _ = try await recordCaptureThatStopCannotSave(with: model, recognizer)
+    let notice = CaptureModel.Problem.cannotSave(.cannotWrite)
+
+    let recording = Task { await model.record() }
+    while model.quitRisk != .endOfRecording { try await Task.sleep(for: .milliseconds(5)) }
+    #expect(model.problem == notice)
+    model.showTakenHotkeys(byTheMac: [], byAnotherApp: [Hotkey.star.defaultKeys])
+    #expect(model.problem != notice)
+    model.dismissProblem()
+    #expect(model.problem == notice)
+    await model.stop()
+    await recording.value
+    #expect(model.problem == notice)
+
+    await model.retryTranscripts()
+    #expect(model.problem == nil)
+  }
+
+  @Test func aDismissedNoticeAboutAnUnsavedCaptureStaysAwayForThatCapture() async throws {
+    let recognizer = FakeRecognizer(holdsLiveText: true)
+    let model = model(recognizer, microphone: FakeMicrophone())
+    await model.load()
+    _ = try await recordCaptureThatStopCannotSave(with: model, recognizer)
+    model.dismissProblem()
+
+    try await recordCapture(with: model)
+    model.showTakenHotkeys(byTheMac: [], byAnotherApp: [Hotkey.star.defaultKeys])
+    model.dismissProblem()
+    #expect(model.problem == nil && model.quitRisk == .unsavedText)
+
+    _ = try await recordCaptureThatStopCannotSave(with: model, recognizer)
+    #expect(model.problem == .cannotSave(.cannotWrite))
+  }
+
+  @Test func anUnsavedCaptureIsSavedOnceItsFolderCanBeWrittenTo() async throws {
+    let recognizer = FakeRecognizer(failingPasses: 1, holdsLiveText: true)
+    let model = model(recognizer, microphone: FakeMicrophone())
+    await model.load()
+    _ = try await recordCaptureThatStopCannotSave(with: model, recognizer)
+    #expect(model.problem == .cannotSave(.cannotWrite))
+
+    model.checkPendingFiles()
+
+    #expect(model.problem == nil && model.quitRisk == .finalTranscript)
+    #expect(try await store.captures().first?.entries == [live])
+  }
+
   @Test func theFinalPassSavesALengthThatStopCouldNot() async throws {
     let recognizer = FakeRecognizer(holdsLiveText: true)
     let model = model(recognizer, microphone: FakeMicrophone())
@@ -642,6 +723,28 @@ struct CaptureModelTests {
     #expect(model.quitRisk == nil)
   }
 
+  @Test func stopKeepsACaptureRenamedInFinder() async throws {
+    let (model, capture) = try await modelWithTranscript()
+    let renamed = store.root.appending(path: "Renamed in Finder")
+    let recording = Task { await model.record() }
+    while model.quitRisk != .endOfRecording { try await Task.sleep(for: .milliseconds(5)) }
+    correct(capture, in: model)
+    try FileManager.default.moveItem(at: capture.folder, to: renamed)
+
+    await model.stop()
+    await recording.value
+
+    #expect(model.captures.count == 2)
+    // Stop opens the new capture, which saves the correction.
+    #expect(model.transcriptEdit == nil && model.problem == nil)
+    let listed = try #require(model.captures.first { $0.id == "Renamed in Finder" })
+    #expect(listed.entries == [corrected] && listed.rawTranscript == [final])
+    model.selection = listed.id
+    #expect(model.addNote("a"))
+    #expect(try contents(of: renamed).contains("capture.md"))
+    #expect(try await store.captures().first { $0.id == listed.id }?.entries.count == 2)
+  }
+
   @Test(arguments: [false, true])
   func aQuitDoesNotAskAboutARecordingWhoseFolderWasDeleted(isSaved: Bool) async throws {
     let recognizer = FakeRecognizer(failingPasses: 1, holdsLiveText: !isSaved)
@@ -653,7 +756,8 @@ struct CaptureModelTests {
       _ = try await recordCaptureThatStopCannotSave(with: model, recognizer)
     }
     let capture = try #require(model.captures.first)
-    model.checkPendingFiles()
+    // The check would save the unsaved one.
+    if isSaved { model.checkPendingFiles() }
     #expect(model.quitRisk == (isSaved ? .finalTranscript : .unsavedText))
     try FileManager.default.removeItem(at: capture.folder)
 
@@ -1134,6 +1238,22 @@ struct CaptureModelTests {
     }
   }
 
+  @Test func aCorrectionCanBeSavedAfterAnotherAppRemovedItsLine() async throws {
+    let (model, capture) = try await modelWithTranscript()
+    correct(capture, in: model)
+    try setWritable(false, capture.folder)
+    #expect(!model.finishTranscriptEdit())
+    try setWritable(true, capture.folder)
+    try Data("[]".utf8).write(to: capture.folder.appending(path: "entries.json"))
+
+    #expect(model.addNote("a"))
+
+    #expect(model.transcriptEdit == nil && model.problem == nil)
+    #expect(model.captures.first?.entries.contains(corrected) == true)
+    model.startTranscriptEdit(at: 1, text: "Fixed.", in: capture)
+    #expect(model.transcriptEdit != nil)
+  }
+
   @Test func aCancelledCorrectionIsNotSaved() async throws {
     let (model, capture) = try await modelWithTranscript()
     correct(capture, in: model)
@@ -1197,7 +1317,8 @@ struct CaptureModelTests {
 
     #expect(model.transcriptEdit == nil)
     let damaged = try #require(model.captures.first { $0.id == capture.id })
-    #expect(model.problem == .correctionDropped(time: 1, startedAt: damaged.startedAt))
+    #expect(
+      model.problem == .correctionDropped(time: 1, startedAt: damaged.startedAt, text: "Fixed."))
     #expect(model.finishTranscriptEdit())
     #expect(try Data(contentsOf: markdown) == before)
   }
@@ -1224,7 +1345,8 @@ struct CaptureModelTests {
 
     #expect(!model.captures.contains { $0.id == capture.id })
     #expect(model.transcriptEdit == nil)
-    #expect(model.problem == .correctionDropped(time: 1, startedAt: capture.startedAt))
+    #expect(
+      model.problem == .correctionDropped(time: 1, startedAt: capture.startedAt, text: "Fixed."))
   }
 
   @Test func aRecordingThatCannotBeSavedMattersMoreThanADroppedCorrection() async throws {
@@ -1241,6 +1363,199 @@ struct CaptureModelTests {
     await recording.value
 
     #expect(model.transcriptEdit == nil && model.problem == .cannotSave(.cannotWrite))
+    // The text the person typed isn't lost.
+    model.dismissProblem()
+    #expect(
+      model.problem
+        == .correctionDropped(time: 1, startedAt: capture.startedAt, text: "Fixed."))
+    model.dismissProblem()
+    #expect(model.problem == nil)
+  }
+
+  @Test func swappingFolderNamesAndBackKeepsEachCapturesText() async throws {
+    let (model, capture) = try await modelWithTranscript()
+    let otherStart = capture.startedAt.addingTimeInterval(-60)
+    let other = try store.create(startedAt: otherStart)
+    _ = try store.saveTranscript(
+      [Entry(time: 1, content: .transcript(text: "Other."))], to: other)
+    correct(capture, in: model)
+    #expect(model.finishTranscriptEdit())
+    let aside = store.root.appending(path: "aside")
+    func swap() throws {
+      try FileManager.default.moveItem(at: capture.folder, to: aside)
+      try FileManager.default.moveItem(at: other.folder, to: capture.folder)
+      try FileManager.default.moveItem(at: aside, to: other.folder)
+    }
+
+    try swap()
+    #expect(!model.addNote("a"))
+    #expect(model.problem == .cannotAddNote(.otherCapture))
+    try swap()
+    #expect(model.addNote("b"))
+
+    let saved = try await store.captures()
+    let kept = try #require(saved.first { $0.id == capture.id }).entries.map(\.content)
+    #expect(kept.count == 2 && kept.contains(corrected.content) && kept.contains(.note(text: "b")))
+    #expect(
+      saved.first { $0.id == other.id }?.entries.map(\.content) == [.transcript(text: "Other.")])
+  }
+
+  @Test(arguments: [false, true])
+  func stopFollowsAFolderThatTakesAnotherCapturesOldName(isFirstDeleted: Bool) async throws {
+    let (first, second) = try finishedCaptures()
+    let model = model(FakeRecognizer(), microphone: FakeMicrophone())
+    await model.load()
+    let recording = Task { await model.record() }
+    while model.quitRisk != .endOfRecording { try await Task.sleep(for: .milliseconds(5)) }
+    correct(second, in: model)
+    if isFirstDeleted {
+      try FileManager.default.removeItem(at: first.folder)
+    } else {
+      try rename(first, to: "Interview")
+    }
+    try rename(second, to: first.id)
+
+    await model.stop()
+    await recording.value
+
+    #expect(model.captures.count == (isFirstDeleted ? 2 : 3))
+    #expect(model.captures.first { $0.id == first.id }?.entries == [corrected])
+    #expect(model.transcriptEdit == nil && model.problem == nil)
+    if !isFirstDeleted {
+      #expect(model.captures.first { $0.id == "Interview" }?.entries == [text("One.")])
+      model.selection = "Interview"
+      #expect(model.addNote("a"))
+    }
+    let saved = try await store.captures()
+    #expect(saved.first { $0.id == first.id }?.entries == [corrected])
+    #expect(saved.first { $0.id == "Interview" }?.entries.count == (isFirstDeleted ? nil : 2))
+  }
+
+  @Test func aCorrectionDoesNotGoToTheCaptureThatTookADeletedOnesName() async throws {
+    let (first, second) = try finishedCaptures()
+    let model = model(FakeRecognizer(), microphone: FakeMicrophone())
+    await model.load()
+    let recording = Task { await model.record() }
+    while model.quitRisk != .endOfRecording { try await Task.sleep(for: .milliseconds(5)) }
+    // As read from the file, which has whole seconds.
+    let startedAt = try #require(model.captures.first { $0.id == first.id }).startedAt
+    correct(first, in: model)
+    try FileManager.default.removeItem(at: first.folder)
+    try rename(second, to: first.id)
+
+    await model.stop()
+    await recording.value
+
+    #expect(model.captures.first { $0.id == first.id }?.entries == [text("Two.")])
+    #expect(
+      model.problem == .correctionDropped(time: 1, startedAt: startedAt, text: "Fixed."))
+  }
+
+  @Test func stopFollowsBothFoldersOfASwap() async throws {
+    let (first, second) = try finishedCaptures()
+    let model = model(FakeRecognizer(), microphone: FakeMicrophone())
+    await model.load()
+    let recording = Task { await model.record() }
+    while model.quitRisk != .endOfRecording { try await Task.sleep(for: .milliseconds(5)) }
+    try swapFolders(of: first, second)
+
+    await model.stop()
+    await recording.value
+
+    #expect(model.captures.first { $0.id == first.id }?.entries == [text("Two.")])
+    #expect(model.captures.first { $0.id == second.id }?.entries == [text("One.")])
+    model.selection = first.id
+    #expect(model.addNote("a"))
+  }
+
+  @Test(arguments: [false, true])
+  func aWaitingCaptureWhoseNameIsTakenIsStillTranscribed(isDeleted: Bool) async throws {
+    let (finished, _) = try finishedCaptures()
+    let model = model(FakeRecognizer(failingPasses: 1), microphone: FakeMicrophone())
+    await model.load()
+    try await recordCapture(with: model)
+    let waiting = try #require(model.selectedCapture)
+    if isDeleted {
+      try FileManager.default.removeItem(at: waiting.folder)
+    } else {
+      try rename(waiting, to: "Interview")
+    }
+    try rename(finished, to: waiting.id)
+
+    try await recordCapture(with: model)
+
+    #expect(model.captures.count == (isDeleted ? 3 : 4))
+    #expect(model.captures.first { $0.id == waiting.id }?.entries == [text("One.")])
+    #expect(model.captures.first { $0.id == "Interview" }?.entries == (isDeleted ? nil : [final]))
+    #expect(model.quitRisk == nil && model.problem == nil)
+  }
+
+  @Test func aRecordingWhoseNameIsTakenIsSavedInItsRenamedFolder() async throws {
+    let (finished, _) = try finishedCaptures()
+    let model = model(FakeRecognizer(), microphone: FakeMicrophone())
+    await model.load()
+    let recording = Task { await model.record() }
+    while model.quitRisk != .endOfRecording { try await Task.sleep(for: .milliseconds(5)) }
+    let recorded = try #require(model.recordingCapture)
+    try rename(recorded, to: "Interview")
+    try rename(finished, to: recorded.id)
+
+    await model.stop()
+    await recording.value
+
+    #expect(model.selection == "Interview" && model.selectedCapture?.entries == [final])
+    #expect(model.quitRisk == nil && model.problem == nil)
+    let saved = try await store.captures()
+    #expect(saved.first { $0.id == recorded.id }?.entries == [text("One.")])
+    #expect(try #require(saved.first { $0.id == "Interview" }?.duration) > 0.9)
+  }
+
+  @Test func aFinalPassThatASwapStopsSaysWhyOnEveryTry() async throws {
+    let (finished, _) = try finishedCaptures()
+    let model = model(FakeRecognizer(failingPasses: 1), microphone: FakeMicrophone())
+    await model.load()
+    try await recordCapture(with: model)
+    let waiting = try #require(model.selectedCapture)
+    try swapFolders(of: waiting, finished)
+
+    for _ in 1...2 {
+      await model.retryTranscripts()
+      #expect(model.problem == .cannotSave(.otherCapture))
+      #expect(model.transcriptStep(of: waiting) == .failed)
+      model.dismissProblem()
+      #expect(model.problem == nil)
+    }
+
+    try swapFolders(of: waiting, finished)
+    await model.retryTranscripts()
+    #expect(model.problem == nil && model.quitRisk == nil)
+    #expect(model.selectedCapture?.entries == [final])
+  }
+
+  @Test func everyDroppedCorrectionIsKeptAndHoldsBackAQuit() async throws {
+    let (model, first) = try await modelWithTranscript()
+    try await recordCapture(with: model)
+    let second = try #require(model.selectedCapture)
+    for (capture, text) in [(first, "One."), (second, "Two.")] {
+      let recording = Task { await model.record() }
+      while model.quitRisk != .endOfRecording { try await Task.sleep(for: .milliseconds(5)) }
+      correct(capture, in: model, to: text)
+      try FileManager.default.removeItem(at: capture.folder)
+      await model.stop()
+      await recording.value
+    }
+
+    let hotkeys = CaptureModel.Problem.hotkeysTaken(
+      byTheMac: [], byAnotherApp: [Hotkey.star.defaultKeys])
+    model.showTakenHotkeys(byTheMac: [], byAnotherApp: [Hotkey.star.defaultKeys])
+    for (capture, text) in [(second, "Two."), (first, "One.")] {
+      #expect(model.problem == hotkeys)
+      #expect(!model.quitsAfterWindowClosed())
+      #expect(
+        model.problem == .correctionDropped(time: 1, startedAt: capture.startedAt, text: text))
+      model.dismissProblem()
+    }
+    #expect(model.problem == hotkeys && model.quitsAfterWindowClosed())
   }
 
   @Test func aCorrectionThatCannotBeSavedStaysOpenUntilItIs() async throws {
@@ -1308,6 +1623,27 @@ struct CaptureModelTests {
     model.dismissProblem()
     #expect(
       model.problem == .hotkeysTaken(byTheMac: [], byAnotherApp: [Hotkey.star.defaultKeys]))
+  }
+
+  @Test func anExportThatAnUnsavedCorrectionStopsSaysWhy() async throws {
+    let (model, dropped) = try await modelWithTranscript()
+    try await recordCapture(with: model)
+    let open = try #require(model.selectedCapture)
+    let recording = Task { await model.record() }
+    while model.quitRisk != .endOfRecording { try await Task.sleep(for: .milliseconds(5)) }
+    correct(dropped, in: model)
+    try FileManager.default.removeItem(at: dropped.folder)
+    await model.stop()
+    await recording.value
+    #expect(model.hasDroppedCorrection)
+    try setWritable(false, open.folder)
+    defer { try? setWritable(true, open.folder) }
+    correct(open, in: model)
+
+    #expect(await !model.export(open, to: .temporaryDirectory))
+
+    #expect(
+      model.problem == .cannotEditTranscript(time: 1, startedAt: open.startedAt, .cannotWrite))
   }
 
   @Test func aNoticeThatWaitsBehindTheCorrectionsStillClears() async throws {
@@ -1447,6 +1783,30 @@ struct CaptureModelTests {
     let copy = directory.appending(path: capture.id)
     let copied = try await CaptureStore(root: directory).captures().first?.entries
     #expect(try contents(of: copy).contains("transcript.json") == (copied == [final]))
+  }
+
+  @Test func correctionsSavedDuringAnExportDoNotMakeItFail() async throws {
+    let (model, capture) = try await modelWithTranscript()
+    let files = capture.folder.appending(path: "files")
+    try FileManager.default.createDirectory(at: files, withIntermediateDirectories: false)
+    for number in 0..<200 { try Data().write(to: files.appending(path: "\(number)")) }
+    let directory = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    let correcting = Task {
+      var number = 0
+      while !Task.isCancelled {
+        number += 1
+        correct(capture, in: model, to: "Fixed \(number).")
+        #expect(model.finishTranscriptEdit())
+        try? await Task.sleep(for: .milliseconds(2))
+      }
+    }
+
+    // One copy in about ten fails when its files change.
+    for _ in 0..<30 { #expect(await model.export(capture, to: directory)) }
+
+    correcting.cancel()
+    await correcting.value
   }
 
   @Test func aNameIsShownFoundAndCopiedUntilItIsEmptied() async throws {
@@ -1717,6 +2077,31 @@ struct CaptureModelTests {
   private func correct(_ capture: Capture, in model: CaptureModel, to text: String = "Fixed.") {
     model.startTranscriptEdit(at: 1, text: "Final.", in: capture)
     model.transcriptDraft = text
+  }
+
+  private func text(_ text: String) -> Entry {
+    Entry(time: 1, content: .transcript(text: text))
+  }
+
+  /// With the texts "One." and "Two.". Older than a recording, because a folder that holds another
+  /// capture is known by its start.
+  private func finishedCaptures() throws -> (Capture, Capture) {
+    let first = try store.create(startedAt: .now.addingTimeInterval(-120))
+    _ = try store.saveTranscript([text("One.")], to: first)
+    let second = try store.create(startedAt: .now.addingTimeInterval(-60))
+    _ = try store.saveTranscript([text("Two.")], to: second)
+    return (first, second)
+  }
+
+  /// As in Finder.
+  private func rename(_ capture: Capture, to name: String) throws {
+    try FileManager.default.moveItem(at: capture.folder, to: store.root.appending(path: name))
+  }
+
+  private func swapFolders(of one: Capture, _ other: Capture) throws {
+    try rename(one, to: "aside")
+    try rename(other, to: one.id)
+    try FileManager.default.moveItem(at: store.root.appending(path: "aside"), to: other.folder)
   }
 
   private func modelWithTranscript() async throws -> (CaptureModel, Capture) {
