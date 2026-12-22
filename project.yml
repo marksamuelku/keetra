@@ -48,6 +48,8 @@ targets:
     info:
       path: Keetra/Info.plist
       properties:
+        # Or Sparkle offers to install updates without asking, and nothing in Settings turns that off.
+        SUAllowsAutomaticUpdates: false
         SUFeedURL: https://github.com/marksamuelku/keetra/releases/latest/download/appcast.xml
         # The pair of the SPARKLE_PRIVATE_KEY secret. A release fails without it.
         SUPublicEDKey: "yQL5jEKg5I0NYGQUrQdBTlZP7UlUMgVTcQlrWkETvSY="
