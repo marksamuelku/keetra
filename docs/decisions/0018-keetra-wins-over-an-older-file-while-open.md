@@ -5,6 +5,7 @@
 - **Supersedes:** in `0013-repairs-are-noticed-while-open.md`, that the folder decides in a finished
   capture, and with it the consequence that the next change drops what a restored older file misses.
   The rest of 0013 still holds.
+- **Changes:** the Storage limit in `PRODUCT.md`, which now names this exception.
 
 ## Context
 
