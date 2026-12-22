@@ -36,6 +36,9 @@ struct GlobalHotkeysTests {
   @Test func aClearedHotkeyIsNotWorking() {
     let hotkeys = GlobalHotkeys(defaults: defaults)
     defer { clear(hotkeys) }
+    // The Mac's own shortcuts can use the default ones.
+    #expect(hotkeys.set(first, for: .record) == nil)
+    #expect(hotkeys.set(second, for: .screenshot) == nil)
 
     #expect(hotkeys.set(nil, for: .star) == nil)
 

@@ -39,8 +39,12 @@ struct HotkeyTests {
     #expect(KeyCombination(event)?.label == label)
   }
 
-  @Test(arguments: [(kVK_ANSI_0, "⌃⌥0"), (kVK_ANSI_Keypad0, "⌃⌥Keypad 0")])
-  func aKeypadDigitReadsDifferentlyFromTheMainRow(keyCode: Int, label: String) throws {
+  @Test(arguments: [
+    (kVK_ANSI_0, "⌃⌥0"), (kVK_ANSI_Keypad0, "⌃⌥Keypad 0"),
+    // Insert on a PC keyboard. macOS gives it and the menu key a character that draws nothing.
+    (kVK_Help, "⌃⌥Help"), (kVK_ContextualMenu, "⌃⌥Key 110"),
+  ])
+  func everyKeyHasAReadableNameOfItsOwn(keyCode: Int, label: String) throws {
     let event = try #require(
       CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(keyCode), keyDown: true))
     event.flags = [.maskControl, .maskAlternate]

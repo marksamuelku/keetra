@@ -318,7 +318,8 @@ Both show "Paper stack": a voice note with three level bars, on top of another p
   `primary` outline until the next keys, Escape or a click elsewhere. To its left, "Clear hotkey" and,
   once the keys differ from the default, "Put back" are icon buttons with tooltips. Refused keys give
   the reason in the row below, and the old hotkey stays.
-- **Default hotkeys:** record ⌃⌥T, region screenshot ⌃⌥S, star ⌃⌥B.
+- **Default hotkeys:** record ⌃⌥T, region screenshot ⌃⌥S, star ⌃⌥B. On another keyboard layout they
+  are the same keys, with the characters that layout has there.
 
 ## Do's and Don'ts
 
