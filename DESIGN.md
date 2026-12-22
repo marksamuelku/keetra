@@ -245,8 +245,8 @@ Both show "Paper stack": a voice note with three level bars, on top of another p
   Each is off when it can't act, and all but Record and Stop are off while another window is in front or the
   screenshot viewer is open. In a text field, ⌘⌫ deletes text. “Keetra Help” (⌘?) opens the website.
 - **Words found by a search:** `primary-container` behind them and a line in `primary` under them, in
-  transcript text, typed notes and file names. The timeline scrolls to the first entry with the most of
-  the words.
+  transcript text, typed notes and file names. A file name that was found shows in full. The timeline
+  scrolls to the first entry with the most of the words.
 - **Live row:** show “Recording”, a dot and elapsed time above the saved captures. Choosing it
   returns to the live timeline. A saved capture can still be viewed while recording. Additions
   continue to go to the recording. Replace the live row with the saved result when available.

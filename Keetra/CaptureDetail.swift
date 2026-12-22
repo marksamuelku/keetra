@@ -588,7 +588,11 @@ private struct FileChip: View {
     let name = file.lastPathComponent
     Label {
       HStack(spacing: 8) {
-        Text(words.marked(in: name)).lineLimit(1).truncationMode(.middle).help(name)
+        Text(words.marked(in: name))
+          // A shortened name could hide the word that was found.
+          .lineLimit(words.count(in: name) > 0 ? nil : 1)
+          .truncationMode(.middle)
+          .help(name)
         if let size { Text(size).foregroundStyle(Color.onSurfaceMuted).fixedSize() }
       }
       .font(.mono)
