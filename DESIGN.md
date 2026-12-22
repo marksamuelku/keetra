@@ -301,10 +301,10 @@ Both show "Paper stack": a voice note with three level bars, on top of another p
     `outline` box: a line of transcript, a drawn screenshot and a typed note, styled like the timeline.
   - Permissions: a row each for Microphone and Screen Recording, with "Granted" and a check mark, or a
     button. One `body-sm` line under them: "Your audio stays on this Mac and is never saved."
-  - Get Parakeet: "Parakeet turns your voice into text, on this Mac." Under it, the download's progress,
-    then macOS preparing the model, then a row with "Ready" and a check mark. A failure says what to do
-    and has "Try again". Continue is off until the model is ready. A model already on disk is ready, on a
-    first launch once it has loaded.
+  - Get Parakeet: "Parakeet turns your voice into text, on this Mac. English only." Under it, the
+    download's progress, then macOS preparing the model, then a row with "Ready" and a check mark. A
+    failure says what to do and has "Try again". Continue is off until the model is ready. A model already
+    on disk is ready once Keetra has loaded it for the first time.
   - Try It: a row per hotkey with its keys in mono, and a circle that becomes a filled check mark once
     the hotkey has done something. A hotkey that is cleared or used elsewhere is left out. The last row
     points at the HUD's line, with a small drawing of it. A box under the rows shows the latest words

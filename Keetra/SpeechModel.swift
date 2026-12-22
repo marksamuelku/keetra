@@ -39,8 +39,8 @@ final class SpeechModel {
   @ObservationIgnored private var unloading: Task<Void, Never>?
   private let logger = Logger(subsystem: "dev.marksamuelku.Keetra", category: "speech")
 
-  /// Without `isPrepared`, a model on disk isn't usable until its first load ends: a quit can have cut
-  /// macOS's preparation off, and the load then takes about half a minute.
+  /// Without `isPrepared`, a model on disk isn't usable until its first load ends: another app can have
+  /// put it there, or a quit can have cut macOS's preparation off. That load takes about 20 seconds.
   init(recognizer: any SpeechRecognizer, idleTime: Duration, isPrepared: Bool = true) {
     self.recognizer = recognizer
     self.idleTime = idleTime

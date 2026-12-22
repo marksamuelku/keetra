@@ -40,9 +40,9 @@ The v1 scope. Nothing here is built yet unless `ARCHITECTURE.md` lists it.
 - Ask before closing the window or quitting loses audio that isn't transcribed yet: during a
   recording, and after it until its final pass is done or the capture is deleted. The text so far is
   kept either way. Installing an update asks the same.
-- Record the microphone and transcribe it on the Mac with Parakeet. While recording, text appears
-  in short chunks, a little behind the voice. When recording stops, a final pass over the whole
-  recording replaces the chunks with a cleaner transcript.
+- Record the microphone and transcribe it on the Mac with Parakeet, in English only. While recording,
+  text appears in short chunks, a little behind the voice. When recording stops, a final pass over the
+  whole recording replaces the chunks with a cleaner transcript.
 - Record before the speech model has finished downloading: the audio waits in memory, and the
   transcript is filled in once the model is ready. Quitting before that loses the audio.
 - Take region screenshots, drop in files, and type or paste notes during or after a recording.
@@ -90,7 +90,7 @@ After that:
 
 - Opt-in auto-titling or light cleanup with a local LLM (Ollama). It always keeps the full raw
   transcript.
-- A language picker, and Whisper for languages Parakeet doesn't cover, such as Tagalog.
+- A language picker, and Whisper for languages other than English, such as Tagalog.
 - Docs site (agent-kit docs skill).
 
 ## Hard limits
@@ -115,4 +115,4 @@ rather than restate a limit, so a changed limit changes in one place. -->
 - **Distribution:** outside the Mac App Store: a Homebrew cask in `marksamuelku/tap`, a DMG and zip
   on GitHub Releases, and Sparkle updates. Every release is signed with the same self-signed
   certificate, because macOS ties Microphone and Screen Recording permission to the signature.
-- **Language:** English at launch.
+- **Language:** English only, for the app and for what it transcribes.
