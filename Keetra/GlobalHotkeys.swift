@@ -40,7 +40,7 @@ final class GlobalHotkeys {
       let saved = defaults.data(forKey: hotkey.defaultsKey).map {
         try? JSONDecoder().decode(KeyCombination.self, from: $0)
       }
-      keys[hotkey] = saved ?? hotkey.defaultKeys
+      keys[hotkey] = saved.map { $0?.withVisibleName } ?? hotkey.defaultKeys
     }
   }
 

@@ -33,6 +33,16 @@ struct GlobalHotkeysTests {
     #expect(relaunched.keys[.star] == nil)
   }
 
+  @Test(arguments: [
+    (kVK_Help, "\u{5}", "Help"), (110, "\u{10}", "Key 110"), (kVK_ANSI_T, "Б", "Б"),
+  ])
+  func aSavedKeyThatDrawsNothingGetsAName(keyCode: Int, saved: String, name: String) throws {
+    let keys = KeyCombination(keyCode: keyCode, modifiers: controlKey | optionKey, key: saved)
+    defaults.set(try JSONEncoder().encode(keys), forKey: "hotkey.record")
+
+    #expect(GlobalHotkeys(defaults: defaults).keys[.record]?.label == "⌃⌥\(name)")
+  }
+
   @Test func aClearedHotkeyIsNotWorking() {
     let hotkeys = GlobalHotkeys(defaults: defaults)
     defer { clear(hotkeys) }

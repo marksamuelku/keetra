@@ -48,7 +48,7 @@ struct KeyCombination: Codable, Equatable {
     let character = event.characters(byApplyingModifiers: []) ?? ""
     if let name = Self.keyNames[keyCode] {
       key = name
-    } else if character.unicodeScalars.allSatisfy({ $0.properties.generalCategory == .control }) {
+    } else if Self.drawsNothing(character) {
       // A key that only adds an accent to the next one can have no character of its own, and the menu
       // key of a PC keyboard has one that draws nothing.
       key = "Key \(keyCode)"
@@ -58,6 +58,13 @@ struct KeyCombination: Codable, Equatable {
     } else {
       key = character.uppercased()
     }
+  }
+
+  /// Keetra 0.1.1 and older saved a character that draws nothing for some keys, such as Help.
+  var withVisibleName: KeyCombination { Self.drawsNothing(key) ? namedByCurrentLayout : self }
+
+  private static func drawsNothing(_ character: String) -> Bool {
+    character.unicodeScalars.allSatisfy { $0.properties.generalCategory == .control }
   }
 
   var namedByCurrentLayout: KeyCombination {
