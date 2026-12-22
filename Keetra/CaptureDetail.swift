@@ -200,34 +200,30 @@ private struct CaptureActions: View {
   @State private var finished: Action?
 
   var body: some View {
+    let isExporting = model.exporting.contains(capture.id)
+    let canExport = !isExporting && !model.isCopyingFiles
+    let canCopy = !capture.entries.isEmpty
     HStack(spacing: 8) {
-      Button {
-        let panel = NSOpenPanel()
-        panel.canChooseFiles = false
-        panel.canChooseDirectories = true
-        panel.canCreateDirectories = true
-        panel.message = "Choose where to save a copy of this capture's folder."
-        panel.prompt = "Export"
-        Task {
-          guard let directory = await model.choose(in: panel).first,
-            await model.export(capture, to: directory)
-          else { return }
-          show(.exported, announcement: "Exported")
+      Button(action: export) {
+        Label {
+          Text(
+            isExporting ? "Exporting…" : finished == .exported ? "Exported" : "Export folder")
+        } icon: {
+          if isExporting {
+            ProgressView().controlSize(.small)
+          } else {
+            Image(systemName: "folder")
+          }
         }
-      } label: {
-        Label(finished == .exported ? "Exported" : "Export folder", systemImage: "folder")
-          .foregroundStyle(Color.onSurfaceMuted)
+        .foregroundStyle(Color.onSurfaceMuted)
       }
       .buttonStyle(ControlButtonStyle(kind: .toolbar))
-      .disabled(model.isCopyingFiles)
-      Button(finished == .copied ? "Copied" : "Copy as Markdown", systemImage: "doc.on.doc") {
-        guard let markdown = model.markdown(of: capture) else { return }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(markdown, forType: .string)
-        show(.copied, announcement: "Copied")
-      }
+      .disabled(!canExport)
+      Button(
+        finished == .copied ? "Copied" : "Copy as Markdown", systemImage: "doc.on.doc", action: copy
+      )
       .buttonStyle(ControlButtonStyle(kind: .primary))
-      .disabled(capture.entries.isEmpty)
+      .disabled(!canCopy)
     }
     .fixedSize()
     .task(id: finished) {
@@ -241,6 +237,28 @@ private struct CaptureActions: View {
     AccessibilityNotification.Announcement(announcement).post()
   }
 }
+  private func export() {
+    let panel = NSOpenPanel()
+    panel.canChooseFiles = false
+    panel.canChooseDirectories = true
+    panel.canCreateDirectories = true
+    panel.message = "Choose where to save a copy of this capture's folder."
+    panel.prompt = "Export"
+    Task {
+      guard let directory = await model.choose(in: panel).first,
+        await model.export(capture, to: directory)
+      else { return }
+      show(.exported, announcement: "Exported")
+    }
+  }
+
+  private func copy() {
+    guard let markdown = model.markdown(of: capture) else { return }
+    NSPasteboard.general.clearContents()
+    NSPasteboard.general.setString(markdown, forType: .string)
+    show(.copied, announcement: "Copied")
+  }
+
 
 struct Thumbnail: View {
   let image: URL

@@ -216,21 +216,28 @@ private struct CaptureRow: View {
         if let preview = capture.preview(for: words) ?? excerpt.preview {
           Text(preview).font(.bodySmall)
         }
-        HStack(spacing: 8) {
-          Text(capture.startedAt, format: .dateTime.hour().minute())
-            .font(.labelText.monospacedDigit())
-          if isRecording {
-            RecordedTime(model: model)
-          } else if capture.damagedFiles.isEmpty {
-            Text(capture.duration?.timestamp ?? "Unknown length").font(.mono)
-          } else {
-            Label("Damaged", systemImage: "exclamationmark.triangle").font(.labelText)
+        if model.waitingForTrash.contains(capture.id) {
+          HStack(spacing: 8) {
+            ProgressView().controlSize(.mini)
+            Text("Goes to Trash after the copy").font(.labelText)
           }
-          if capture.isStarred {
-            Image(systemName: "star.fill")
-              .font(.labelText)
-              .foregroundStyle(Color.accent)
-              .accessibilityLabel("Starred")
+        } else {
+          HStack(spacing: 8) {
+            Text(capture.startedAt, format: .dateTime.hour().minute())
+              .font(.labelText.monospacedDigit())
+            if isRecording {
+              RecordedTime(model: model)
+            } else if capture.damagedFiles.isEmpty {
+              Text(capture.duration?.timestamp ?? "Unknown length").font(.mono)
+            } else {
+              Label("Damaged", systemImage: "exclamationmark.triangle").font(.labelText)
+            }
+            if capture.isStarred {
+              Image(systemName: "star.fill")
+                .font(.labelText)
+                .foregroundStyle(Color.accent)
+                .accessibilityLabel("Starred")
+            }
           }
         }
       }

@@ -2132,10 +2132,16 @@ struct CaptureModelTests {
     while try contents(of: directory).isEmpty {
       try await Task.sleep(for: .milliseconds(1))
     }
-    let trashed = try #require(await model.moveToTrash(capture.id))
+    #expect(model.exporting == [capture.id] && model.waitingForTrash.isEmpty)
+    #expect(await !model.export(capture, to: directory) && model.problem == nil)
+    let trashing = Task { await model.moveToTrash(capture.id) }
+    while model.waitingForTrash.isEmpty { await Task.yield() }
+    #expect(model.exporting == [capture.id] && model.waitingForTrash == [capture.id])
+    let trashed = try #require(await trashing.value)
     defer { try? FileManager.default.removeItem(at: trashed) }
 
     #expect(await isExported)
+    #expect(model.exporting.isEmpty && model.waitingForTrash.isEmpty)
     #expect(try contents(of: directory.appending(path: "\(capture.id)/files")).count == 2000)
     #expect(try contents(of: store.root).isEmpty)
   }
