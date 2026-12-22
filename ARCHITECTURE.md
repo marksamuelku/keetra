@@ -217,7 +217,8 @@ person cancels, the update waits and is installed after the next quit, and Keetr
 (`docs/decisions/0016-releases-follow-slashie.md`).
 
 **The quit question.** The main window asks through SwiftUI's own dialog. SwiftUI skips it while the
-window is on another Space, and there is none before a first launch's Welcome window has closed. Then the
+window is on another Space, and there is none before a first launch's Welcome window has closed. Over the
+file panel of Add files or Export folder it can't open, so the window doesn't ask then. Each time, the
 app delegate asks the same in a panel. When nothing is at risk any more, both close unanswered: a quit the
 person asked for is cancelled, and a log out goes on.
 

@@ -246,10 +246,10 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
       sender.unhide(nil)
       return .terminateCancel
     }
-    // Nor does SwiftUI ask while the window is on another Space. Before the question about a
-    // correction, which lets go of its text when the person quits anyway.
-    if model.quitRisk != nil, let mainWindow, mainWindow.isVisible, !mainWindow.isOnActiveSpace,
-      !model.confirmsQuitOnThisSpace()
+    // Nor does SwiftUI ask while the window is on another Space or has a file panel open. When it does
+    // ask, it doesn't come here. Before the question about a correction, which lets go of its text when
+    // the person quits anyway.
+    if model.quitRisk != nil, let mainWindow, mainWindow.isVisible, !model.confirmsQuitOnThisSpace()
     {
       return .terminateCancel
     }

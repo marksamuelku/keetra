@@ -225,6 +225,7 @@ private struct CaptureActions: View {
     }
     .fileDialogMessage("Choose where to save a copy of this capture's folder.")
     .fileDialogConfirmationLabel("Export")
+    .preference(key: FilePanelIsOpen.self, value: isChoosingFolder)
   }
 
   private func show(_ action: Action, announcement: String) {

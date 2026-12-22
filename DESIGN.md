@@ -311,8 +311,8 @@ Both show "Paper stack": a voice note with three level bars, on top of another p
     of the recording, and then of its final transcript. Under it, in `body-sm`: "What you paste into an
     agent goes to that agent's provider."
   - Before Try It, the HUD's Record is off until the model is ready, and its tooltip says so.
-- **Quit question:** the main window asks in a system dialog. While that window is on another Space, or
-  isn't open yet because the Welcome window of a first launch is, a
+- **Quit question:** the main window asks in a system dialog. While that window is on another Space, has a
+  file panel open, or isn't open yet because the Welcome window of a first launch is, a
   400 pt wide panel on `surface-card` asks the same, over full-screen apps too: the question in `title`,
   what is lost in `body-sm`, then the quit button and "Cancel", which is the primary one. Return and Escape cancel.
   When the last transcript finishes, the question closes by itself and Keetra stays open.

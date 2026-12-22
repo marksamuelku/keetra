@@ -60,6 +60,7 @@ struct Composer: View {
       if case .success(let files) = result { Task { await model.addFiles(files) } }
     }
     .fileDialogConfirmationLabel("Add")
+    .preference(key: FilePanelIsOpen.self, value: isChoosingFiles)
   }
 
   private var showsField: Bool { !model.isRecording || isWritingWhileRecording }
