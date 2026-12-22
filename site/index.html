@@ -49,7 +49,7 @@ h1{font-size:clamp(68px,10vw,168px);line-height:.86;letter-spacing:-.065em}h1 sp
 .lead h2{font-size:clamp(42px,5.8vw,92px)}.lead h2 span{display:block}.lead h2 span+span{color:#68DCC6}
 .lead p{max-width:32em;margin:22px auto 0;color:rgba(255,255,255,.8);font-size:clamp(16px,1.25vw,18px);text-wrap:balance}
 .win{position:absolute;left:50%;top:0;width:min(1240px,92vw,calc((100svh - 72px)*1.5));aspect-ratio:3/2;border-radius:14px;overflow:hidden;border:1px solid #47474c;translate:-50% 0;transform-origin:50% 0;transform:translateY(52vh) rotateX(34deg);will-change:transform;box-shadow:0 -20px 80px -30px rgba(0,20,20,.8)}
-.win img{display:block;width:100%;height:100%}.win i{position:absolute;top:2.3%;width:1.05%;aspect-ratio:1;border-radius:50%;background:#56565c}
+.win img{display:block;width:100%;height:100%}
 section.s{max-width:1240px;margin:0 auto;padding:clamp(88px,13vw,168px) clamp(20px,4vw,56px)}
 .paste{display:grid;grid-template-columns:1fr 1.25fr;gap:clamp(40px,6vw,96px);align-items:center}
 .paste h2+p{margin:22px 0 30px;color:var(--muted);max-width:25em}
@@ -76,7 +76,7 @@ footer a{padding:8px 0}
 
 
 @media(max-width:760px){.links a:not(:last-child){display:none}.copy{flex-direction:column;align-items:flex-start;gap:22px}.side p{font-size:16px;margin-bottom:18px}
- .show{height:180vh}.win{width:136vw;translate:0 0;left:-36vw}.win i{display:none}
+ .show{height:180vh}.win{width:136vw;translate:0 0;left:-36vw}
  .paste,.facts{grid-template-columns:minmax(0,1fr)}.cmd{border-radius:16px}}
 @media(prefers-reduced-motion:reduce){.show,.pin{height:auto;overflow:visible}.win{position:relative;transform:none!important;margin:48px 0 0}.show{padding-bottom:80px}}
 </style>
@@ -92,13 +92,13 @@ footer a{padding:8px 0}
 </section>
 <section class="show"><div class="pin">
   <div class="lead"><h2><span>Your agent can’t see the bug.</span><span>Show it.</span></h2><p>Press a hotkey in any app, talk through the problem and screenshot it as you go. It all lands in one timeline, in the order it happened.</p></div>
-  <div class="win"><img src="app.jpg" alt="Design mockup of Keetra’s window: a capture titled “The chart clips the last date”, with a transcript, a screenshot, a typed note and a file in time order" width="2000" height="1333"><i style="left:1.500%"></i><i style="left:3.100%"></i><i style="left:4.700%"></i></div>
+  <div class="win"><img src="app.jpg" alt="Keetra’s window: a capture titled “The chart clips the last date”, with a transcript, a screenshot, a typed note and a file in time order" width="2000" height="1333"></div>
 </div></section>
 </div>
 
 <section class="s paste" id="markdown">
   <div><h2>All of that is one paste.</h2><p>The capture above, as your agent reads it: every word with its time, and a path to each screenshot and file.</p><button class="cta" type="button" id="copy-md">Copy as Markdown</button></div>
-  <pre class="md" tabindex="0" aria-label="The capture as Markdown"># Capture 2026-12-21 10:34:12
+  <pre class="md" tabindex="0" aria-label="The capture as Markdown"># Capture 2026-12-22 10:34:12
 
 <i>[0:00]</i> The chart clips the last date. Watch the label on the far right as I drag the edge of the analytics window in.
 
