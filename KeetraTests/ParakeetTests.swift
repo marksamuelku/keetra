@@ -24,17 +24,43 @@ struct ParakeetTests {
     #expect(try files(in: model) == before)
   }
 
-  @Test func usesACopyUnderTheOlderNameWithoutADownload() async throws {
+  @Test func readsACopyUnderTheOlderNameAndDoesNotShareIt() async throws {
     let older = try makeModel(named: "parakeet-tdt-0.6b-v2-coreml")
     let before = try files(in: older)
     let parakeet = Parakeet(sharedModels: shared, ownModels: own)
     #expect(!parakeet.isDownloaded)
 
-    // Not a URLError: it gets as far as reading the model, which is only a stand-in.
-    await #expect(throws: AsrModelsError.self) { try await parakeet.load { _ in } }
+    // The model is only a stand-in that doesn't load, so a download is tried after all.
+    await #expect(throws: URLError.self) { try await parakeet.load { _ in } }
 
     #expect(parakeet.isDownloaded)
     #expect(try files(in: older) == before)
+    // Nothing that doesn't load gets the name that other apps look for.
+    #expect(
+      try FileManager.default.contentsOfDirectory(atPath: shared.path) == [older.lastPathComponent])
+  }
+
+  @Test func copiesTheFilesAndNotTheLinkWhenTheOlderNameIsALink() async throws {
+    let target = try makeModel(named: "another-app")
+    try FileManager.default.createSymbolicLink(
+      atPath: shared.appending(path: "parakeet-tdt-0.6b-v2-coreml").path,
+      withDestinationPath: target.lastPathComponent)
+    // An incomplete model under the current name doesn't hide the older one.
+    try FileManager.default.createDirectory(
+      at: shared.appending(path: "parakeet-tdt-0.6b-v2"), withIntermediateDirectories: true)
+
+    await #expect(throws: URLError.self) {
+      try await Parakeet(sharedModels: shared, ownModels: own).load { _ in }
+    }
+
+    let copy = own.appending(path: "parakeet-tdt-0.6b-v2")
+    #expect(try copy.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink == false)
+    #expect(try files(in: copy) == files(in: target))
+  }
+
+  @Test func usesAModelThatCouldNotBeMovedToTheSharedFolder() throws {
+    _ = try makeModel(named: "parakeet-tdt-0.6b-v2")
+    #expect(Parakeet(sharedModels: own, ownModels: shared).isDownloaded)
   }
 
   /// Has every file FluidAudio looks for, but its vocabulary is too short to load.

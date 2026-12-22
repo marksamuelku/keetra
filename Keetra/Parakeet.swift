@@ -32,7 +32,8 @@ actor Parakeet: SpeechRecognizer {
   private var loaded: (models: AsrModels, manager: AsrManager)?
   private let logger = Logger(subsystem: "dev.marksamuelku.Keetra", category: "speech")
 
-  /// The model is kept in `sharedModels`, where other apps with FluidAudio look for it too.
+  /// A download goes to `sharedModels`, where other apps with FluidAudio look for it too. It stays in
+  /// `ownModels` when it can't be moved there.
   init(sharedModels: URL, ownModels: URL) {
     self.sharedModels = sharedModels
     self.ownModels = ownModels
@@ -40,52 +41,63 @@ actor Parakeet: SpeechRecognizer {
     AppLogger.minimumLevel = .warning
   }
 
-  private nonisolated var folder: URL { sharedModels.appending(path: Self.name) }
+  private nonisolated var ownModel: URL { ownModels.appending(path: Self.name) }
+  private nonisolated var sharedModel: URL { sharedModels.appending(path: Self.name) }
 
-  nonisolated var isDownloaded: Bool { AsrModels.modelsExist(at: folder, version: .v2) }
+  /// The models that aren't missing a file, which can crash Core ML.
+  private nonisolated var modelsOnDisk: [URL] {
+    [ownModel, sharedModel].filter { AsrModels.modelsExist(at: $0, version: .v2) }
+  }
+
+  nonisolated var isDownloaded: Bool { !modelsOnDisk.isEmpty }
 
   func load(progress: @escaping @Sendable (Double?) -> Void) async throws {
-    if isDownloaded {
-      progress(nil)
-      do {
-        loaded = try readFromDisk()
-      } catch {
-        logger.error("The speech model on disk doesn't load: \(error)")
-      }
+    try FileManager.default.createDirectory(at: ownModels, withIntermediateDirectories: true)
+    if !isDownloaded, !FileManager.default.fileExists(atPath: ownModel.path) {
+      // Apps with a FluidAudio from before 0.14 keep the model under this name. A copied link would
+      // make a later download write into their folder.
+      let older = sharedModels.appending(path: "\(Self.name)-coreml").resolvingSymlinksInPath()
+      try? FileManager.default.copyItem(at: older, to: ownModel)
     }
+    loaded = readFromDisk(progress: progress)
     if loaded == nil {
-      try await fetch(progress: progress)
-      progress(nil)
-      loaded = try readFromDisk()
+      try await download(progress: progress)
+      loaded = readFromDisk(progress: progress)
     }
+    guard loaded != nil else { throw CocoaError(.fileReadCorruptFile) }
     UserDefaults.standard.set(true, forKey: Self.preparedKey)
   }
 
   /// FluidAudio's own `load` deletes files that don't load, and other apps use these.
-  private func readFromDisk() throws -> (models: AsrModels, manager: AsrManager) {
-    let models = try AsrModels.loadLocal(from: folder, version: .v2)
-    return (models, AsrManager(models: models))
+  private func readFromDisk(
+    progress: (Double?) -> Void
+  ) -> (models: AsrModels, manager: AsrManager)? {
+    for model in modelsOnDisk {
+      progress(nil)
+      do {
+        let models = try AsrModels.loadLocal(from: model, version: .v2)
+        return (models, AsrManager(models: models))
+      } catch {
+        logger.error("The speech model on disk doesn't load: \(error)")
+      }
+    }
+    return nil
   }
 
   /// Fills Keetra's own folder and then moves the whole model, so a download that fails or is cut off
-  /// changes nothing in the shared one.
-  private func fetch(progress: @escaping @Sendable (Double?) -> Void) async throws {
-    let files = FileManager.default
-    let download = ownModels.appending(path: Self.name)
-    for models in [ownModels, sharedModels] {
-      try files.createDirectory(at: models, withIntermediateDirectories: true)
+  /// changes nothing in the shared one. The move comes before the first load, because macOS prepares a
+  /// model again when its path changes.
+  private func download(progress: @escaping @Sendable (Double?) -> Void) async throws {
+    try await ModelHub.download(.parakeetV2, to: ownModels) { update in
+      // FluidAudio counts a download as the first half of a load.
+      if case .downloading = update.phase { progress(min(update.fractionCompleted * 2, 1)) }
     }
-    if !files.fileExists(atPath: folder.path), !files.fileExists(atPath: download.path) {
-      // Apps with a FluidAudio from before 0.14 keep the model under this name.
-      try? files.copyItem(at: sharedModels.appending(path: "\(Self.name)-coreml"), to: download)
+    do {
+      try FileManager.default.createDirectory(at: sharedModels, withIntermediateDirectories: true)
+      _ = try FileManager.default.replaceItemAt(sharedModel, withItemAt: ownModel)
+    } catch {
+      logger.notice("The speech model stays in Keetra's own folder: \(error)")
     }
-    if !AsrModels.modelsExist(at: download, version: .v2) {
-      try await ModelHub.download(.parakeetV2, to: ownModels) { update in
-        // FluidAudio counts a download as the first half of a load.
-        if case .downloading = update.phase { progress(min(update.fractionCompleted * 2, 1)) }
-      }
-    }
-    _ = try files.replaceItemAt(folder, withItemAt: download)
   }
 
   func unload() async {

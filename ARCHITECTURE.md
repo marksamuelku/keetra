@@ -64,7 +64,7 @@ Captures from before 2026-12-21 can also hold `audio.m4a`, `recording.caf` or `.
 Keetra leaves them as they are and doesn't read them.
 
 The speech model is in `~/Library/Application Support/FluidAudio/Models/parakeet-tdt-0.6b-v2`, the
-folder that apps with FluidAudio share. A download fills `Keetra/Models` first
+folder that apps with FluidAudio share, or under the same name in `Keetra/Models`
 (`docs/decisions/0019-english-parakeet-in-the-shared-folder.md`). The user default `parakeetV2Prepared`
 says that macOS has prepared the model for Keetra.
 
@@ -209,11 +209,13 @@ it opens. A damaged one is deleted, made again and filled from the list in memor
 second copy of Keetra has locked or replaced (`docs/decisions/0014-search-index-check.md`). A failed
 search is part of the search result, shown under the search field, not a notice.
 
-**Model files.** Without the model in the shared folder, Keetra takes the copy there that has
-FluidAudio's older name, or else downloads one, and moves it into place once it is whole. A model that
-doesn't load stays until a whole one can replace it. macOS prepares the model for each app, which takes
-about 20 seconds, and a quit can cut that off. So until the first load has succeeded, Keetra loads a model
-on disk at launch and shows that it is being prepared.
+**Model files.** Without a complete model in its own folder or the shared one, Keetra copies the shared
+one that has FluidAudio's older name into its own folder, and reads it there. When there is none, or no
+model loads, it downloads one into its own folder and moves it to the shared folder once it is whole. A
+download that can't be moved, such as to another disk, is read where it is. A shared model that doesn't
+load stays until a whole one can replace it. macOS prepares the model for each app, which takes about 20
+seconds, and a quit can cut that off. So until the first load has succeeded, Keetra loads a model on disk
+at launch and shows that it is being prepared.
 
 **Model memory.** `SpeechModel` loads Parakeet for the first user, a recording or a final pass, and
 unloads it 5 minutes after the last one ends.

@@ -48,7 +48,8 @@ The model:
 
 - The download is 464 MB.
 - macOS needs 16 to 21 s to prepare the model for the Neural Engine. It does that for each app, also when
-  another app has used the same files. After that, a load takes about 0.4 s.
+  another app has used the same files. After that, a load takes about 0.4 s. A model that is moved is
+  prepared again: 17 s at the first path, 19 s at the second.
 - Unloading gives the memory back, but not to one fixed figure. Over twelve rounds with v2, the process
   held 560 to 585 MB with the model and 64 to 90 MB within 0.1 s of `cleanup()`, against 16 MB before the
   first load. The figure goes up and down and doesn't grow. v3 gave 34 to 102 MB in the same run.
@@ -58,15 +59,20 @@ The model:
 **Parakeet TDT v2 serves the live text and the final pass.** Live text keeps its 3 s chunks, with 10 s of
 audio before and 2 s after.
 
-**The model is in `FluidAudio/Models/parakeet-tdt-0.6b-v2`,** where FluidAudio itself looks. FluidAudio
-before 0.14 named that folder `parakeet-tdt-0.6b-v2-coreml`, and apps with such a version still do. When
-only that one is there, Keetra copies it to the new name. On APFS the copy takes no space.
+**A download goes to `FluidAudio/Models/parakeet-tdt-0.6b-v2`,** where FluidAudio itself looks. When it
+can't be moved there, because the folder is read-only or on another disk, Keetra uses it from
+`Keetra/Models`.
+
+**A model with FluidAudio's older folder name is copied to `Keetra/Models` and used there.** FluidAudio
+before 0.14 named the folder `parakeet-tdt-0.6b-v2-coreml`, and apps with such a version still do. On APFS
+the copy takes no space. It isn't shared under the new name, because only a load shows whether it is
+damaged.
 
 **Keetra never changes a model there that it can't replace with a whole one.** FluidAudio's own `load`
 deletes a model that doesn't load and downloads it again. When that download fails too, such as on a full
 disk, the other apps have lost their model. So Keetra reads the shared folder with `loadLocal`, which
 deletes nothing. It downloads into `Keetra/Models`, where a download that was cut off goes on later, and
-moves the finished folder into place in one step.
+moves the finished folder into place in one step, before the first load.
 
 **The user default `parakeetV2Prepared` is set after the first load that succeeds.** Until then, Keetra
 loads a model on disk at launch and shows that it is being prepared. Before, a model on disk was always
@@ -81,6 +87,8 @@ Rejected:
   only under the new name, and Core ML can crash on an incomplete one.
 - **A link from the new name to the older one:** a later repair would go through it into the other app's
   folder.
+- **Sharing the older copy under the new name once it has loaded:** the move would make macOS prepare it a
+  second time.
 
 ## Consequences
 
@@ -89,6 +97,8 @@ Rejected:
 - An update from 0.1.1 or earlier downloads v2 once, unless it is there. The v3 copy in `Keetra/Models`
   isn't used any more, and stays until the person deletes it.
 - Another app can delete or replace the shared model. Keetra downloads it again at the next load.
+- A quit while the older copy is being copied, on a disk that can't clone files, leaves part of it. Keetra
+  then downloads the rest, although the older copy is whole.
 - Not measured: what 0002 lists as not measured, and the delays of 5 s and 11 s chunks with v2.
 - Before taking a new FluidAudio version, run `make bench` as 0002 describes, on chapter 5338/284437, and
   compare it with the tables here. Check too that it still names the folder the same.
