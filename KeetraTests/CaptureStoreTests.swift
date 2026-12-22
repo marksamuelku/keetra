@@ -315,6 +315,24 @@ struct CaptureStoreTests {
     #expect(try String(contentsOf: markdown, encoding: .utf8).contains("Fixed."))
   }
 
+  @Test func anotherCaptureUnderTheSameNameKeepsItsText() async throws {
+    var capture = try store.create(startedAt: startedAt)
+    capture.entries = try store.saveTranscript(
+      [Entry(time: 1, content: .transcript(text: "One."))], to: capture)
+    let other = try store.create(startedAt: startedAt.addingTimeInterval(60))
+    let text = Entry(time: 2, content: .transcript(text: "Two."))
+    _ = try store.saveTranscript([text], to: other)
+    try FileManager.default.removeItem(at: capture.folder)
+    try FileManager.default.moveItem(at: other.folder, to: capture.folder)
+
+    let note = Entry(time: 3, content: .note(text: "a"))
+    #expect(try store.add(note, to: capture) == [text, note])
+    #expect(throws: (any Error).self) {
+      try store.editTranscript(at: 1, to: "Fixed.", in: capture)
+    }
+    #expect(try await store.captures().first?.entries == [text, note])
+  }
+
   @Test func aCorrectionBringsBackAnEntryThatAnotherAppRemoved() async throws {
     var capture = try store.create(startedAt: .now)
     capture.entries = try store.saveTranscript(

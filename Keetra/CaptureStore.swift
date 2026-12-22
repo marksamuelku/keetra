@@ -215,15 +215,16 @@ struct CaptureStore: Sendable {
   }
 
   /// Puts the person's text in the transcript entry at `time` and returns all of the capture's
-  /// entries. The raw transcript doesn't change. Like `add`, it must not run twice at once for one
-  /// capture.
+  /// entries. Throws when the folder now holds another capture without that entry. The raw transcript
+  /// doesn't change. Like `add`, it must not run twice at once for one capture.
   func editTranscript(at time: TimeInterval, to text: String, in capture: Capture) throws
     -> [Entry]
   {
-    let entries = try savedAndHeldEntries(of: capture).map { entry in
-      entry.isTranscript && entry.time == time
-        ? Entry(time: time, content: .transcript(text: text)) : entry
+    var entries = try savedAndHeldEntries(of: capture)
+    guard let index = entries.firstIndex(where: { $0.isTranscript && $0.time == time }) else {
+      throw UnreadableEntries(cause: CocoaError(.fileReadCorruptFile))
     }
+    entries[index] = Entry(time: time, content: .transcript(text: text))
     try writeChange(entries, to: capture)
     return entries
   }
@@ -411,6 +412,13 @@ struct CaptureStore: Sendable {
     var entries = try entries(in: capture.folder)
     // Read while its file was damaged, so what it holds isn't what the file had.
     if capture.damagedFiles.contains(.entries) { return entries }
+    // Another capture's folder was given this one's name, and holds that one's text.
+    if let startedAt = try? metadata(in: capture.folder).startedAt,
+      // The file has whole seconds.
+      abs(startedAt.timeIntervalSince(capture.startedAt)) >= 1
+    {
+      return entries
+    }
     var unmatched = entries
     let changed = capture.entries.filter { entry in
       guard !entry.isTranscript, let index = unmatched.firstIndex(of: entry) else {
