@@ -13,13 +13,20 @@ final class RecordedAudio: Sendable {
     var mix = Mix(channelCount: 1)
   }
 
-  /// The gain of the summed channels, and the sums of squares it comes from.
-  private struct Mix {
-    var channelCount: AVAudioChannelCount
-    var gain: Float = 1
-    var allChannels: Float = 0
-    var loudestChannel: Float = 0
-    var sum: Float = 0
+  /// The gain of each channel, and the recent sound it comes from.
+  fileprivate struct Mix {
+    var gains: [Float]
+    /// The average product of every two channels' samples, a row per channel. A channel with itself
+    /// gives its power.
+    var products: [Float]
+    /// The power of each channel in the last block alone.
+    var lastPowers: [Float]
+
+    init(channelCount: Int) {
+      gains = Array(repeating: 1, count: channelCount)
+      products = Array(repeating: 0, count: channelCount * channelCount)
+      lastPowers = Array(repeating: 0, count: channelCount)
+    }
   }
 
   private let state = Mutex(State())
@@ -48,9 +55,9 @@ final class RecordedAudio: Sendable {
 
       // Read here because the converter deadlocks when its properties are read inside the block.
       let inputFormat = converter.inputFormat
-      let channelCount = buffer.format.channelCount
+      let channelCount = Int(buffer.format.channelCount)
       var mix =
-        state.mix.channelCount == channelCount ? state.mix : Mix(channelCount: channelCount)
+        state.mix.gains.count == channelCount ? state.mix : Mix(channelCount: channelCount)
       var offset = 0
       var conversionError: NSError?
       converter.convert(to: output, error: &conversionError) { _, status in
@@ -87,10 +94,8 @@ final class RecordedAudio: Sendable {
 
   /// Mixes the channels by hand: `AVAudioConverter` turns an audio interface's discrete channels
   /// into silence. The channels are added up, because an average makes one microphone quieter with
-  /// every unused input. Channels with the same sound, such as a stereo microphone's, add up to more
-  /// than any of them, so the sum is turned down to the loudest one's level. Unrelated sounds, such
-  /// as two people or the hiss of unused inputs, are not: for them the power of the sum equals that
-  /// of all channels together. The larger gain counts, and neither is below an average's.
+  /// every unused input. Channels with the same sound, such as a stereo microphone's, would add up
+  /// to more than any of them, so each is turned down by how much of its sound the others share.
   ///
   /// Slices stay within 4096 frames because the converter holds back the rest of a longer one, and
   /// it would be lost when recording stops. Returns nil at the end of the buffer.
@@ -105,42 +110,15 @@ final class RecordedAudio: Sendable {
     slice.frameLength = AVAudioFrameCount(count)
     vDSP_vclr(mono, 1, vDSP_Length(count))
 
-    var allChannels: Float = 0
-    var loudestChannel: Float = 0
-    for channel in 0..<Int(buffer.format.channelCount) {
-      let samples = channels[channel] + offset * buffer.stride
-      var power: Float = 0
-      vDSP_svesq(samples, buffer.stride, &power, vDSP_Length(count))
-      allChannels += power
-      loudestChannel = max(loudestChannel, power)
-      vDSP_vadd(samples, buffer.stride, mono, 1, mono, 1, vDSP_Length(count))
+    // Blocks of about 10 ms, so that a bang doesn't set the gains of the speech before it.
+    let blockCount = max(Int((Double(count) * 100 / format.sampleRate).rounded()), 1)
+    for block in 0..<blockCount {
+      let start = count * block / blockCount
+      let end = count * (block + 1) / blockCount
+      mix.add(
+        channels, from: offset + start, count: end - start, stride: buffer.stride,
+        sampleRate: format.sampleRate, to: mono + start)
     }
-    var sum: Float = 0
-    vDSP_svesq(mono, 1, &sum, vDSP_Length(count))
-
-    // Short slices hold too little sound to show how the channels relate, so about 50 ms of earlier
-    // sound counts too. It never counts for more than this slice, because a bang on every input has
-    // hundreds of times the power of the next words and would hold them down.
-    var fade = exp(-Float(count) / Float(format.sampleRate * 0.05))
-    if mix.allChannels * fade > allChannels { fade = allChannels / mix.allChannels }
-    allChannels += mix.allChannels * fade
-    loudestChannel += mix.loudestChannel * fade
-    sum += mix.sum * fade
-    let previous = mix
-    // A broken sample would otherwise stay in the sums and spoil the rest of the recording.
-    if sum > 0, (allChannels + sum).isFinite {
-      mix = Mix(
-        channelCount: mix.channelCount,
-        gain: min(max(allChannels / sum, (loudestChannel / sum).squareRoot()), 1),
-        allChannels: allChannels, loudestChannel: loudestChannel, sum: sum)
-    }
-    // A jump would click, and a slow change would give a phrase the gain of the pause before it.
-    let rampCount = min(count, Int(format.sampleRate / 100))
-    var gain = previous.sum > 0 ? previous.gain : mix.gain
-    var step = (mix.gain - gain) / Float(rampCount)
-    vDSP_vrampmul(mono, 1, &gain, &step, mono, 1, vDSP_Length(rampCount))
-    vDSP_vsmul(
-      mono + rampCount, 1, &mix.gain, mono + rampCount, 1, vDSP_Length(count - rampCount))
     return slice
   }
 
@@ -150,5 +128,85 @@ final class RecordedAudio: Sendable {
     vDSP_rmsqv(samples, 1, &rms, vDSP_Length(buffer.frameLength))
     // Speech sits between about -50 dB and -10 dB.
     return min(max((20 * log10(max(rms, .leastNormalMagnitude)) + 50) / 40, 0), 1)
+  }
+}
+
+extension RecordedAudio.Mix {
+  /// Adds one block of every channel to `mono`, each with its own gain.
+  fileprivate mutating func add(
+    _ channels: UnsafePointer<UnsafeMutablePointer<Float>>, from offset: Int, count: Int,
+    stride: Int, sampleRate: Double, to mono: UnsafeMutablePointer<Float>
+  ) {
+    let previous = self
+    update(channels, from: offset, count: count, stride: stride, sampleRate: sampleRate)
+    for channel in gains.indices {
+      // A jump would click, unless the sound before it was much quieter. There a slow change would
+      // give the start of a phrase the gain of the pause.
+      let earlierPart =
+        previous.lastPowers[channel] / max(lastPowers[channel], .leastNormalMagnitude)
+      let rampCount = Int(Float(count) * min(earlierPart, 1))
+      let samples = channels[channel] + offset * stride
+      var gain = previous.gains[channel]
+      var step = (gains[channel] - gain) / Float(max(rampCount, 1))
+      vDSP_vrampmuladd(samples, stride, &gain, &step, mono, 1, vDSP_Length(rampCount))
+      vDSP_vsma(
+        samples + rampCount * stride, stride, &gains[channel], mono + rampCount, 1,
+        mono + rampCount, 1, vDSP_Length(count - rampCount))
+    }
+  }
+
+  private mutating func update(
+    _ channels: UnsafePointer<UnsafeMutablePointer<Float>>, from offset: Int, count: Int,
+    stride: Int, sampleRate: Double
+  ) {
+    let channelCount = gains.count
+    var block = products
+    for row in 0..<channelCount {
+      for column in 0...row {
+        var product: Float = 0
+        vDSP_dotpr(
+          channels[row] + offset * stride, stride, channels[column] + offset * stride, stride,
+          &product, vDSP_Length(count))
+        block[row * channelCount + column] = product / Float(count)
+        block[column * channelCount + row] = product / Float(count)
+      }
+    }
+    let powers = (0..<channelCount).map { block[$0 * channelCount + $0] }
+    // A broken sample would otherwise stay in the products and spoil the rest of the recording.
+    guard powers.allSatisfy(\.isFinite) else { return }
+
+    // A block holds too little sound to show how the channels relate, so about 50 ms of earlier
+    // sound counts too. It counts for less where it was over 10 times as powerful, because a bang on
+    // every input would hold the next words down. Smaller drops happen within a word. A block of a
+    // few samples removes less, because its power depends on which part of a wave it holds.
+    let fade = exp(-Float(count) / Float(sampleRate * 0.05))
+    let certainty = min(Float(count) / Float(sampleRate / 100), 1)
+    let keep = (0..<channelCount).map { channel in
+      let earlier = products[channel * channelCount + channel]
+      let limit = 10 * powers[channel]
+      return earlier > limit ? pow(limit / earlier, certainty) : 1
+    }
+    for row in 0..<channelCount {
+      for column in 0..<channelCount {
+        let index = row * channelCount + column
+        products[index] =
+          products[index] * keep[row] * keep[column] * fade + block[index] * (1 - fade)
+      }
+    }
+
+    for row in 0..<channelCount {
+      let power = products[row * channelCount + row]
+      guard power > 0 else { continue }
+      // 1 for the channel itself, 1 for each equal one and 0 for each unrelated one. A quieter
+      // channel with the same sound adds less.
+      var shared: Float = 0
+      for column in 0..<channelCount {
+        let product = products[row * channelCount + column] / power
+        shared +=
+          product * product * min(power / products[column * channelCount + column], 1)
+      }
+      gains[row] = 1 / shared
+    }
+    lastPowers = powers
   }
 }

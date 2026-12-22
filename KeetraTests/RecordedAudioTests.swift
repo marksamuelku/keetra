@@ -95,6 +95,97 @@ struct RecordedAudioTests {
     #expect((0.45..<0.55).contains(peak))
   }
 
+  @Test(arguments: [2, 8])
+  func aPhraseOnEveryInputKeepsItsLevelFromTheStart(channels: Int) throws {
+    for step in 0..<12 {
+      let buffer = try tone(seconds: 0.1, channels: channels, amplitude: step < 10 ? 0 : 0.5)
+      try addHiss(to: buffer)
+      _ = try audio.append(buffer)
+    }
+
+    // The first 10 ms after the pause.
+    let peak = try #require(audio.samples[16_000..<16_160].map(abs).max())
+    #expect((0.4..<0.55).contains(peak))
+  }
+
+  @Test func speechBeforeABangOnEveryInputKeepsItsLevel() throws {
+    for step in 0..<10 {
+      let buffer = try tone(seconds: 0.1, channels: 8, amplitude: 0.05)
+      let channels = try #require(buffer.floatChannelData)
+      for channel in 0..<8 where channel != 2 {
+        channels[channel].update(repeating: 0, count: Int(buffer.frameLength))
+      }
+      if step == 9 {
+        for channel in 0..<8 { for frame in 3840..<4080 { channels[channel][frame] = 0.9 } }
+      }
+      _ = try audio.append(buffer)
+    }
+
+    // The bang is 80 ms into the last buffer. This is 70 to 20 ms before it.
+    let peak = try #require(audio.samples[14_560..<15_360].map(abs).max())
+    #expect((0.045..<0.055).contains(peak))
+  }
+
+  @Test func speechOnTwoInputsKeepsItsLevelBesideALoudHum() throws {
+    for _ in 0..<10 {
+      let buffer = try tone(seconds: 0.1, channels: 3, amplitude: 0.05)
+      let hum = try tone(seconds: 0.1, amplitude: 0.5, frequency: 60)
+      try #require(buffer.floatChannelData)[2].update(
+        from: #require(hum.floatChannelData)[0], count: Int(hum.frameLength))
+      _ = try audio.append(buffer)
+    }
+
+    // Only the 440 Hz part. Both tones fit 0.5 s a whole number of times, so the hum adds nothing.
+    var (sine, cosine) = (0.0, 0.0)
+    for index in 4000..<12_000 {
+      let angle = Double(index) * 2 * .pi * 440 / RecordedAudio.sampleRate
+      sine += Double(audio.samples[index]) * sin(angle) / 4000
+      cosine += Double(audio.samples[index]) * cos(angle) / 4000
+    }
+    #expect((0.045..<0.055).contains(hypot(sine, cosine)))
+  }
+
+  /// 4196 frames are worked through as 4096 and then 100.
+  @Test func aShortPieceAfterALongOneKeepsTheLevelSteady() throws {
+    let seconds = 4196 * 20 / 48_000.0
+    let shared = try tone(seconds: seconds, amplitude: 0.2, frequency: 110)
+    let own = try tone(seconds: seconds, amplitude: 0.1, frequency: 170)
+    let sharedSamples = try #require(shared.floatChannelData)[0]
+    let ownSamples = try #require(own.floatChannelData)[0]
+    for start in stride(from: 0, to: 4196 * 20, by: 4196) {
+      let buffer = try tone(seconds: 4196 / 48_000.0, channels: 2)
+      let channels = try #require(buffer.floatChannelData)
+      for frame in 0..<Int(buffer.frameLength) {
+        channels[0][frame] = sharedSamples[start + frame] + ownSamples[start + frame]
+        channels[1][frame] = sharedSamples[start + frame] - ownSamples[start + frame]
+      }
+      _ = try audio.append(buffer)
+    }
+
+    // The inputs' own parts cancel out, which leaves the 110 Hz tone. Each piece holds a peak of it.
+    let samples = audio.samples
+    let peaks = stride(from: 3200, to: 25_600, by: 80).map { samples[$0..<$0 + 80].map(abs).max()! }
+    #expect(try #require(peaks.max()) / #require(peaks.min()) < 1.05)
+  }
+
+  @Test func soundThatMovesToOneInputDuringSilenceKeepsItsLevel() throws {
+    for step in 0..<11 {
+      let buffer = try tone(
+        seconds: 0.1, channels: 8, amplitude: (5..<10).contains(step) ? 0 : 0.5)
+      if step == 10 {
+        for channel in 1..<8 {
+          try #require(buffer.floatChannelData)[channel].update(
+            repeating: 0, count: Int(buffer.frameLength))
+        }
+      }
+      _ = try audio.append(buffer)
+    }
+
+    // 10 to 60 ms after the silence.
+    let peak = try #require(audio.samples[16_160..<16_960].map(abs).max())
+    #expect((0.45..<0.55).contains(peak))
+  }
+
   /// The quiet sound comes from another microphone, or from one input of the same interface.
   @Test(arguments: [1, 8])
   func aBangOnEveryInputDoesNotHoldTheNextSoundDown(channels: Int) throws {
@@ -115,6 +206,15 @@ struct RecordedAudioTests {
 
   @Test func silenceHasNoLevel() throws {
     #expect(try audio.append(tone(seconds: 0.1, amplitude: 0)) == 0)
+  }
+
+  private func addHiss(to buffer: AVAudioPCMBuffer) throws {
+    let channels = try #require(buffer.floatChannelData)
+    for channel in 0..<Int(buffer.format.channelCount) {
+      for frame in 0..<Int(buffer.frameLength) {
+        channels[channel][frame] += .random(in: -0.001...0.001)
+      }
+    }
   }
 }
 
