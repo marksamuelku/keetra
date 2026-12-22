@@ -56,18 +56,18 @@ struct MainView: View {
       .ignoresSafeArea()
     }
     .dismissalConfirmationDialog(
-      model.isRecording ? "Stop recording and quit Keetra?" : "Quit before the transcript is done?",
+      model.quitQuestion,
       shouldPresent: model.quitRisk != nil
     ) {
       // Here too, because after this dialog SwiftUI quits without asking the app delegate.
-      Button(model.isRecording ? "Stop and Quit" : "Quit") {
+      Button(model.quitButton) {
         if !model.finishTranscriptEditBeforeQuit() {
           model.isQuitCancelled = true
           NSApp.reply(toApplicationShouldTerminate: false)
         }
       }
     } message: {
-      Text(quitMessage)
+      Text(model.quitMessage)
     }
     .onChange(of: model.quitRisk == nil) { _, isSafe in
       // Or an answer that no quit needed would answer one after a later recording.
@@ -96,34 +96,5 @@ struct MainView: View {
       RunLoop.main.add(answer, forMode: .modalPanel)
       quitAnswer = answer
     }
-  }
-
-  private var quitMessage: String {
-    let message =
-      switch model.quitRisk {
-      case .wholeRecording:
-        "No text is saved yet, and Keetra doesn't save audio. This recording will be lost."
-      case .endOfRecording:
-        """
-        The text saved so far is kept. Keetra doesn't save audio, so the rest of this recording \
-        will be lost.
-        """
-      case .finalTranscript:
-        """
-        Keetra doesn't save audio, so anything not transcribed yet will be lost. Text already in \
-        the capture is kept.
-        """
-      case .unsavedText:
-        """
-        Keetra couldn't save some of the text, so it can be lost. Before you quit, check that your \
-        disk has free space and that no capture is marked as damaged. Keetra doesn't save audio, so \
-        anything not transcribed yet will be lost.
-        """
-      case nil: ""
-      }
-    guard model.quitLosesEarlierRecordings else { return message }
-    return message
-      + " Earlier recordings still wait for their transcript. Their audio will be lost too"
-      + (model.hasUnsavedText ? ", and text that Keetra couldn't save can be lost." : ".")
   }
 }

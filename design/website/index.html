@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<!-- The design reference for the website (#138). The published page goes in site/. -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Keetra: think out loud</title>
+<meta name="description" content="Keetra records your voice, screenshots, files and notes on your Mac and hands them to your coding agent as Markdown.">
+<link rel="icon" href="../icon/app-icon.svg">
+<style>
+html,body{background:var(--surface)}
+@font-face{font-family:Geist;src:url(../../Keetra/Fonts/Geist-Regular.ttf);font-weight:400;font-display:swap}
+@font-face{font-family:Geist;src:url(../../Keetra/Fonts/Geist-Medium.ttf);font-weight:500;font-display:swap}
+@font-face{font-family:Geist;src:url(../../Keetra/Fonts/Geist-SemiBold.ttf);font-weight:600;font-display:swap}
+@font-face{font-family:"Geist Mono";src:url(../../Keetra/Fonts/GeistMono-Regular.ttf);font-display:swap}
+:root{--surface:#F3F8F7;--ink:#162B2A;--muted:#485F5E;--teal:#00685F;--on-teal:#fff;--rec:#C12159;--sans:Geist,-apple-system,sans-serif;--mono:"Geist Mono",ui-monospace,monospace;--ease:cubic-bezier(.2,.8,.2,1)}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);font:400 17px/1.5 var(--sans);-webkit-font-smoothing:antialiased;overflow-x:clip}
+h1,h2,p,pre{margin:0}
+h1{font-weight:600;letter-spacing:-.055em;line-height:.98;text-wrap:balance}
+a{color:inherit}button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:2px solid currentColor;outline-offset:4px}
+.nav{position:absolute;inset:0 0 auto;z-index:20;display:flex;align-items:center;justify-content:space-between;padding:22px clamp(20px,4vw,56px)}
+.mark{display:flex;align-items:center;gap:9px;font:600 21px/1 var(--sans);letter-spacing:-.035em;text-decoration:none}
+.mark i{width:27px;height:27px;background:var(--teal);mask:url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2218%22 height=%2218%22 viewBox=%220 0 18 18%22%3E%3Cpath d=%22M7.87 1.07L14.8 2.05C15.89 2.2 16.66 3.21 16.5 4.3L15.95 8.27L15.39 12.23C15.28 13.02 14.72 13.64 14 13.86L14 5C14 3.34 12.66 2 11 2L5.89 2C6.29 1.35 7.06 0.96 7.87 1.07Z%22/%3E%3Cpath fill-rule=%22evenodd%22 d=%22M3 3h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM3 9v2a1 1 0 0 0 2 0V9a1 1 0 0 0-2 0ZM6 7v6a1 1 0 0 0 2 0V7a1 1 0 0 0-2 0ZM9 8v4a1 1 0 0 0 2 0V8a1 1 0 0 0-2 0Z%22/%3E%3C/svg%3E") center/contain}
+.nav>a:last-child{font-size:15px;font-weight:500;text-decoration:none;padding:12px 0}
+.nav>a:last-child:hover{text-decoration:underline;text-underline-offset:5px}
+.cta{display:inline-flex;align-items:center;min-height:48px;padding:0 22px;border:0;border-radius:10px;background:var(--teal);color:var(--on-teal);font:500 16px/1 var(--sans);text-decoration:none;transition:filter .2s,transform .2s var(--ease)}
+.cta:hover{filter:brightness(1.12)}.cta:active{transform:scale(.97)}
+
+html{background:var(--deep)}
+:root{--deep:#05302F;--card:#FCFEFD;--line:#D3E2DF;--line2:#AFC6C1;--moss:#00685F;--moss-deep:#004A43;--moss-pale:#CFE9E3;--mint:#9FE6D8;--night:#1C1C1E;--night-ink:#F4F4F5;--serif:var(--sans)}
+p,dl,dd{margin:0}
+h2{font-weight:600;letter-spacing:-.05em;line-height:1.02;font-size:clamp(38px,5vw,72px);text-wrap:balance}
+.dark{--ink:#fff;--teal:#fff;--on-teal:#004A43;background:var(--deep);color:#fff}
+.links{display:flex;gap:28px;font-size:15px;font-weight:500}.links a{text-decoration:none;padding:12px 0}.links a:hover{text-decoration:underline;text-underline-offset:5px}
+#copy-md{min-width:182px;justify-content:center}
+.more{display:inline-block;padding:12px 8px;font-weight:500;font-size:16px;text-underline-offset:5px;text-decoration-color:var(--line2)}.more:hover{text-decoration-color:var(--moss)}
+.hero{position:relative;height:100vh;height:100svh;min-height:600px;overflow:hidden}
+canvas{position:absolute;inset:0;width:100%;height:100%}
+.copy{position:absolute;z-index:2;inset:auto clamp(20px,4vw,56px) clamp(28px,5.5vh,56px);display:flex;align-items:flex-end;justify-content:space-between;gap:40px}
+h1{font-size:clamp(68px,10vw,168px);line-height:.86;letter-spacing:-.065em}h1 span{display:block}
+.side{width:min(350px,100%);flex:none}.side p{margin-bottom:22px;font-size:18px;line-height:1.45;text-wrap:pretty}
+.show{height:210vh}
+.pin{position:sticky;top:0;height:100vh;height:100svh;min-height:600px;overflow:hidden;perspective:1700px;perspective-origin:50% 0}
+.lead{padding:clamp(72px,13vh,130px) 20px 0;text-align:center;will-change:transform}
+.lead h2{font-size:clamp(42px,5.8vw,92px)}.lead h2 span{display:block}.lead h2 span+span{color:#68DCC6}
+.lead p{max-width:32em;margin:22px auto 0;color:rgba(255,255,255,.8);font-size:clamp(16px,1.25vw,18px);text-wrap:balance}
+.win{position:absolute;left:50%;top:0;width:min(1240px,92vw,calc((100svh - 72px)*1.5));aspect-ratio:3/2;border-radius:14px;overflow:hidden;border:1px solid #47474c;translate:-50% 0;transform-origin:50% 0;transform:translateY(52vh) rotateX(34deg);will-change:transform;box-shadow:0 -20px 80px -30px rgba(0,20,20,.8)}
+.win img{display:block;width:100%;height:100%}.win i{position:absolute;top:2.3%;width:1.05%;aspect-ratio:1;border-radius:50%;background:#56565c}
+section.s{max-width:1240px;margin:0 auto;padding:clamp(88px,13vw,168px) clamp(20px,4vw,56px)}
+.paste{display:grid;grid-template-columns:1fr 1.25fr;gap:clamp(40px,6vw,96px);align-items:center}
+.paste h2+p{margin:22px 0 30px;color:var(--muted);max-width:25em}
+.md{margin:0;padding:clamp(24px,3vw,44px);border-radius:14px;background:var(--night);color:var(--night-ink);font:400 clamp(13px,1.05vw,15px)/1.7 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
+.md i{font-style:normal;color:#68DCC6}
+.local{background:var(--deep);color:#fff}
+.local h2{max-width:11em}
+.facts{display:grid;grid-template-columns:1fr 1fr;gap:0 clamp(32px,6vw,96px);margin-top:clamp(48px,7vw,88px)}
+.facts div{border-top:1px solid rgba(255,255,255,.24);padding:24px 0 44px}
+.facts dt{font:600 23px/1.2 var(--serif);letter-spacing:-.015em}
+.facts dd{margin-top:10px;color:rgba(255,255,255,.8);max-width:31em}
+.facts code{font-size:.88em;color:var(--mint)}
+.get{text-align:center}
+.get img{width:132px;height:132px;display:block;margin:0 auto 26px}
+.get>p{max-width:33em;margin:22px auto 32px;color:var(--muted)}
+.cmd{display:flex;align-items:center;gap:12px;width:fit-content;max-width:100%;margin:0 auto 26px;padding:7px 7px 7px 24px;border-radius:99px;background:var(--night);color:var(--night-ink)}
+.cmd code{font-size:14px;white-space:nowrap;overflow-x:auto;scrollbar-width:none}
+.cmd .cta{min-height:44px;font-size:14px;padding:0 20px;flex:none;min-width:84px;justify-content:center}
+.get details{max-width:35em;margin:30px auto 0;text-align:left;border-top:1px solid var(--line2);border-bottom:1px solid var(--line2)}
+.get summary{padding:16px 0;font-weight:500;cursor:pointer}.get details p,.get li{color:var(--muted)}.get li b{color:var(--ink);font-weight:500}
+.get ol{margin:14px 0 22px;padding-left:1.4em}.get li{padding:5px 0 5px 4px}
+footer{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap;padding:26px clamp(20px,4vw,56px);border-top:1px solid var(--line);font-size:14px;color:var(--muted)}
+footer a{padding:8px 0}
+
+
+@media(max-width:760px){.links a:not(:last-child){display:none}.copy{flex-direction:column;align-items:flex-start;gap:22px}.side p{font-size:16px;margin-bottom:18px}
+ .show{height:180vh}.win{width:136vw;translate:0 0;left:-36vw}.win i{display:none}
+ .paste,.facts{grid-template-columns:minmax(0,1fr)}.cmd{border-radius:16px}}
+@media(prefers-reduced-motion:reduce){.show,.pin{height:auto;overflow:visible}.win{position:relative;transform:none!important;margin:48px 0 0}.show{padding-bottom:80px}}
+</style>
+</head>
+<body>
+<main>
+<div class="dark">
+<nav class="nav" aria-label="Main"><a class="mark" href="#"><i></i>Keetra</a><div class="links"><a href="#markdown">Markdown</a><a href="#local">Privacy</a><a href="https://github.com/marksamuelku/keetra">GitHub</a></div></nav>
+<section class="hero">
+  <canvas aria-hidden="true"></canvas>
+  <div class="copy"><h1><span>Think</span><span>out loud.</span></h1>
+  <div class="side"><p>Keetra turns your voice, screenshots and files into Markdown your coding agent can work from. Your captures stay on your Mac.</p><a class="cta" href="#get">Download for Mac</a></div></div>
+</section>
+<section class="show"><div class="pin">
+  <div class="lead"><h2><span>Your agent can’t see the bug.</span><span>Show it.</span></h2><p>Press a hotkey in any app, talk through the problem and screenshot it as you go. It all lands in one timeline, in the order it happened.</p></div>
+  <div class="win"><img src="../lagoon/dark-saved.png" alt="Design mockup of Keetra’s window: a capture titled “The chart clips the last date”, with a transcript, a screenshot, a typed note and a file in time order" width="2400" height="1600"><i style="left:1.500%"></i><i style="left:3.100%"></i><i style="left:4.700%"></i></div>
+</div></section>
+</div>
+
+<section class="s paste" id="markdown">
+  <div><h2>All of that is one paste.</h2><p>The capture above, as your agent reads it: every word with its time, and a path to each screenshot and file.</p><button class="cta" type="button" id="copy-md">Copy as Markdown</button></div>
+  <pre class="md" tabindex="0" aria-label="The capture as Markdown"># Capture 2026-12-21 10:34:12
+
+<i>[0:00]</i> The chart clips the last date. Watch the label on the far right as I drag the edge of the analytics window in.
+
+<i>[0:09]</i> Screenshot: `/Users/you/…/screenshots/screenshot-001.png`
+
+<i>[0:13]</i> It happens just below 600 pixels. The chart itself still fits, but half the date disappears behind the edge of the card.
+
+<i>[0:22]</i> Starred
+
+<i>[0:25]</i> Typed note:
+
+Right-align the last label. Keep the data points where they are.
+
+<i>[0:31]</i> I’ve attached the chart component. Check both the weekly and monthly views.
+
+<i>[0:39]</i> File: `/Users/you/…/files/ActivityChart.tsx`
+
+<i>[0:45]</i> Let’s add a snapshot test at 540 pixels so we catch this next time.</pre>
+</section>
+
+<div class="local" id="local"><section class="s">
+  <h2>Your captures stay on your Mac.</h2>
+  <dl class="facts">
+    <div><dt>Transcribed here</dt><dd>The speech model runs on your Mac. The audio stays in memory and is dropped once it’s text.</dd></div>
+    <div><dt>Online for two things</dt><dd>Keetra downloads its models and checks for updates. It has no account and no telemetry, and it never uploads a capture.</dd></div>
+    <div><dt>A folder you can open</dt><dd>Each capture is a plain folder: <code>capture.md</code>, <code>screenshots/</code> and <code>files/</code>. Any tool can read it.</dd></div>
+    <div><dt>You choose what leaves</dt><dd>What you paste into an agent goes to that agent’s provider, under its terms. Until you paste, it goes nowhere.</dd></div>
+  </dl>
+</section></div>
+
+<section class="s get" id="get">
+  <img src="../icon/app-icon.svg" alt="Keetra app icon: a voice note on top of another sheet of paper" width="132" height="132">
+  <h2>Free and open source.</h2>
+  <p>For Apple Silicon Macs with macOS 15 or later. Install it with Homebrew, or download the disk image.</p>
+  <div class="cmd"><code>brew install --cask marksamuelku/tap/keetra</code><button class="cta" type="button" id="copy">Copy</button></div>
+  <a class="cta" href="https://github.com/marksamuelku/keetra/releases/latest/download/Keetra.dmg">Download the disk image</a>
+  <details><summary>Opening the disk image version the first time</summary>
+    <p>Keetra isn’t notarized by Apple, so macOS blocks a copy installed from the disk image until you allow it. The Homebrew version skips this.</p>
+    <ol>
+      <li>Drag Keetra onto Applications and open it. When macOS says it wasn’t opened, choose <b>Done</b>.</li>
+      <li>Open System Settings, then Privacy &amp; Security. Under Security, choose <b>Open Anyway</b> next to Keetra and confirm. If the line isn’t there, quit System Settings and open it again.</li>
+      <li>In the last dialog, choose <b>Open Anyway</b>, not Move to Trash.</li>
+    </ol></details>
+</section>
+</main>
+<footer><span>Keetra, MIT licensed</span><a href="https://github.com/marksamuelku/keetra/issues">Report a problem</a></footer>
+<script>
+const c = document.querySelector('canvas'), x = c.getContext('2d'), calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const text = 'The chart clips the last date. Watch the label on the far right as I drag the window in. It happens just below 600 pixels. The chart still fits, but half the date is gone. Let’s move the label and leave the data points alone. ';
+const SPEED = 92, clamp = v => Math.min(1, Math.max(0, v));
+let W, H, size, glyphs, total, pitch, bars;
+function setup() {
+  const d = Math.min(2, devicePixelRatio);
+  W = c.clientWidth; H = c.clientHeight; c.width = W * d; c.height = H * d; x.setTransform(d, 0, 0, d, 0, 0);
+  size = Math.max(27, Math.min(W * .036, 58)); x.font = `500 ${size}px Geist`; x.letterSpacing = `${-size * .03}px`; x.textBaseline = 'middle';
+  glyphs = [...text].map((ch, i) => ({ ch, at: x.measureText(text.slice(0, i)).width })); total = x.measureText(text).width;
+  const n = Math.round(total / (size * .27)); pitch = total / n;
+  // Loud inside words, quiet in the spaces and after a full stop.
+  bars = Array.from({ length: n }, (_, i) => {
+    const k = glyphs.findLastIndex(g => g.at <= i * pitch), quiet = ' .,'.includes(text[k]);
+    return quiet ? .05 : .16 + .84 * Math.abs(Math.sin(i * 1.93) * Math.sin(i * .47 + 1) * Math.cos(i * .13)) ** .8;
+  });
+}
+function draw(t) {
+  x.clearRect(0, 0, W, H);
+  const y = H * (W <= 760 ? .3 : .34), now = W * .56, soft = W * .11, tall = Math.min(H * .38, W * .5);
+  const shift = (t * SPEED * size / 50) % total;
+  for (let turn = 0; turn < Math.ceil(W / total) + 1; turn++) {
+    const base = turn * total - shift;
+    // Written words, left of the turning point.
+    glyphs.forEach(({ ch, at }) => {
+      const px = base + at; if (px < -size || px > now) return;
+      const a = clamp((now - soft * .3 - px) / soft); if (!a) return;
+      x.globalAlpha = a; x.fillStyle = px > now - soft * 2.6 ? '#68DCC6' : '#fff';
+      x.fillText(ch, px, y + (1 - a) * size * .25);
+    });
+    // The voice, still on its way to being words.
+    x.fillStyle = '#FF749F';
+    bars.forEach((v, i) => {
+      const px = base + i * pitch; if (px < now - soft || px > W + 9) return;
+      const a = clamp((px - now + soft * .3) / soft), h = Math.max(size * .1, v * tall * (.12 + .88 * a * a));
+      x.globalAlpha = a; x.beginPath(); x.roundRect(px, y - h / 2, size * .1, h, size); x.fill();
+    });
+  }
+  x.globalAlpha = 1;
+}
+addEventListener('resize', () => { setup(); if (calm) draw(9); });
+document.fonts.load('500 40px Geist').then(() => {
+  setup();
+  if (calm) return draw(9);
+  const t0 = performance.now(); (function f(n) { requestAnimationFrame(f); if (scrollY < H) draw(9 + (n - t0) / 1000); })(t0);
+  c.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 900 });
+  [...document.querySelectorAll('h1 span,.side p,.side .cta')].forEach((el, i) => el.animate([{ opacity: 0, transform: 'translateY(40px)' }, { opacity: 1, transform: 'none' }], { duration: 1100, delay: 200 + i * 110, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'backwards' }));
+});
+
+const $ = (q, r = document) => r.querySelector(q), $$ = (q, r = document) => [...r.querySelectorAll(q)];
+for (const [button, source] of [['#copy', '.cmd code'], ['#copy-md', '.md']]) $(button).onclick = async ({ target }) => {
+  const label = target.textContent;
+  try { await navigator.clipboard.writeText($(source).textContent); target.textContent = 'Copied'; }
+  catch { getSelection().selectAllChildren($(source)); target.textContent = 'Press ⌘C'; }
+  target.disabled = true;
+  setTimeout(() => { target.textContent = label; target.disabled = false; }, 1800);
+};
+if (!calm) {
+  const show = $('.show'), pin = $('.pin'), win = $('.win'), lead = $('.lead');
+  let cur = 0;
+  (function f() { requestAnimationFrame(f);
+    const r = show.getBoundingClientRect(); if (r.top > innerHeight || r.bottom < 0) return;
+    const h = pin.offsetHeight, to = clamp(-r.top / (show.offsetHeight - h) * 1.2);
+    cur += (to - cur) * .13; const e = cur * cur * (3 - 2 * cur);
+    const from = lead.offsetTop + lead.offsetHeight + 48, end = Math.max(20, (h - win.offsetHeight) / 2);
+    win.style.transform = `translateY(${from + (end - from) * e}px) rotateX(${34 * (1 - e)}deg)`;
+    lead.style.transform = `translateY(${-e * h * .5}px)`; lead.style.opacity = 1 - clamp(e * 2);
+  })();
+}
+</script>
+</body>
+</html>
