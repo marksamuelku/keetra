@@ -109,7 +109,14 @@ private struct HUDCapsule: View {
     .imageScale(.large)
     .padding(5)
     .background(Color.surfaceCard, in: .capsule)
-    .overlay { Capsule().strokeBorder(Color.outline) }
+    .capsuleBorder(.outline)
+  }
+}
+
+extension View {
+  /// On macOS 26, a border over buttons takes the clicks across the middle of the capsule.
+  fileprivate func capsuleBorder(_ color: Color) -> some View {
+    overlay { Capsule().strokeBorder(color).allowsHitTesting(false) }
   }
 }
 
@@ -218,7 +225,7 @@ private struct ProblemLine: View {
     .padding(.trailing, 4)
     .padding(.vertical, 8)
     .background(Color.surfaceCard, in: .capsule)
-    .overlay { Capsule().strokeBorder(Color.outlineStrong) }
+    .capsuleBorder(.outlineStrong)
   }
 }
 
