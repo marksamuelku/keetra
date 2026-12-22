@@ -195,7 +195,8 @@ person cancels, the update waits and is installed after the next quit, and Keetr
 
 **The quit question.** The main window asks through SwiftUI's own dialog. SwiftUI skips it while the
 window is on another Space, and there is none before a first launch's Welcome window has closed. Then the
-app delegate asks the same in a panel.
+app delegate asks the same in a panel. When nothing is at risk any more, both close unanswered: a quit the
+person asked for is cancelled, and a log out goes on.
 
 **Search.** Every time the list changes, the index is brought in line with it: only the captures
 whose text changed are written. Typing runs a query on each change. SQLite checks the whole file when

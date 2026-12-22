@@ -310,6 +310,7 @@ Both show "Paper stack": a voice note with three level bars, on top of another p
   isn't open yet because the Welcome window of a first launch is, a
   400 pt wide panel on `surface-card` asks the same, over full-screen apps too: the question in `title`,
   what is lost in `body-sm`, then the quit button and "Cancel", which is the primary one. Escape cancels.
+  When the last transcript finishes, the question closes by itself and Keetra stays open.
 - **Hotkey recorder:** a capsule with the `button-record` colours at the trailing end of the row.
   It shows the keys in system mono, or "Record hotkey" when there are none. A click turns it
   into "Type hotkey…" with a
