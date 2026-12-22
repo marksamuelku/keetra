@@ -28,6 +28,11 @@ struct FileDropTarget: NSViewRepresentable {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
     override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
+      draggingUpdated(sender)
+    }
+
+    /// Without it, a file that enters with Command held stays refused once the key is released.
+    override func draggingUpdated(_ sender: any NSDraggingInfo) -> NSDragOperation {
       let isAccepted = target.isEnabled && sender.draggingSourceOperationMask.contains(.copy)
       target.isTargeted = isAccepted
       return isAccepted ? .copy : []
