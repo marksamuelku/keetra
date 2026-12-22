@@ -143,6 +143,8 @@ final class CaptureModel {
   /// The person chose to keep an unsaved correction after the quit dialog. SwiftUI closes the window
   /// after that dialog all the same, and by then the correction can be saved.
   @ObservationIgnored var isQuitCancelled = false
+  /// Whether the Welcome window is open on a screen before Try It.
+  var isWelcomeBeforeTryIt = false
   let speech: SpeechModel
 
   /// The live chunks of the current recording.
@@ -210,7 +212,7 @@ final class CaptureModel {
     if capture.id == transcribing { return .transcribing }
     if transcript.hasFailed { return .failed }
     switch speech.status {
-    case .downloading, .preparing, .failed: return .waitingForModel
+    case .downloading, .preparing, .loading, .failed: return .waitingForModel
     case .ready, .unloaded: return .waitingForOtherCaptures
     }
   }
@@ -232,10 +234,15 @@ final class CaptureModel {
   /// Whether a quit during a recording also loses the audio of recordings before it.
   var quitLosesEarlierRecordings: Bool { isRecording && !pending.isEmpty }
 
-  /// Does nothing after the first time, because a window that is opened again asks for it again.
+  /// Whether the HUD's Record works. Before the Welcome window has reached Try It, a new person isn't
+  /// asked for a recording that can't be transcribed yet.
+  var hudOffersRecording: Bool {
+    phase == .idle && (speech.status.isUsable || !isWelcomeBeforeTryIt)
+  }
+
+  /// Called once, at launch.
   func load() async {
-    guard phase == .loading else { return }
-    if case .downloading = speech.status { Task { try? await speech.use { _ in } } }
+    if !speech.status.isUsable { Task { try? await speech.use { _ in } } }
     Task { await MicrophoneRecorder.warmUp() }
     await reload()
     phase = .idle

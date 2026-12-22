@@ -135,7 +135,7 @@ The app icon keeps its existing colours. System controls and people’s screensh
 | `surface` | Composer, file chips, hover fills, inset controls and auxiliary panels |
 | `surface-note` | Typed notes and microphone well |
 | `on-surface`, `on-surface-muted` | Main text, then metadata, previews and prompts |
-| `primary`, `on-primary` | Filled primary action and its label. Also use primary for the mark, stars, ready status and the newest live chunk |
+| `primary`, `on-primary` | Filled primary action and its label. Also use primary for the mark, stars, “Ready” and “Granted” in the Welcome window, and the newest live chunk |
 | `primary-container`, `on-primary-container` | Selected row background and heading. Keep secondary text muted |
 | `outline`, `outline-strong` | Hairline separators and stronger control boundaries |
 | `recording` | Record dot, live indicator, Stop square and input levels only |
@@ -154,7 +154,7 @@ graphics against their actual backgrounds. Keep the macOS keyboard focus indicat
   spacing to the displayed text. The line height includes the font’s own metrics.
 - Use `body-sm` for previews, supporting copy and the HUD excerpt, `action` for toolbar and primary
   actions, and `label` for day groups and metadata.
-- Use `mono` for timestamps, durations, filenames and model status. The timer can use 13 pt.
+- Use `mono` for timestamps, durations, filenames and the model's progress. The timer can use 13 pt.
   Use tabular digits for clocks and timers. Keep the system font for SF Symbols and system
   monospaced glyphs for key combinations such as ⌃⌥T.
 
@@ -164,7 +164,9 @@ graphics against their actual backgrounds. Keep the macOS keyboard focus indicat
   timeline. Keep the existing minimum usable size of 681 × 400 pt by letting the list shrink to
   280 pt before the detail pane reaches its 400 pt minimum.
 - The list starts with the 18 pt Keetra mark and wordmark, then “Search captures”. Group captures
-  by day. Keep speech model status and Record at the foot. Hide Record while recording.
+  by day. Keep Record at the foot, and hide it while recording. The speech model's status shows above
+  it only while the model downloads, while macOS prepares a downloaded model, and after a failed
+  download, with “Try again”. With neither, the foot and its divider go away.
 - In the detail pane, inset the header and composer by about 34 pt. A saved capture shows its
   heading above the date, time and known duration. Export folder is secondary. Copy as Markdown
   is the filled primary action. Stack actions below the heading when needed. A live capture
@@ -282,24 +284,34 @@ Both show "Paper stack": a voice note with three level bars, on top of another p
   draws its own rows, a shade off that colour. A row has a name, at most one line under it, and its
   control at the trailing end. A problem gets its own row below, with a warning triangle and the
   button that helps. Each group of settings is a toolbar tab: General and Hotkeys.
-- **Welcome window:** 720 × 540 pt on `surface-card`, not resizable, with a hidden title bar. It opens
+- **Welcome window:** 720 × 540 pt on `surface-card`, not resizable, with a hidden title bar. On a first
+  launch it is the only window, and Done, Skip or closing it opens the main one. From Help it opens
   over the main window.
   - The header has the window's title in `title`, one 7 pt dot per screen, the current one in
     `on-surface` and the others in `outline-strong`, and a borderless "Skip" at the trailing end.
   - The footer is 64 pt high, with Back in `button-record`, except on the first screen, and one
-    `button-primary` per screen: "Get Started", "Continue", "Done". ↩ presses it.
+    `button-primary` per screen: "Get Started", "Continue", "Continue", "Done". ↩ presses it.
   - A screen has a `headline-lg` title and one line under it. Rows sit in a 520 pt wide `lg` box on
     `surface` with an `outline` border. A row has a name and at most one short line.
-  - Welcome: the Keetra mark at 90 pt in `primary`, and the model status, except while the
-    model is unloaded.
+  - Welcome: the Keetra mark at 90 pt in `primary`, and a small example of a finished capture in an
+    `outline` box: a line of transcript, a drawn screenshot and a typed note, styled like the timeline.
   - Permissions: a row each for Microphone and Screen Recording, with "Granted" and a check mark, or a
-    button. Three `body-sm` lines under them say what stays on the Mac and what doesn't.
+    button. One `body-sm` line under them: "Your audio stays on this Mac and is never saved."
+  - Get Parakeet: "Parakeet turns your voice into text, on this Mac." Under it, the download's progress,
+    then macOS preparing the model, then a row with "Ready" and a check mark. A failure says what to do
+    and has "Try again". Continue is off until the model is ready. A model already on disk is ready, on a
+    first launch once it has loaded.
   - Try It: a row per hotkey with its keys in mono, and a circle that becomes a filled check mark once
-    the hotkey has done something. A hotkey that is cleared or used elsewhere is left out. The model
-    status is under them, as on Welcome.
-- **Quit question:** the main window asks in a system dialog. While that window is on another Space, a
+    the hotkey has done something. A hotkey that is cleared or used elsewhere is left out. The last row
+    points at the HUD's line, with a small drawing of it. A box under the rows shows the latest words
+    of the recording, and then of its final transcript. Under it, in `body-sm`: "What you paste into an
+    agent goes to that agent's provider."
+  - Before Try It, the HUD's Record is off until the model is ready, and its tooltip says so.
+- **Quit question:** the main window asks in a system dialog. While that window is on another Space, or
+  isn't open yet because the Welcome window of a first launch is, a
   400 pt wide panel on `surface-card` asks the same, over full-screen apps too: the question in `title`,
   what is lost in `body-sm`, then the quit button and "Cancel", which is the primary one. Escape cancels.
+  When the last transcript finishes, the question closes by itself and Keetra stays open.
 - **Hotkey recorder:** a capsule with the `button-record` colours at the trailing end of the row.
   It shows the keys in system mono, or "Record hotkey" when there are none. A click turns it
   into "Type hotkey…" with a

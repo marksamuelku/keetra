@@ -9,6 +9,7 @@ final class HUDState {
   fileprivate(set) var edge: HUDPosition.Edge
   fileprivate(set) var isHovered = false
   fileprivate(set) var isDragging = false
+  @ObservationIgnored var openMainWindow: () -> Void = {}
 
   init(model: CaptureModel, edge: HUDPosition.Edge) {
     self.model = model

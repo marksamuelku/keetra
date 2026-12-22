@@ -984,6 +984,37 @@ struct CaptureModelTests {
     #expect(model.quitRisk == nil)
   }
 
+  @Test(arguments: [
+    (isDownloaded: false, isBeforeTryIt: true, offers: false),
+    (false, false, true),
+    (true, true, true),
+  ])
+  func theHUDOffersNoRecordingBeforeTryItWithoutAModel(
+    isDownloaded: Bool, isBeforeTryIt: Bool, offers: Bool
+  ) async {
+    let model = model(FakeRecognizer(isDownloaded: isDownloaded, failingLoads: 1))
+    #expect(!model.hudOffersRecording)
+    await model.load()
+
+    model.isWelcomeBeforeTryIt = isBeforeTryIt
+    #expect(model.hudOffersRecording == offers)
+  }
+
+  @Test(arguments: [true, false])
+  func aLaunchLoadsOnlyAModelThatIsNotPrepared(isPrepared: Bool) async throws {
+    let recognizer = FakeRecognizer()
+    let speech = SpeechModel(
+      recognizer: recognizer, idleTime: .seconds(60), isPrepared: isPrepared)
+    let model = CaptureModel(
+      store: store, speech: speech, microphone: SilentMicrophone(),
+      firstAudioLimit: .milliseconds(50))
+
+    await model.load()
+    try await Task.sleep(for: .milliseconds(50))
+
+    #expect(speech.status == (isPrepared ? .unloaded : .ready))
+  }
+
   @Test func aRecordingWithoutAModelWaitsInMemoryUntilARetry() async throws {
     // The download at launch, the live text and the final pass can each try once.
     let model = model(
@@ -1039,15 +1070,6 @@ struct CaptureModelTests {
 
     #expect(model.transcriptEdit == nil)
     #expect(try await store.captures().first?.entries == [text == "Fixed." ? corrected : final])
-  }
-
-  @Test func loadingAgainForAReopenedWindowDoesNothing() async throws {
-    let (model, _) = try await modelWithTranscript()
-    try FileManager.default.removeItem(at: store.root)
-
-    await model.load()
-
-    #expect(model.captures.count == 1 && model.problem == nil)
   }
 
   @Test func aCorrectionThatCannotBeSavedDoesNotBlockOtherCaptures() async throws {

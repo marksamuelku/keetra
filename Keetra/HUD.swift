@@ -163,7 +163,7 @@ struct HUDMessages: View {
   var body: some View {
     VStack(spacing: 8) {
       if !state.isDragging {
-        if let problem = state.model.problem { ProblemLine(problem: problem, model: state.model) }
+        if let problem = state.model.problem { ProblemLine(problem: problem, state: state) }
         if state.isOpen, let latestText {
           Text(latestText)
             .font(.bodySmall)
@@ -185,11 +185,16 @@ struct HUDMessages: View {
   }
 
   private var latestText: String? {
-    guard
-      case .transcript(let text)? = state.model.recordingCapture?.entries
-        .last(where: \.isTranscript)?.content
-    else { return nil }
-    return text.ending(maxLength: 80)
+    state.model.recordingCapture?.latestTranscript?.ending(maxLength: 80)
+  }
+}
+
+extension Capture {
+  var latestTranscript: String? {
+    guard case .transcript(let text)? = entries.last(where: \.isTranscript)?.content else {
+      return nil
+    }
+    return text
   }
 }
 
@@ -206,7 +211,7 @@ extension String {
 /// The main window's notice can be behind the app the person works in, so the HUD names it too.
 private struct ProblemLine: View {
   let problem: CaptureModel.Problem
-  let model: CaptureModel
+  let state: HUDState
 
   var body: some View {
     HStack(spacing: 8) {
@@ -214,6 +219,8 @@ private struct ProblemLine: View {
       Text(problem.title).font(.titleText).lineLimit(1)
       Button("Show") {
         NSApp.activate()
+        // It isn't open yet while the Welcome window of a first launch is.
+        state.openMainWindow()
         let window = NSApp.windows.first(where: \.isMainKeetraWindow)
         // Or Settings keeps the keyboard, and comes back in front when Keetra becomes active.
         window?.makeKeyAndOrderFront(nil)
@@ -222,7 +229,7 @@ private struct ProblemLine: View {
       }
       .buttonStyle(ControlButtonStyle(kind: .primary))
       .help("Show what to do in the Keetra window")
-      Button(action: model.dismissProblem) {
+      Button(action: state.model.dismissProblem) {
         Image(systemName: "xmark")
           .accessibilityLabel("Dismiss")
           .frame(width: 28, height: 28)
@@ -250,8 +257,10 @@ private struct RecordButton: View {
       Circle().fill(Color.recording).frame(width: 11, height: 11).accessibilityLabel("Record")
     }
     .buttonStyle(IconButtonStyle())
-    .disabled(model.phase != .idle)
-    .help(hotkeys.tooltip("Record", for: .record))
+    .disabled(!model.hudOffersRecording)
+    .help(
+      model.phase == .idle && !model.hudOffersRecording
+        ? "You can record once Parakeet is ready" : hotkeys.tooltip("Record", for: .record))
   }
 }
 

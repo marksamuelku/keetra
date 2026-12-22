@@ -46,6 +46,15 @@ struct CaptureStore: Sendable {
     return capture
   }
 
+  /// Whether the list will show any capture, without reading them. Throws when the captures folder
+  /// can't be read.
+  func hasCaptures() throws -> Bool {
+    guard FileManager.default.fileExists(atPath: root.path) else { return false }
+    return try folderNames().contains {
+      FileManager.default.fileExists(atPath: metadataFile(in: root.appending(path: $0)).path)
+    }
+  }
+
   func captures() async throws -> [Capture] {
     try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
     return try FileManager.default

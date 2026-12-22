@@ -5,7 +5,6 @@ import SwiftUI
 struct KeetraApp: App {
   @NSApplicationDelegateAdaptor private var delegate: AppDelegate
   @Environment(\.openWindow) private var openWindow
-  @AppStorage(WelcomeView.completedKey) private var isWelcomeCompleted = false
   @State private var welcomeStarts = 0
 
   init() {
@@ -17,22 +16,9 @@ struct KeetraApp: App {
       MainView(model: delegate.model)
         .environment(delegate.hotkeys)
         .onAppear { delegate.openMainWindow = { openWindow(id: "main") } }
-        .task {
-          // Loading would download the speech model on every test run.
-          guard !isTesting else { return }
-          let model = delegate.model
-          await model.load()
-          // Or it would show once this person has deleted every capture.
-          if !model.captures.isEmpty { isWelcomeCompleted = true }
-          if WelcomeView.shows(
-            isCompleted: isWelcomeCompleted, hasCaptures: !model.captures.isEmpty,
-            isListUnreadable: model.isListUnreadable)
-          {
-            openWindow(id: "welcome")
-          }
-        }
     }
     .windowStyle(.hiddenTitleBar)
+    .defaultLaunchBehavior(AppDelegate.startsWithWelcome ? .suppressed : .presented)
     .defaultSize(width: 1200, height: 800)
     .commands {
       CommandGroup(after: .appInfo) { CheckForUpdatesButton(updater: delegate.updates.updater) }
@@ -44,12 +30,14 @@ struct KeetraApp: App {
       }
     }
     Window("Welcome to Keetra", id: "welcome") {
-      WelcomeView(model: delegate.model, starts: welcomeStarts).environment(delegate.hotkeys)
+      WelcomeView(model: delegate.model, starts: welcomeStarts)
+        .environment(delegate.hotkeys)
+        .onAppear { delegate.openMainWindow = { openWindow(id: "main") } }
     }
     .windowStyle(.hiddenTitleBar)
     .windowResizability(.contentSize)
     .defaultPosition(.center)
-    .defaultLaunchBehavior(.suppressed)
+    .defaultLaunchBehavior(AppDelegate.startsWithWelcome ? .presented : .suppressed)
     // Restored, one opened from Help would show again at the next launch.
     .restorationBehavior(.disabled)
     Settings { SettingsView(updater: delegate.updates.updater).environment(delegate.hotkeys) }
@@ -62,6 +50,7 @@ private let isTesting = ProcessInfo.processInfo.environment["XCTestConfiguration
 extension NSWindow {
   /// Whether this is the two-pane window. SwiftUI names a window after its scene.
   var isMainKeetraWindow: Bool { identifier?.rawValue == "main" }
+  fileprivate var isWelcomeWindow: Bool { identifier?.rawValue == "welcome" }
 }
 
 extension NSApplication {
@@ -99,12 +88,23 @@ extension CaptureModel {
 
 @MainActor
 private final class AppDelegate: NSObject, NSApplicationDelegate {
+  private static let store = CaptureStore(
+    root: .applicationSupportDirectory.appending(path: "Keetra/Captures"))
+
+  /// Read before SwiftUI opens the first window, so a new person never sees the main one behind it.
+  static let startsWithWelcome =
+    !isTesting
+    && WelcomeView.opensAtLaunch(
+      isCompleted: UserDefaults.standard.bool(forKey: WelcomeView.completedKey), store: store)
   let model = CaptureModel(
-    store: CaptureStore(root: .applicationSupportDirectory.appending(path: "Keetra/Captures")),
+    store: store,
     speech: SpeechModel(
       recognizer: Parakeet(
         modelsFolder: .applicationSupportDirectory.appending(path: "Keetra/Models")),
-      idleTime: .seconds(300)),
+      idleTime: .seconds(300),
+      // macOS offers to quit and reopen Keetra after a Screen Recording grant, which can cut the
+      // preparation off.
+      isPrepared: !startsWithWelcome),
     microphone: SystemMicrophone(),
     // A cold start of the microphone takes about 3 seconds.
     firstAudioLimit: .seconds(10))
@@ -116,8 +116,16 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
   private var hud: HUDPanel?
 
   func applicationDidFinishLaunching(_ notification: Notification) {
-    // A test run would take the person's hotkeys from the copy of Keetra they use.
+    // A test run would download the speech model, and take the person's hotkeys from the copy of
+    // Keetra they use.
     guard !isTesting else { return }
+    Task {
+      await model.load()
+      // Or the Welcome window would show once this person has deleted every capture.
+      if !model.captures.isEmpty {
+        UserDefaults.standard.set(true, forKey: WelcomeView.completedKey)
+      }
+    }
     #if !DEBUG
       updates.startUpdater()
     #endif
@@ -149,14 +157,20 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
       }
       return event
     }
-    // Keetra quits with its last window, and only the main window asks before a recording is lost. So
-    // Settings, Welcome and the permission helper can't stay open without it.
+    // Keetra quits with its last window. Closing the main window asks before a recording is lost, and
+    // closing Settings doesn't. So Settings, Welcome and the permission helper close with it.
     NotificationCenter.default.addObserver(
       forName: NSWindow.willCloseNotification, object: nil, queue: .main
-    ) { notification in
+    ) { [weak self] notification in
       let closing = notification.object as? NSWindow
       MainActor.assumeIsolated {
-        guard let closing, closing.isMainKeetraWindow else { return }
+        guard let closing else { return }
+        // On a first launch it was the only window. Otherwise the main one is there, even when it is
+        // closing and takes this one with it.
+        if closing.isWelcomeWindow, !NSApp.windows.contains(where: \.isMainKeetraWindow) {
+          self?.openMainWindow?()
+        }
+        guard closing.isMainKeetraWindow else { return }
         for window in NSApp.windows where window != closing && window.canBecomeMain {
           window.close()
         }
@@ -164,6 +178,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
       }
     }
     let hud = HUDPanel(model: model, hotkeys: hotkeys)
+    hud.state.openMainWindow = { [weak self] in self?.openMainWindow?() }
     hud.orderFrontRegardless()
     self.hud = hud
     hotkeys.start { [model, hotkeys] hotkey in
@@ -214,6 +229,11 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
   /// starts again once the window is back. That has to come before the question about a correction:
   /// its alert shows the app again, but SwiftUI still skips the dialog of the quit that opened it.
   func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+    let mainWindow = sender.windows.first(where: \.isMainKeetraWindow)
+    // The Welcome window of a first launch has no quit dialog. This also asks for a log out.
+    if mainWindow == nil, model.quitRisk != nil {
+      return model.confirmsQuitOnThisSpace() ? .terminateNow : .terminateCancel
+    }
     if sender.isQuittingForSystem {
       model.finishTranscriptEdit()
       return .terminateNow
@@ -225,9 +245,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
     }
     guard model.finishTranscriptEditBeforeQuit() else { return .terminateCancel }
     // Nor does SwiftUI ask while the window is on another Space.
-    if model.quitRisk != nil, let window = sender.windows.first(where: \.isMainKeetraWindow),
-      window.isVisible, !window.isOnActiveSpace
-    {
+    if model.quitRisk != nil, let mainWindow, mainWindow.isVisible, !mainWindow.isOnActiveSpace {
       return model.confirmsQuitOnThisSpace() ? .terminateNow : .terminateCancel
     }
     return .terminateNow
