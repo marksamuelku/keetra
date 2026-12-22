@@ -224,7 +224,7 @@ person cancels, the update waits and is installed after the next quit, and Keetr
 **The quit question.** The main window asks through SwiftUI's own dialog. SwiftUI skips it while the
 window is on another Space, and there is none before a first launch's Welcome window has closed. Over the
 file panel of Add files or Export folder it can't open, so the window doesn't ask then. Each time, the
-app delegate asks the same in a panel. The file panels are AppKit's, not SwiftUI's `fileImporter`: that
+app delegate asks the same in a panel, for a log out too unless Keetra is hidden. The file panels are AppKit's, not SwiftUI's `fileImporter`: that
 one closes when a recording starts or stops, and still counts as open. When nothing is at risk any more, both close unanswered: a quit the
 person asked for is cancelled, and a log out goes on.
 

@@ -247,6 +247,10 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
       return model.confirmsQuitOnThisSpace() ? .terminateNow : .terminateCancel
     }
     if sender.isQuittingForSystem {
+      // SwiftUI didn't ask, as below. A question would cancel the log out while Keetra is hidden.
+      if !sender.isHidden, model.quitRisk != nil, !model.confirmsQuitOnThisSpace() {
+        return .terminateCancel
+      }
       model.finishTranscriptEdit()
       return .terminateNow
     }
