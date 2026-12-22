@@ -10,11 +10,16 @@ struct CaptureStore: Sendable {
     var duration: TimeInterval?
   }
 
-  /// `entries.json` is missing or can't be read, or an entry that was in it is gone.
+  /// `entries.json` is missing or can't be read.
   struct UnreadableEntries: LocalizedError {
     let cause: any Error
 
     var errorDescription: String? { "The capture's entries.json is missing, damaged or locked." }
+  }
+
+  /// The capture's folder was renamed, and another capture's folder was given its name.
+  struct OtherCapture: LocalizedError {
+    var errorDescription: String? { "Another capture's folder now has this capture's name." }
   }
 
   /// The file numbers of the captures folder and of a capture's folder in it. They stay the same when
@@ -113,21 +118,78 @@ struct CaptureStore: Sendable {
     return damaged
   }
 
-  func folderNames() throws -> Set<String> {
+  private func folderNames() throws -> Set<String> {
     try Set(FileManager.default.contentsOfDirectory(atPath: root.path))
   }
 
+  /// Throws when the folder now holds another capture.
   func place(of capture: Capture) throws -> Place {
-    try Place(root: fileNumber(of: root), folder: fileNumber(of: capture.folder))
+    try checkFolder(of: capture)
+    return try Place(root: fileNumber(of: root), folder: fileNumber(of: capture.folder))
   }
 
   /// Whether the capture's folder left the captures folder it was in at `place`. False when it was only
   /// renamed, or when that captures folder itself is away. Throws when the captures folder can't be
   /// read, such as on a drive that is ejected.
   func isDeleted(_ capture: Capture, lastAt place: Place) throws -> Bool {
-    let names = try folderNames()
-    guard !names.contains(capture.id), try fileNumber(of: root) == place.root else { return false }
-    return try !names.contains { try fileNumber(of: root.appending(path: $0)) == place.folder }
+    let folders = try foldersByNumber()
+    guard try fileNumber(of: root) == place.root, !holds(capture, in: folders.values) else {
+      return false
+    }
+    return !folders.keys.contains { $0 == place.folder }
+  }
+
+  /// The folder that each capture has now, by the capture's old ID. Follows folders that were renamed,
+  /// and leaves out captures whose folder is gone. A capture in `waiting` keeps its old folder, also when
+  /// that is gone, until another capture's folder takes the name. No two captures get the same folder.
+  func currentFolders(of captures: [Capture], waiting: Set<Capture.ID>) throws -> [Capture.ID: URL]
+  {
+    let numbered = try foldersByNumber()
+    var found: [Capture.ID: URL] = [:]
+    for capture in captures {
+      guard let number = capture.place?.folder, let folder = numbered[number] else { continue }
+      var moved = capture
+      moved.folder = folder
+      // Some drives give a deleted folder's number to a new one.
+      if moved.id == capture.id || (try? checkFolder(of: moved)) != nil {
+        found[capture.id] = folder
+      }
+    }
+    // A folder restored from a backup has another number.
+    let followed = Set(found.values.map(\.lastPathComponent))
+    for capture in captures where found[capture.id] == nil && !followed.contains(capture.id) {
+      if holds(capture, in: numbered.values) { found[capture.id] = capture.folder }
+    }
+
+    var folders = found.filter { !waiting.contains($0.key) }
+    var staying = waiting
+    // One that has to move can take the name of the next.
+    while let taken = folders.values.map(\.lastPathComponent)
+      .first(where: { staying.contains($0) && found[$0] != nil })
+    {
+      staying.remove(taken)
+      folders[taken] = found[taken]
+    }
+    // The rest have no folder to move to, and their text can be only in memory.
+    folders = folders.filter { !staying.contains($0.value.lastPathComponent) }
+    for capture in captures where staying.contains(capture.id) {
+      folders[capture.id] = capture.folder
+    }
+    return folders
+  }
+
+  private func holds(_ capture: Capture, in folders: some Sequence<URL>) -> Bool {
+    folders.contains { $0.lastPathComponent == capture.id }
+      && (try? checkFolder(of: capture)) != nil
+  }
+
+  private func foldersByNumber() throws -> [Int: URL] {
+    var folders: [Int: URL] = [:]
+    for name in try folderNames() {
+      let folder = root.appending(path: name)
+      if let number = try fileNumber(of: folder) { folders[number] = folder }
+    }
+    return folders
   }
 
   private func fileNumber(of folder: URL) throws -> Int? {
@@ -143,26 +205,31 @@ struct CaptureStore: Sendable {
 
   /// Saves the length of a recording that has stopped.
   func finish(_ capture: Capture, duration: TimeInterval) throws {
+    try checkFolder(of: capture)
     try write(
       Metadata(startedAt: capture.startedAt, name: capture.name, duration: duration),
       to: capture.folder)
   }
 
-  /// Saves the name in `capture.json`, and in `capture.md` as its title. Like `add`, it must not run
-  /// twice at once for one capture.
-  func rename(_ capture: Capture, to name: String?) throws {
+  /// Saves the name in `capture.json`, and in `capture.md` as its title. Returns all of the capture's
+  /// entries. Like `add`, it must not run twice at once for one capture.
+  @discardableResult
+  func rename(_ capture: Capture, to name: String?) throws -> [Entry] {
+    try checkFolder(of: capture)
     var metadata = try metadata(in: capture.folder)
-    let entries = try entries(in: capture.folder)
+    let saved = try entries(in: capture.folder)
     var renamed = capture
     renamed.name = name
     metadata.name = name
     do {
+      let entries = try savedAndHeldEntries(of: capture)
       try write(entries, to: renamed)
       // Last, because this file decides the name.
       try write(metadata, to: capture.folder)
+      return entries
     } catch {
       var unchanged = capture
-      unchanged.entries = entries
+      unchanged.entries = saved
       // Only this file, because a locked `entries.json` would fail again.
       try Data(unchanged.markdown().utf8)
         .write(to: markdownFile(in: capture.folder), options: .atomic)
@@ -173,7 +240,7 @@ struct CaptureStore: Sendable {
   /// Saves the entry and returns all of the capture's entries. It must not run twice at once for one
   /// capture, or one of the two entries is lost.
   func add(_ entry: Entry, to capture: Capture) throws -> [Entry] {
-    var entries = try entries(in: capture.folder)
+    var entries = try savedAndHeldEntries(of: capture)
     entries.insertInTimeOrder(entry)
     try writeChange(entries, to: capture)
     return entries
@@ -192,6 +259,7 @@ struct CaptureStore: Sendable {
   /// the capture's entries. Like `add`, it must not run twice at once for one capture. When it fails
   /// halfway or is cut off, the next `captures()` that finds the capture undamaged finishes it.
   func saveTranscript(_ transcript: [Entry], to capture: Capture) throws -> [Entry] {
+    try checkFolder(of: capture)
     let unfinished = unfinishedTranscriptFile(in: capture.folder)
     // Before the entries are read, or a damaged `entries.json` would leave the transcript in memory.
     // With the rest of the timeline, which a backup restored after a quit can miss.
@@ -206,16 +274,15 @@ struct CaptureStore: Sendable {
   }
 
   /// Puts the person's text in the transcript entry at `time` and returns all of the capture's
-  /// entries. Throws when another app has removed that entry. The raw transcript doesn't change. Like
-  /// `add`, it must not run twice at once for one capture.
+  /// entries. The raw transcript doesn't change. Like `add`, it must not run twice at once for one
+  /// capture.
   func editTranscript(at time: TimeInterval, to text: String, in capture: Capture) throws
     -> [Entry]
   {
-    var entries = try entries(in: capture.folder)
-    guard let index = entries.firstIndex(where: { $0.isTranscript && $0.time == time }) else {
-      throw UnreadableEntries(cause: CocoaError(.fileReadCorruptFile))
+    let entries = try savedAndHeldEntries(of: capture).map { entry in
+      entry.isTranscript && entry.time == time
+        ? Entry(time: time, content: .transcript(text: text)) : entry
     }
-    entries[index] = Entry(time: time, content: .transcript(text: text))
     try writeChange(entries, to: capture)
     return entries
   }
@@ -235,6 +302,7 @@ struct CaptureStore: Sendable {
 
   /// Copies a file into the capture's folder. `add` then puts it in the timeline.
   func copyFile(_ file: URL, into capture: Capture) async throws -> Entry.Content {
+    try checkFolder(of: capture)
     let copy = try copyWhole(file, into: subfolder(filesFolder(in: capture.folder)))
     let size = try copy.resourceValues(forKeys: [.fileSizeKey]).fileSize
     return .file(path: "files/\(copy.lastPathComponent)", size: size.map(Int64.init))
@@ -242,6 +310,7 @@ struct CaptureStore: Sendable {
 
   /// Copies an image into the capture's `screenshots/`. `add` then puts it in the timeline.
   func copyScreenshot(_ image: URL, into capture: Capture) throws -> Entry.Content {
+    try checkFolder(of: capture)
     let copy = try copyWhole(image, into: subfolder(capture.folder.appending(path: "screenshots")))
     return .screenshot(path: "screenshots/\(copy.lastPathComponent)")
   }
@@ -420,12 +489,27 @@ struct CaptureStore: Sendable {
     return try decoder.decode(Metadata.self, from: Data(contentsOf: metadataFile(in: folder)))
   }
 
-  /// The entries on disk, and what `capture` holds beside its transcript that the disk misses. A person
-  /// can restore a file from before the last notes, and the next save would drop those for good. A note
-  /// that another app has edited keeps the text on disk. Only for a capture that records or waits for
-  /// its final pass: in a finished one, the folder decides.
+  /// Throws when the folder now holds another capture, whose text a save would replace. A folder whose
+  /// `capture.json` can't be read passes.
+  private func checkFolder(of capture: Capture) throws {
+    // The start is then the folder's date.
+    if capture.damagedFiles.contains(.metadata) { return }
+    if let startedAt = try? metadata(in: capture.folder).startedAt,
+      // The file has whole seconds.
+      abs(startedAt.timeIntervalSince(capture.startedAt)) >= 1
+    {
+      throw OtherCapture()
+    }
+  }
+
+  /// The entries on disk, with the transcript that `capture` holds, and what it holds beside that and
+  /// the disk misses. A person can restore a file from before the last notes and corrections, and the
+  /// next save would drop those for good. A note that another app has edited keeps the text on disk.
   private func savedAndHeldEntries(of capture: Capture) throws -> [Entry] {
+    try checkFolder(of: capture)
     var entries = try entries(in: capture.folder)
+    // Read while its file was damaged, so what it holds isn't what the file had.
+    if capture.damagedFiles.contains(.entries) { return entries }
     var unmatched = entries
     let changed = capture.entries.filter { entry in
       guard !entry.isTranscript, let index = unmatched.firstIndex(of: entry) else {
@@ -444,7 +528,9 @@ struct CaptureStore: Sendable {
         entries.insertInTimeOrder(entry)
       }
     }
-    return entries
+    let transcript = capture.entries.filter(\.isTranscript)
+    return entries.filter(\.isTranscript) == transcript
+      ? entries : entries.replacingTranscript(with: transcript)
   }
 
   private func entries(in folder: URL) throws(UnreadableEntries) -> [Entry] {

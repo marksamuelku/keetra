@@ -7,7 +7,8 @@ struct Capture: Identifiable, Sendable {
     case entries = "entries.json"
   }
 
-  let folder: URL
+  /// Changes when the person renames it in Finder.
+  var folder: URL
   let startedAt: Date
   /// Where the folder was when the capture was read or made.
   var place: CaptureStore.Place?

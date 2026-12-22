@@ -19,9 +19,16 @@ final class CaptureModel {
   enum SaveFailure: Equatable {
     case cannotWrite
     case damagedFile
+    /// Another capture's folder has this one's name.
+    case otherCapture
 
     init(_ error: any Error) {
-      self = error is CaptureStore.UnreadableEntries ? .damagedFile : .cannotWrite
+      self =
+        switch error {
+        case is CaptureStore.UnreadableEntries: .damagedFile
+        case is CaptureStore.OtherCapture: .otherCapture
+        default: .cannotWrite
+        }
     }
   }
 
@@ -36,8 +43,9 @@ final class CaptureModel {
     case cannotAddNote(SaveFailure)
     /// Says where the text is, because it can be in another capture than the one on screen.
     case cannotEditTranscript(time: TimeInterval, startedAt: Date, SaveFailure)
-    /// The capture turned out to be damaged or gone, so the open correction was closed.
-    case correctionDropped(time: TimeInterval, startedAt: Date)
+    /// The capture turned out to be damaged or gone, so the open correction was closed. The notice is
+    /// all that still has the person's text.
+    case correctionDropped(time: TimeInterval, startedAt: Date, text: String)
     /// One message per file. Each names its file.
     case cannotAddFiles([String])
     case cannotExport(String)
@@ -68,7 +76,9 @@ final class CaptureModel {
   }
 
   /// A recording that has stopped. Its audio exists only here, until the final pass has run.
-  private struct PendingTranscript {
+  private struct PendingTranscript: Identifiable {
+    /// Stays the same when the capture's ID changes with its folder's name.
+    let id = UUID()
     /// With the live text, and everything added since.
     var capture: Capture
     let duration: TimeInterval
@@ -92,23 +102,15 @@ final class CaptureModel {
   static let levelCount = 32
 
   private(set) var phase = Phase.loading
-  /// The notice on screen. One about an open correction waits behind any other: each click outside its
-  /// field tries to save it again, and would hide a notice the person hasn't read.
+  private var notices = Notices()
+  /// The notice on screen.
   private(set) var problem: Problem? {
-    get { isCorrectionProblemShown ? correctionProblem : otherProblem }
+    get { notices.current }
     set {
-      otherProblem = newValue
-      if newValue != nil { isCorrectionProblemFirst = false }
+      if let newValue { notices.show(newValue) } else { notices.latest = nil }
     }
   }
-  private var otherProblem: Problem?
-  /// Why the open correction couldn't be saved.
-  private var correctionProblem: Problem?
-  /// Whether the correction stopped something the person asked for. The other notice then waits.
-  private var isCorrectionProblemFirst = false
-  private var isCorrectionProblemShown: Bool {
-    correctionProblem != nil && (isCorrectionProblemFirst || otherProblem == nil)
-  }
+  var hasDroppedCorrection: Bool { notices.hasDroppedCorrection }
   private(set) var captures: [Capture] = [] {
     didSet { indexCaptures() }
   }
@@ -150,8 +152,7 @@ final class CaptureModel {
   /// The live chunks of the current recording.
   private var chunks: [Entry] = []
   private var hasSavedChunks = false
-  @ObservationIgnored private var isSavingChunksFailing = false
-  private var transcribing: Capture.ID?
+  private var transcribing: PendingTranscript.ID?
   /// Oldest first.
   private var pending: [PendingTranscript] = []
   @ObservationIgnored private var isWorkingThroughPending = false
@@ -209,7 +210,7 @@ final class CaptureModel {
   /// Nil when nothing is pending.
   func transcriptStep(of capture: Capture) -> TranscriptStep? {
     guard let transcript = pending.first(where: { $0.capture.id == capture.id }) else { return nil }
-    if capture.id == transcribing { return .transcribing }
+    if transcript.id == transcribing { return .transcribing }
     if transcript.hasFailed { return .failed }
     switch speech.status {
     case .downloading, .preparing, .loading, .failed: return .waitingForModel
@@ -283,7 +284,6 @@ final class CaptureModel {
       recordedTime = 0
       chunks = []
       hasSavedChunks = false
-      isSavingChunksFailing = false
       phase = .recording
       onStart()
       following = Task { await followSpeech(in: capture.id, audio: recorder.audio) }
@@ -315,68 +315,119 @@ final class CaptureModel {
     if isListUnreadable { await reload() }
     let duration = recorder.audio.duration
     var isSaved = false
+    var isOtherCapture = false
     do {
       capture.entries = try saveRecording(capture, duration: duration)
       isSaved = true
     } catch {
+      isOtherCapture = error is CaptureStore.OtherCapture
       logger.error("Couldn't save a capture: \(error)")
     }
     capture.duration = duration
     // Only the listed copy is marked: the final pass still knows the start, and writes it.
     var listed = capture
     listed.damagedFiles = store.damagedFiles(in: capture.folder)
-    pending.append(
-      PendingTranscript(
-        capture: capture, duration: duration, samples: recorder.audio.samples,
-        place: place, isSaved: isSaved))
-    isSavingChunksFailing = false
+    let transcript = PendingTranscript(
+      capture: capture, duration: duration, samples: recorder.audio.samples,
+      place: place, isSaved: isSaved)
+    pending.append(transcript)
+    if isSaved { notices.clearUnsaved(capture.id) }
     showStopped(listed)
-    clearSaveNotice()
+    // Read again, because the capture can have moved to its renamed folder, and be saved there.
+    let waiting = pending.first { $0.id == transcript.id }
+    let id = waiting?.capture.id ?? capture.id
     // Last, because this matters more than a dropped correction. Also for a damaged capture: the
     // HUD shows only the notice.
-    if !isSaved {
-      problem = .cannotSave(listed.damagedFiles.isEmpty ? .cannotWrite : .damagedFile)
+    if !isSaved, waiting?.isSaved != true {
+      let isDamaged = self.capture(id)?.damagedFiles.isEmpty == false
+      let failure: SaveFailure =
+        isOtherCapture && id == capture.id
+        ? .otherCapture : isDamaged ? .damagedFile : .cannotWrite
+      if waiting != nil {
+        notices.showUnsaved(id, failure)
+      } else {
+        // Its folder was deleted, so nothing can save it later and end a notice that comes back.
+        problem = .cannotSave(failure)
+      }
     }
     // The person may have opened another capture during the save, and be writing a note in it.
-    if selection == nil { selection = capture.id }
+    if selection == nil { selection = id }
     phase = .idle
     await transcribePending()
   }
 
-  /// Puts the capture in the list, and drops those whose folder was deleted in Finder. Reading the
-  /// others' entries again could bring back text from before a final pass that ends meanwhile.
-  private func showStopped(_ capture: Capture) {
+  /// Puts the capture in the list, follows folders that were renamed in Finder, and drops those that
+  /// were deleted there. Reading the others' entries again could bring back text from before a final
+  /// pass that ends meanwhile.
+  private func showStopped(_ stopped: Capture) {
     dropDeletedRecordings()
-    var listed = captures.filter { $0.id != capture.id }
-    do {
-      let kept = try store.folderNames().union(pending.map(\.capture.id))
-      listed.removeAll { !kept.contains($0.id) }
-    } catch {
-      logger.error("Couldn't look for deleted captures: \(error)")
+    var listed = captures.filter { $0.id != stopped.id } + [stopped]
+    for transcript in pending {
+      if let index = listed.firstIndex(where: { $0.id == transcript.capture.id }) {
+        listed[index].place = transcript.place
+      }
     }
-    list(listed + [capture])
+    let folders: [Capture.ID: URL]
+    do {
+      folders = try store.currentFolders(
+        of: listed, waiting: Set(pending.map(\.capture.id) + [stopped.id]))
+    } catch {
+      logger.error("Couldn't look for renamed and deleted captures: \(error)")
+      list(listed)
+      return
+    }
+    listed = listed.compactMap { capture in
+      guard let folder = folders[capture.id] else { return nil }
+      var capture = capture
+      capture.folder = folder
+      return capture
+    }
+    let newIDs = folders.mapValues(\.lastPathComponent)
+    let moved = pending.indices.filter { index in
+      let id = pending[index].capture.id
+      return newIDs[id].map { $0 != id } ?? false
+    }
+    notices.follow(newIDs)
+    for index in moved {
+      if let folder = folders[pending[index].capture.id] { pending[index].capture.folder = folder }
+      // Its pass can have failed only because another capture has its old name.
+      pending[index].hasFailed = false
+    }
+    // Before the selection, which saves the open correction when it changes.
+    list(listed, newIDs: newIDs)
+    renaming = renaming.flatMap { newIDs[$0] }
+    if let open = selection, newIDs[open] != open { selection = newIDs[open] }
+    for index in moved { checkDamage(of: pending[index].capture) }
   }
 
   /// Closes the open correction when its capture is gone or damaged, because it can't be saved then.
-  private func list(_ listed: [Capture]) {
+  /// `newIDs` has the ID of each listed capture by its old one, when folders were renamed: a name can
+  /// have gone from one capture to another.
+  private func list(_ listed: [Capture], newIDs: [Capture.ID: Capture.ID]? = nil) {
     let corrected = captureToCorrect
     captures = listed
     guard let edit = transcriptEdit else { return }
-    let capture = listed.first { $0.id == edit.capture }
-    if let capture, capture.damagedFiles.isEmpty { return }
+    let id = newIDs.map { $0[edit.capture] } ?? edit.capture
+    let capture = listed.first { $0.id == id }
+    if let capture, capture.damagedFiles.isEmpty {
+      transcriptEdit = TranscriptEdit(capture: capture.id, time: edit.time)
+      return
+    }
     cancelTranscriptEdit()
     if let corrected {
       // The list shows a damaged capture by another date.
       let startedAt = (capture ?? corrected).startedAt
-      problem = .correctionDropped(time: edit.time, startedAt: startedAt)
+      notices.addDroppedCorrection(
+        .correctionDropped(time: edit.time, startedAt: startedAt, text: transcriptDraft))
     }
   }
 
-  /// Saves the live text and the length of a recording that a quit ends, and of those that Stop
-  /// couldn't save. No later launch can find them out.
+  /// Saves the live text and the length of a recording that a quit ends, and of those that wait for
+  /// their final pass. No later launch can find them out, and an older `entries.json` can have been
+  /// restored since the last save.
   func saveBeforeQuit() {
     finishRename()
-    var unsaved = pending.filter { !$0.isSaved }.map { ($0.capture, $0.duration) }
+    var unsaved = pending.map { ($0.capture, $0.duration) }
     if let capture = recordingCapture, let recorder = current?.recorder {
       unsaved.append((capture, recorder.audio.duration))
     }
@@ -391,6 +442,7 @@ final class CaptureModel {
 
   /// Downloads the model again if that failed, and runs the final passes that failed.
   func retryTranscripts() async {
+    notices.forgetDismissedSwaps()
     // First, because nothing below runs when the model can't load.
     checkPendingFiles()
     for index in pending.indices { pending[index].hasFailed = false }
@@ -399,19 +451,15 @@ final class CaptureModel {
     await transcribePending()
   }
 
-  func dismissProblem() {
-    if isCorrectionProblemShown { clearCorrectionProblem() } else { otherProblem = nil }
-  }
+  func dismissProblem() { notices.dismiss() }
 
-  private func clearCorrectionProblem() {
-    correctionProblem = nil
-    isCorrectionProblemFirst = false
-  }
+  /// For a quit that the person chose although it loses the text.
+  func forgetDroppedCorrections() { notices.forgetDroppedCorrections() }
 
   /// The person can have granted the permission in System Settings since the notice appeared.
   func clearPermissionProblem(isGranted: (Permission) -> Bool) {
-    if case .permissionRefused(let permission) = otherProblem, isGranted(permission) {
-      otherProblem = nil
+    if case .permissionRefused(let permission) = notices.latest, isGranted(permission) {
+      notices.latest = nil
     }
   }
 
@@ -457,9 +505,9 @@ final class CaptureModel {
 
   func cancelTranscriptEdit() {
     transcriptEdit = nil
-    clearCorrectionProblem()
+    notices.clearOpenCorrection()
     // One about raw text that couldn't be put back.
-    if case .cannotEditTranscript = otherProblem { otherProblem = nil }
+    if case .cannotEditTranscript = notices.latest { notices.latest = nil }
   }
 
   /// Saves the open correction. Returns false when that fails, and keeps it open so the person's text
@@ -470,7 +518,7 @@ final class CaptureModel {
     if let capture = captureToCorrect,
       let failure = saveTranscriptText(transcriptDraft, at: edit.time, in: capture)
     {
-      correctionProblem = failure
+      notices.openCorrection = failure
       return false
     }
     cancelTranscriptEdit()
@@ -482,18 +530,26 @@ final class CaptureModel {
   @discardableResult
   func submitTranscriptEdit() -> Bool {
     if finishTranscriptEdit() { return true }
-    isCorrectionProblemFirst = true
+    notices.isCorrectionFirst = true
     return false
+  }
+
+  /// Like `submitTranscriptEdit`, for a quit. Also false while a notice is all that has the text of a
+  /// closed correction, which then shows in front of any other.
+  func submitCorrectionsBeforeQuit() -> Bool {
+    guard submitTranscriptEdit() else { return false }
+    notices.isCorrectionFirst = hasDroppedCorrection
+    return !hasDroppedCorrection
   }
 
   /// Saves the correction that was open when a click outside its field began, with `notice` on screen.
   func finishTranscriptEdit(_ edit: TranscriptEdit, afterClickOver notice: Problem?) {
     // The click can have opened another line.
     guard transcriptEdit == edit else { return }
-    let isDismissed = correctionProblem == nil
+    let isDismissed = notices.openCorrection == nil
     // Or the notice that the click dismissed would come back at once.
-    if !finishTranscriptEdit(), isDismissed, correctionProblem == notice {
-      clearCorrectionProblem()
+    if !finishTranscriptEdit(), isDismissed, notices.openCorrection == notice {
+      notices.clearOpenCorrection()
     }
   }
 
@@ -516,7 +572,7 @@ final class CaptureModel {
   func markdown(of capture: Capture) -> String? {
     finishRename()
     guard finishTranscriptEdit() || transcriptEdit?.capture != capture.id else {
-      isCorrectionProblemFirst = true
+      notices.isCorrectionFirst = true
       return nil
     }
     return captures.first { $0.id == capture.id }?.markdown(root: capture.folder)
@@ -527,7 +583,9 @@ final class CaptureModel {
     -> Problem?
   {
     do {
-      let entries = try store.editTranscript(at: time, to: text, in: capture)
+      // `capture` can be from before the last change.
+      let entries = try store.editTranscript(
+        at: time, to: text, in: self.capture(capture.id) ?? capture)
       if let index = captures.firstIndex(where: { $0.id == capture.id }) {
         captures[index].entries = entries
       }
@@ -549,7 +607,7 @@ final class CaptureModel {
   func addFiles(_ files: [URL]) async {
     guard let capture = additionTarget else { return }
     // The failures of a batch that ran alongside one still copying stay in the notice.
-    if case .cannotAddFiles = otherProblem, isCopyingFiles {} else { problem = nil }
+    if case .cannotAddFiles = notices.latest, isCopyingFiles {} else { problem = nil }
     finishTranscriptEdit()
     showRecording()
     // Read before copying, which can take a while.
@@ -575,7 +633,7 @@ final class CaptureModel {
     }
     if failures.isEmpty { return }
     // Failures of batches that ended before this one started were cleared then.
-    if case .cannotAddFiles(let earlier) = otherProblem { failures = earlier + failures }
+    if case .cannotAddFiles(let earlier) = notices.latest { failures = earlier + failures }
     problem = .cannotAddFiles(failures)
   }
 
@@ -638,8 +696,8 @@ final class CaptureModel {
 
   /// Changes only a notice that is still shown: a dismissed one doesn't come back.
   func updateTakenHotkeys(byTheMac: [KeyCombination], byAnotherApp: [KeyCombination]) {
-    guard case .hotkeysTaken = otherProblem else { return }
-    otherProblem =
+    guard case .hotkeysTaken = notices.latest else { return }
+    notices.latest =
       byTheMac.isEmpty && byAnotherApp.isEmpty
       ? nil : .hotkeysTaken(byTheMac: byTheMac, byAnotherApp: byAnotherApp)
   }
@@ -647,7 +705,10 @@ final class CaptureModel {
   func export(_ capture: Capture, to directory: URL) async -> Bool {
     problem = nil
     finishRename()
-    guard finishTranscriptEdit() || transcriptEdit?.capture != capture.id else { return false }
+    guard finishTranscriptEdit() || transcriptEdit?.capture != capture.id else {
+      notices.isCorrectionFirst = true
+      return false
+    }
     runningExports += 1
     defer { runningExports -= 1 }
     do {
@@ -660,8 +721,19 @@ final class CaptureModel {
           checkDamage(of: capture)
         }
       }
-      try await store.export(capture, to: directory)
-      return true
+      while true {
+        let copied = self.capture(capture.id)
+        do {
+          try await store.export(capture, to: directory)
+          return true
+        } catch {
+          // A change saved during the copy, such as a correction, can make it fail.
+          let current = self.capture(capture.id)
+          guard current?.entries != copied?.entries || current?.name != copied?.name else {
+            throw error
+          }
+        }
+      }
     } catch {
       logger.error("Couldn't export a capture: \(error)")
       problem = .cannotExport(error.localizedDescription)
@@ -688,18 +760,18 @@ final class CaptureModel {
     else { return }
     let name = Capture.name(from: nameDraft)
     guard name != captures[index].name else { return }
-    if case .cannotRename = otherProblem { otherProblem = nil }
+    if case .cannotRename = notices.latest { notices.latest = nil }
     do {
       let waiting = pending.firstIndex { $0.capture.id == id }
       // Or `capture.md` could lose live text that only it holds.
       if let waiting { _ = try savePending(at: waiting) }
-      try store.rename(captures[index], to: name)
+      captures[index].entries = try store.rename(captures[index], to: name)
       captures[index].name = name
       if let waiting { pending[waiting].capture.name = name }
     } catch {
       logger.error("Couldn't rename a capture: \(error)")
       let isDamaged = !store.damagedFiles(in: captures[index].folder).isEmpty
-      problem = .cannotRename(isDamaged ? .damagedFile : .cannotWrite)
+      problem = .cannotRename(isDamaged ? .damagedFile : SaveFailure(error))
     }
   }
 
@@ -727,7 +799,7 @@ final class CaptureModel {
     // Before the selection changes, which would try to save it.
     if transcriptEdit?.capture == id { cancelTranscriptEdit() }
     pending.removeAll { $0.capture.id == id }
-    clearSaveNotice()
+    notices.clearUnsaved(id)
     captures.removeAll { $0.id == id }
     if selection == id { selection = nil }
     return trashed
@@ -763,9 +835,13 @@ final class CaptureModel {
 
   private func add(_ entry: Entry, to capture: Capture) throws {
     // `capture` can be from before a long copy, and miss a name given since.
-    let capture = self.capture(capture.id) ?? capture
-    // Or the entries on disk, which are taken below, could miss some that Keetra holds: Stop couldn't
-    // save them, or the person restored an older file.
+    let added = capture
+    let capture = self.capture(added.id) ?? added
+    // Stop can have given the ID to another capture meanwhile. A file has whole seconds.
+    guard abs(capture.startedAt.timeIntervalSince(added.startedAt)) < 1 else {
+      throw CaptureStore.OtherCapture()
+    }
+    // Or a quit would still ask about text that is saved below.
     let waiting = pending.firstIndex { $0.capture.id == capture.id }
     if let waiting {
       _ = try savePending(at: waiting)
@@ -794,23 +870,15 @@ final class CaptureModel {
     pending[index].isSaved = false
     let entries = try saveRecording(pending[index].capture, duration: pending[index].duration)
     pending[index].isSaved = true
-    clearSaveNotice()
+    notices.clearUnsaved(pending[index].capture.id)
     return entries
-  }
-
-  /// Takes the notice away once every recording is on disk.
-  private func clearSaveNotice() {
-    if case .cannotSave = otherProblem, !isSavingChunksFailing, !hasUnsavedText {
-      otherProblem = nil
-    }
   }
 
   /// Saves the live text of the current recording, and what was added to it.
   private func saveChunks(to recording: Capture) throws {
     try store.saveChunks(chunks, to: recording)
     hasSavedChunks = !chunks.isEmpty
-    isSavingChunksFailing = false
-    clearSaveNotice()
+    notices.clearUnsaved(recording.id)
   }
 
   /// Saves the live text as it changes, because it is all that a crash leaves of the recording.
@@ -823,10 +891,9 @@ final class CaptureModel {
         do {
           try saveChunks(to: capture)
         } catch {
-          // The next update saves them all again, so only the first failure shows a notice.
+          // The next update saves them all again.
           logger.error("Couldn't save the live chunks: \(error)")
-          if !isSavingChunksFailing { problem = .cannotSave(SaveFailure(error)) }
-          isSavingChunksFailing = true
+          notices.showUnsaved(id, SaveFailure(error))
         }
       }
     } catch is CancellationError {
@@ -842,40 +909,40 @@ final class CaptureModel {
     guard !isWorkingThroughPending else { return }
     isWorkingThroughPending = true
     defer { isWorkingThroughPending = false }
-    while let capture = pending.last(where: { !$0.hasFailed })?.capture {
+    while let id = pending.last(where: { !$0.hasFailed })?.id {
       do {
         let transcript: [Entry]? = try await speech.use { recognizer in
           // Read here, or a capture deleted while the model loads would keep its audio in memory.
-          guard let samples = pending.first(where: { $0.capture.id == capture.id })?.samples
+          guard let samples = pending.first(where: { $0.id == id })?.samples
           else { return nil }
-          transcribing = capture.id
+          transcribing = id
           defer { transcribing = nil }
           let words = try await recognizer.transcribe(samples)
           // Files that change during an export's copy can make it fail.
           while runningExports > 0 { try await Task.sleep(for: .milliseconds(100)) }
           return .transcript(from: words)
         }
-        // Not `capture`, which misses what was added during the pass. Nil once the capture is deleted.
-        guard let transcript, let waiting = pending.first(where: { $0.capture.id == capture.id })
-        else { continue }
+        // Read again, for what was added during the pass. Nil once the capture is deleted.
+        guard let transcript, let waiting = pending.first(where: { $0.id == id }) else { continue }
         if !waiting.isSaved { try store.finish(waiting.capture, duration: waiting.duration) }
         let entries = try store.saveTranscript(transcript, to: waiting.capture)
-        if let index = captures.firstIndex(where: { $0.id == capture.id }) {
+        if let index = captures.firstIndex(where: { $0.id == waiting.capture.id }) {
           captures[index].entries = entries
           captures[index].rawTranscript = transcript
         }
-        pending.removeAll { $0.capture.id == capture.id }
-        clearSaveNotice()
-        checkDamage(of: capture)
+        pending.removeAll { $0.id == id }
+        notices.clearUnsaved(waiting.capture.id)
+        checkDamage(of: waiting.capture)
       } catch is SpeechModel.LoadFailure {
         return
       } catch is CancellationError {
         return
       } catch {
         logger.error("A final pass failed: \(error)")
-        if let index = pending.firstIndex(where: { $0.capture.id == capture.id }) {
-          pending[index].hasFailed = true
-        }
+        guard let index = pending.firstIndex(where: { $0.id == id }) else { continue }
+        pending[index].hasFailed = true
+        let capture = pending[index].capture
+        if error is CaptureStore.OtherCapture { notices.showUnsaved(capture.id, .otherCapture) }
         dropDeletedRecordings()
         checkDamage(of: capture)
       }
@@ -903,26 +970,28 @@ final class CaptureModel {
         .map(\.capture.id)
       guard !deleted.isEmpty else { return }
       pending.removeAll { deleted.contains($0.capture.id) }
-      clearSaveNotice()
+      for id in deleted { notices.clearUnsaved(id) }
     } catch {
       logger.error("Couldn't look for deleted recordings: \(error)")
     }
   }
 
-  /// A person can repair or damage a file while the capture waits for its final pass.
+  /// A person can repair or damage a file, or make a folder that couldn't be written to writable again,
+  /// while the capture waits for its final pass.
   private func checkDamage(of capture: Capture) {
     guard let index = captures.firstIndex(where: { $0.id == capture.id }) else { return }
     let wasDamaged = !captures[index].damagedFiles.isEmpty
     captures[index].damagedFiles = store.damagedFiles(in: capture.folder)
-    guard wasDamaged, captures[index].damagedFiles.isEmpty,
-      let waiting = pending.firstIndex(where: { $0.capture.id == capture.id })
+    guard captures[index].damagedFiles.isEmpty,
+      let waiting = pending.firstIndex(where: { $0.capture.id == capture.id }),
+      wasDamaged || !pending[waiting].isSaved
     else { return }
     // The restored file can be older than the recording's live text.
     do {
       captures[index].entries = try savePending(at: waiting)
     } catch {
-      logger.error("Couldn't save a repaired capture: \(error)")
-      problem = .cannotSave(SaveFailure(error))
+      logger.error("Couldn't save a waiting capture: \(error)")
+      notices.showUnsaved(capture.id, SaveFailure(error))
     }
   }
 
@@ -991,11 +1060,13 @@ final class CaptureModel {
     let waiting = Set(pending.map(\.capture.id))
     do {
       let saved = try await store.captures()
-      // The list can hold live text that isn't on disk. The read can also finish a transcript that was
-      // saved only halfway, and that one replaces the live text.
+      // The list can hold text that isn't on disk. The read can also finish a transcript that was saved
+      // only halfway, and that one replaces the live text. A finished capture can be damaged since.
       let listed = saved.map { capture in
-        guard waiting.contains(capture.id), capture.rawTranscript.isEmpty else { return capture }
-        return captures.first { $0.id == capture.id } ?? capture
+        let isOnDisk =
+          waiting.contains(capture.id)
+          ? !capture.rawTranscript.isEmpty : !capture.damagedFiles.isEmpty
+        return isOnDisk ? capture : captures.first { $0.id == capture.id } ?? capture
       }
       // The folder of a recording that still waits can be away, and only the list offers a retry.
       let missing = Set(pending.map(\.capture.id)).subtracting(saved.map(\.id))

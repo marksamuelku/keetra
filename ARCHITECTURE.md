@@ -20,7 +20,8 @@ The sections below say what is planned; the ticket that builds a part moves it i
 |---|---|---|
 | App | `Keetra/KeetraApp.swift`, `Keetra/MainView.swift` and the views it holds, `Keetra/QuitQuestion.swift` | The entry point, the two-pane window, and the question before a quit loses audio or text |
 | Theme | `Keetra/Theme.swift`, `Keetra/Fonts/` | `DESIGN.md`'s colour and type tokens, button styles, and the bundled Geist Sans and Geist Mono, release 1.10.0 of `vercel/geist-font` (OFL) |
-| Capture model | `Keetra/CaptureModel.swift` | What the window shows: the recording's state, the list, the selection and the current problem |
+| Capture model | `Keetra/CaptureModel.swift` | What the window shows: the recording's state, the list and the selection |
+| Notices | `Keetra/Notices.swift`, `Keetra/ProblemNotice.swift` | Which notice shows, which ones wait behind it and what dismissing removes, and the notice's text and buttons |
 | Capture store | `Keetra/CaptureStore.swift` | Reading, writing and exporting capture folders |
 | Search index | `Keetra/SearchIndex.swift` | The SQLite full-text index the list's search reads, and replacing it when it is damaged |
 | Entries | `Keetra/Entry.swift` | What a timeline entry is, and turning a capture into Markdown |
@@ -156,13 +157,27 @@ closing the window or quitting asks first. The question also says when Stop coul
 text.
 
 **Repairs.** The files of a capture that waits for its final pass are checked again when Keetra
-becomes active and when a person retries, also without a model. Once damaged files can be read, the
-live text and duration are saved again. When the capture's folder was deleted, its samples are
+becomes active and when a person retries, also without a model. Once damaged files can be read, or a
+folder that couldn't be written to can be, the live text and duration are saved again. When the capture's folder was deleted, its samples are
 dropped and quitting no longer asks about it. When it was only renamed, or when the whole captures
-folder can't be read or was moved away, they are kept. A restored `entries.json` can be older than
-what Keetra holds, so while a capture records or waits for its final pass, every save also writes
-the notes, files, screenshots and stars in memory that the file misses. In a finished capture the
-folder decides (`docs/decisions/0013-repairs-are-noticed-while-open.md`).
+folder can't be read or was moved away, they are kept
+(`docs/decisions/0013-repairs-are-noticed-while-open.md`). A restored `entries.json` can be older than
+what Keetra holds, so every save also writes the notes, files, screenshots, stars and transcript text
+in memory that the file misses, and a quit saves the waiting captures again
+(`docs/decisions/0018-keetra-wins-over-an-older-file-while-open.md`).
+
+**Unsaved text.** When live text, Stop or a repair can't be saved, a notice says so. A newer notice
+goes in front of it, and it comes back after that one until the capture is saved or gone. Once the
+person dismisses it, it stays away for that capture. Quitting still asks.
+
+**Renamed folders.** Stop looks for the folders of the listed captures. One that was renamed in Finder
+is found by its file number and listed under its new name, and one that was deleted leaves the list.
+A capture that waits for its final pass keeps its old name, so that the folder can be renamed back. When
+the folder of a finished capture has that name, the waiting one moves to its own folder's new name
+instead, and its pass runs again. When the folder that took the name belongs to another capture that
+also waits, both keep their old names until the folders are renamed back. Until the next Stop, nothing
+is written to a folder that now holds another capture, and a notice asks for the old names, also when
+that stops a final pass.
 
 **Correcting.** Once the final pass is done, a person can change a transcript entry's text. The new
 text replaces that entry's text in `entries.json`, and `capture.md` is written again; the time stays.
@@ -174,9 +189,14 @@ The open correction is held in `CaptureModel`, not in the view. It is saved when
 elsewhere, opens another capture, starts another action, copies, exports or quits. When saving
 fails it stays open: quitting asks first, and closing the window brings it back. No other line can be
 corrected until it is saved or cancelled. Its notice waits behind any other one. When it stops
-something the person asked for, such as a copy, a quit or another correction, its notice comes to the
+something the person asked for, such as a copy, an export, a quit or another correction, its notice comes to the
 front and the other one waits. When the list
-changes and its capture is damaged or gone, it is closed without saving, with a notice.
+changes and its capture is damaged or gone, it is closed without saving, with a notice that can copy
+the text the person typed. That notice waits behind others, and goes only when it is dismissed. Quitting
+before that asks first, and brings the notice to the front.
+
+**Exporting.** The folder is copied as it is on disk. A final pass waits until the copy is done. When
+another change is saved during the copy and makes it fail, the copy starts again.
 
 **Renaming.** The name goes into `capture.json`, and `capture.md` is written again with the name as its
 title. The folder's own name, `entries.json` and `transcript.json` keep their content. The open name
