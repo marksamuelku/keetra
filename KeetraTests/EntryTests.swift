@@ -87,6 +87,19 @@ struct EntryTests {
         """)
   }
 
+  @Test func aLongNoteWithCodeIsParsedOnlyOnce() {
+    let text =
+      "\(UUID())\n\n" + String(repeating: "- **bold** and `code`\n", count: 5000) + "```\nlet a = 1"
+    let capture = capture(entries: [Entry(time: 1, content: .note(text: text))])
+    let clock = ContinuousClock()
+
+    let first = clock.measure { _ = capture.markdown() }
+    let later = (0..<5).map { _ in clock.measure { _ = capture.markdown() } }.min()!
+
+    #expect(later < first / 4)
+    #expect(capture.markdown().hasSuffix("let a = 1\n```\n"))
+  }
+
   @Test(arguments: [(10, 4, 10), (10, 12, 12), (nil, 4, 4)])
   func newEntriesGoAtTheEndOfAFinishedCapture(
     duration: TimeInterval?, lastEntry: TimeInterval, end: TimeInterval
