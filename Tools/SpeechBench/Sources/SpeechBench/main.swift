@@ -62,7 +62,7 @@ func makeBuffer(_ samples: ArraySlice<Float>) -> sending AVAudioPCMBuffer {
 
 func runWhole(models directory: URL, samples: [Float], script: String) async throws {
   var models: AsrModels?
-  let load = try await seconds { models = try await AsrModels.load(from: directory) }
+  let load = try await seconds { models = try await AsrModels.load(from: directory, version: .v2) }
   let manager = AsrManager(models: models)
   var state = TdtDecoderState.make()
   var text = ""
@@ -84,7 +84,7 @@ func runLive(
   let manager = SlidingWindowAsrManager(
     config: SlidingWindowAsrConfig(
       chunkSeconds: chunk, leftContextSeconds: left, rightContextSeconds: right))
-  try await manager.loadModels(AsrModels.load(from: directory))
+  try await manager.loadModels(AsrModels.load(from: directory, version: .v2))
   // Unlike transcriptionUpdates, this stream fails when a window fails, instead of only logging it.
   let updates = await manager.tokenUpdates
   try await manager.startStreaming()
@@ -143,7 +143,7 @@ func runUnload(models directory: URL, samples: [Float]) async throws {
   // Memory right after an unload rises over the first rounds and falls by the twelfth, so fewer
   // rounds can't tell that from a leak.
   for round in 1...12 {
-    let manager = AsrManager(models: try await AsrModels.load(from: directory))
+    let manager = AsrManager(models: try await AsrModels.load(from: directory, version: .v2))
     var state = TdtDecoderState.make()
     _ = try await manager.transcribe(samples, decoderState: &state)
     report("round \(round), loaded", Memory().now, "MB")
@@ -168,7 +168,7 @@ let directory = URL(fileURLWithPath: arguments[2])
 precondition(wordErrorRate("One, too three four", against: "one two three") == 2.0 / 3.0)
 
 if arguments[1] == "download" {
-  let time = try await seconds { _ = try await AsrModels.download(to: directory) }
+  let time = try await seconds { _ = try await AsrModels.download(to: directory, version: .v2) }
   print("Download")
   report("time", time, "s")
 } else {

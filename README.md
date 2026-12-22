@@ -1,7 +1,7 @@
 # Keetra
 
 Talk, take screenshots, drop in files, and hand it all to your coding agent as Markdown. Keetra is a
-macOS app that transcribes your voice on your Mac and never uploads your captures.
+macOS app that transcribes your voice on your Mac, in English only, and never uploads your captures.
 
 ## Install
 

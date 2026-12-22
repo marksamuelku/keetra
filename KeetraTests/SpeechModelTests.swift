@@ -4,7 +4,7 @@ import Testing
 
 @testable import Keetra
 
-/// Stands in for Parakeet, which is a 483 MB download.
+/// Stands in for Parakeet, which is a 464 MB download.
 actor FakeRecognizer: SpeechRecognizer {
   struct Failure: Error {}
 
