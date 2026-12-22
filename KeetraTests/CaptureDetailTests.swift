@@ -142,9 +142,7 @@ struct CaptureDetailTests {
     try #require(bitmap.representation(using: .png, properties: [:])).write(to: image)
     defer { try? FileManager.default.removeItem(at: image) }
     let view = NSHostingView(
-      rootView: Thumbnail(
-        image: image, maxSize: CGSize(width: 236, height: 320), radius: 8,
-        isUnreadable: .constant(false)))
+      rootView: Thumbnail(image: image, maxSize: CGSize(width: 236, height: 320), radius: 8))
     let window = NSWindow(
       contentRect: NSRect(x: 0, y: 0, width: 600, height: 400), styleMask: [.titled],
       backing: .buffered, defer: false)
@@ -159,18 +157,6 @@ struct CaptureDetailTests {
       try await Task.sleep(for: .milliseconds(10))
     }
     #expect(view.fittingSize == size)
-  }
-
-  @Test func onlyAnImageCanBeShown() throws {
-    let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
-    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
-    let damaged = folder.appending(path: "damaged.png")
-    try Data("not a picture".utf8).write(to: damaged)
-    let image = try #require(Bundle.main.url(forResource: "AppIcon", withExtension: "icns"))
-
-    #expect(Thumbnail.isImage(image))
-    #expect(!Thumbnail.isImage(damaged))
-    #expect(!Thumbnail.isImage(folder.appending(path: "missing.png")))
   }
 
   @MainActor

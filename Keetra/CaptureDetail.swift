@@ -269,9 +269,9 @@ struct Thumbnail: View {
   let image: URL
   let maxSize: CGSize
   let radius: CGFloat
-  @Binding var isUnreadable: Bool
 
   var body: some View {
+    let isUnreadable = UnreadableScreenshots.shared.contains(image)
     FittedLayout(maxSize: maxSize) {
       Group {
         if isUnreadable {
@@ -295,9 +295,7 @@ struct Thumbnail: View {
     .accessibilityLabel(Self.unreadableText)
     .accessibilityHidden(!isUnreadable)
     // AsyncImage never fails on a missing file: it shows its placeholder for good.
-    .task(id: image) {
-      isUnreadable = await Task.detached { [image] in !Self.isImage(image) }.value
-    }
+    .task(id: image) { await UnreadableScreenshots.shared.check(image) }
   }
 
   private var unreadable: some View {
@@ -317,10 +315,6 @@ struct Thumbnail: View {
   }
 
   private static let unreadableText = "This screenshot can't be shown"
-
-  nonisolated static func isImage(_ file: URL) -> Bool {
-    CGImageSourceCreateWithURL(file as CFURL, nil).map { CGImageSourceGetCount($0) > 0 } ?? false
-  }
 }
 
 /// As large as its view gets within the limits. A flexible frame doesn't shrink to its view, and in a
