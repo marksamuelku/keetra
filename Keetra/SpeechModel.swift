@@ -14,10 +14,20 @@ final class SpeechModel {
     /// On disk, but not in memory.
     case unloaded
     case downloading(Double)
-    /// macOS prepares the model after a download, and loads it from disk.
+    /// macOS prepares the model after a download, which takes longer than a load.
     case preparing
+    /// From disk into memory.
+    case loading
     case ready
     case failed
+
+    /// Whether a recording gets its text without a download or macOS's preparation first.
+    var isOnDisk: Bool {
+      switch self {
+      case .unloaded, .loading, .ready: true
+      case .downloading, .preparing, .failed: false
+      }
+    }
   }
 
   private(set) var status: Status
@@ -84,7 +94,12 @@ final class SpeechModel {
   }
 
   private func loadShowingProgress() async throws {
-    status = recognizer.isDownloaded ? .preparing : .downloading(0)
+    if !recognizer.isDownloaded {
+      status = .downloading(0)
+    } else {
+      // A retry shows that it runs, or the failure would only go away and come back.
+      status = status == .failed ? .preparing : .loading
+    }
     let (progress, continuation) = AsyncStream<Double?>.makeStream(
       bufferingPolicy: .bufferingNewest(1))
     async let load: Void = {
@@ -92,7 +107,11 @@ final class SpeechModel {
       try await recognizer.load { continuation.yield($0) }
     }()
     for await fraction in progress {
-      status = fraction.map(Status.downloading) ?? .preparing
+      if let fraction {
+        status = .downloading(fraction)
+      } else if status != .loading {
+        status = .preparing
+      }
     }
     try await load
   }

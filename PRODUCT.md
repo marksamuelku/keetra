@@ -25,9 +25,12 @@ It is a capture-and-handoff tool, not a meeting note-taker. It is free and open 
 
 The v1 scope. Nothing here is built yet unless `ARCHITECTURE.md` lists it.
 
-- Welcome a new person once, in a window with three screens: what they get, the Microphone and Screen
-  Recording permissions, both optional, and the hotkeys to try. It shows the speech model's download.
+- Welcome a new person once, in a window with four screens: what they get, the Microphone and Screen
+  Recording permissions, both optional, the speech model's download, and the hotkeys and the HUD to
+  try once the model is ready. The main window opens after it. Every screen can be skipped.
   Help › Welcome to Keetra opens it again.
+- Show the speech model's status in the list only while it downloads or is prepared, or when that
+  failed.
 - Start and stop a capture from any app with a global hotkey, or from the HUD: a thin line at the edge
   of the screen that opens into a few buttons under the pointer. It can be dragged to any edge, stays
   there, and turns raspberry while recording.

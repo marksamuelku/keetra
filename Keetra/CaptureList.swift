@@ -19,14 +19,16 @@ struct CaptureList: View {
         SearchFailure().padding([.horizontal, .bottom], 16)
       }
       ScrollViewReader { list(scroll: $0) }
-      Rectangle().fill(Color.outline).frame(height: 1)
-      VStack(alignment: .leading, spacing: 16) {
-        SpeechModelStatus(status: model.speech.status) {
-          Task { await model.retryTranscripts() }
+      if !model.isRecording || !model.speech.status.isOnDisk {
+        Rectangle().fill(Color.outline).frame(height: 1)
+        VStack(alignment: .leading, spacing: 16) {
+          SpeechModelStatus(status: model.speech.status) {
+            Task { await model.retryTranscripts() }
+          }
+          if !model.isRecording { recordButton }
         }
-        if !model.isRecording { recordButton }
+        .padding(18)
       }
-      .padding(18)
     }
   }
 
