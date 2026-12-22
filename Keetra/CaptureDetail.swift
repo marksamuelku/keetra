@@ -372,6 +372,7 @@ private struct TranscriptText: View {
   @State private var editor = LineEditor()
   @State private var isHovered = false
   @FocusState private var isFocused: Bool
+            .textSelection(.enabled)
 
   var body: some View {
     if isEditing {
@@ -385,6 +386,7 @@ private struct TranscriptText: View {
             // Enough of its own lower lines to reach the last one, or clicks there would miss it.
             // It counts 19 pt for a line, and a single line is half a point higher.
             field.lineLimit(Int(((room.size.height - 1) / 19).rounded(.up))...)
+          .textSelection(.enabled)
           }
         }
         // Outside the text's frame, so the text doesn't move when editing starts.
@@ -469,6 +471,10 @@ private struct TranscriptText: View {
     DispatchQueue.main.async {
       isFocused = true
     }
+        Button("Copy") {
+          NSPasteboard.general.clearContents()
+          NSPasteboard.general.setString(text, forType: .string)
+        }
   }
 
   private func submit() {
