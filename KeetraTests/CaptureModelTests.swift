@@ -2320,6 +2320,25 @@ struct CaptureModelTests {
     await recording.value
   }
 
+  /// The file panel stays open when a recording starts.
+  @Test func aFileChosenWhileTheMicrophoneStartsIsNotDroppedSilently() async throws {
+    let (answers, answer) = AsyncStream<Bool>.makeStream()
+    let model = model(FakeRecognizer(), microphone: FakeMicrophone(answers: answers))
+    await model.load()
+    let recording = Task { await model.record() }
+    while model.phase != .starting { try await Task.sleep(for: .milliseconds(5)) }
+
+    await model.addFiles([URL(filePath: "/plan.txt"), URL(filePath: "/mock.png")])
+
+    if case .cannotAddFiles(let reasons) = model.problem {
+      #expect(reasons.count == 2 && reasons[0].contains("plan.txt"))
+    } else {
+      Issue.record("No problem is shown")
+    }
+    answer.yield(false)
+    await recording.value
+  }
+
   @Test(arguments: [FakeMicrophone(isAllowed: false), SilentMicrophone()] as [any Microphone])
   func aRecordingThatFailsDoesNotStart(microphone: any Microphone) async {
     let model = model(FakeRecognizer(), microphone: microphone)

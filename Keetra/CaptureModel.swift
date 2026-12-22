@@ -613,7 +613,12 @@ final class CaptureModel {
   }
 
   func addFiles(_ files: [URL]) async {
-    guard let capture = additionTarget else { return }
+    guard let capture = additionTarget else {
+      // The file panel stays open while a recording starts or Stop saves, and no capture is open then.
+      problem = .cannotAddFiles(
+        files.map { "“\($0.lastPathComponent)” couldn't be added, because no capture was open." })
+      return
+    }
     // The failures of a batch that ran alongside one still copying stay in the notice.
     if case .cannotAddFiles = notices.latest, isCopyingFiles {} else { problem = nil }
     finishTranscriptEdit()
