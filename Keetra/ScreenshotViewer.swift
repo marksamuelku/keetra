@@ -221,6 +221,7 @@ struct ScreenshotThumbnail: View {
   let index: Int
   @Environment(\.openScreenshot) private var openScreenshot
   @Environment(\.focusedScreenshot) private var focusedScreenshot
+  @State private var isUnreadable = false
 
   var body: some View {
     if let focusedScreenshot {
@@ -233,7 +234,8 @@ struct ScreenshotThumbnail: View {
   private var thumbnail: some View {
     // The height keeps a tall screenshot from filling the pane.
     Thumbnail(
-      image: screenshots[index], maxSize: CGSize(width: 236, height: 320), radius: Radius.medium
+      image: screenshots[index], maxSize: CGSize(width: 236, height: 320), radius: Radius.medium,
+      isUnreadable: $isUnreadable
     )
     // The thumbnail of a very wide or tiny screenshot is only a few points high.
     .frame(minWidth: 24, minHeight: 24, alignment: .leading)
@@ -246,7 +248,10 @@ struct ScreenshotThumbnail: View {
       return .handled
     }
     .accessibilityRepresentation {
-      Button("Open screenshot \(index + 1) of \(screenshots.count)", action: open)
+      let place = "\(index + 1) of \(screenshots.count)"
+      Button(
+        isUnreadable ? "Screenshot \(place) can't be shown" : "Open screenshot \(place)",
+        action: open)
     }
   }
 

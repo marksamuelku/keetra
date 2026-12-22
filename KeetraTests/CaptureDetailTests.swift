@@ -142,7 +142,9 @@ struct CaptureDetailTests {
     try #require(bitmap.representation(using: .png, properties: [:])).write(to: image)
     defer { try? FileManager.default.removeItem(at: image) }
     let view = NSHostingView(
-      rootView: Thumbnail(image: image, maxSize: CGSize(width: 236, height: 320), radius: 8))
+      rootView: Thumbnail(
+        image: image, maxSize: CGSize(width: 236, height: 320), radius: 8,
+        isUnreadable: .constant(false)))
     let window = NSWindow(
       contentRect: NSRect(x: 0, y: 0, width: 600, height: 400), styleMask: [.titled],
       backing: .buffered, defer: false)
@@ -159,10 +161,18 @@ struct CaptureDetailTests {
     #expect(view.fittingSize == size)
   }
 
-  @MainActor
-  private func openCapture(
-    _ lines: [Entry], search query: String = ""
-  ) async throws -> (CaptureModel, NSWindow, Capture) {
+  @Test func onlyAnImageCanBeShown() throws {
+    let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+    let damaged = folder.appending(path: "damaged.png")
+    try Data("not a picture".utf8).write(to: damaged)
+    let image = try #require(Bundle.main.url(forResource: "AppIcon", withExtension: "icns"))
+
+    #expect(Thumbnail.isImage(image))
+    #expect(!Thumbnail.isImage(damaged))
+    #expect(!Thumbnail.isImage(folder.appending(path: "missing.png")))
+  }
+
   @MainActor
   @Test(arguments: [false, true])
   func aSearchScrollsToTheFirstMatch(isOpenBefore: Bool) async throws {
@@ -183,6 +193,10 @@ struct CaptureDetailTests {
     #expect(model.transcriptEdit?.time == 200)
   }
 
+  @MainActor
+  private func openCapture(
+    _ lines: [Entry], search query: String = ""
+  ) async throws -> (CaptureModel, NSWindow, Capture) {
     let store = CaptureStore(
       root: .temporaryDirectory.appending(path: "\(UUID().uuidString)/Captures"))
     _ = try store.saveTranscript(lines, to: store.create(startedAt: .now))
@@ -190,9 +204,9 @@ struct CaptureDetailTests {
       store: store, speech: SpeechModel(recognizer: FakeRecognizer(), idleTime: .seconds(60)),
       microphone: SystemMicrophone(), firstAudioLimit: .seconds(1))
     await model.load()
+    model.search(query)
     let capture = try #require(model.captures.first)
     let window = NSWindow(
-    model.search(query)
       contentRect: NSRect(x: 0, y: 0, width: 600, height: 300), styleMask: [.titled],
       backing: .buffered, defer: false)
     window.isReleasedWhenClosed = false

@@ -82,11 +82,12 @@ extension SpeechModel.Status {
   }
 
   fileprivate var progressLabel: String {
-    if case .downloading(let fraction) = self {
+    switch self {
+    case .downloading(let fraction):
       // Rounded down, so it never says 100% before the download has ended.
-      "Downloading Parakeet \(Int(fraction * 100))%"
-    } else {
-      "Preparing Parakeet…"
+      "Downloading Parakeet \(Int(fraction * 100))% of 464 MB"
+    case .preparing: "Preparing Parakeet… This takes about 20 seconds."
+    case .unloaded, .loading, .ready, .failed: "Preparing Parakeet…"
     }
   }
 }

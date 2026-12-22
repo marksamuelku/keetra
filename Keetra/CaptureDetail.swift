@@ -249,18 +249,53 @@ struct Thumbnail: View {
 
   var body: some View {
     FittedLayout(maxSize: maxSize) {
-      AsyncImage(url: image) { image in
-        ViewThatFits {
-          image
-          image.resizable().scaledToFit()
+      Group {
+        if isUnreadable {
+          unreadable
+        } else {
+          AsyncImage(url: image) { image in
+            ViewThatFits {
+              image
+              image.resizable().scaledToFit()
+            }
+          } placeholder: {
+            Color.surface.aspectRatio(4 / 3, contentMode: .fit)
+          }
         }
-      } placeholder: {
-        Color.surface.aspectRatio(4 / 3, contentMode: .fit)
       }
       .clipShape(.rect(cornerRadius: radius))
       .overlay { RoundedRectangle(cornerRadius: radius).strokeBorder(Color.outline) }
     }
-    .accessibilityHidden(true)
+    .help(isUnreadable ? Self.unreadableText : "")
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(Self.unreadableText)
+    .accessibilityHidden(!isUnreadable)
+    // AsyncImage never fails on a missing file: it shows its placeholder for good.
+    .task(id: image) {
+      isUnreadable = await Task.detached { [image] in !Self.isImage(image) }.value
+    }
+  }
+
+  private var unreadable: some View {
+    Color.surface.aspectRatio(4 / 3, contentMode: .fit)
+      .overlay {
+        // The list's thumbnail has room only for the symbol.
+        ViewThatFits {
+          VStack(spacing: 8) {
+            Image(systemName: "exclamationmark.triangle")
+            Text(Self.unreadableText).font(.bodySmall)
+          }
+          .padding(8)
+          Image(systemName: "exclamationmark.triangle")
+        }
+        .foregroundStyle(Color.onSurfaceMuted)
+      }
+  }
+
+  private static let unreadableText = "This screenshot can't be shown"
+
+  nonisolated static func isImage(_ file: URL) -> Bool {
+    CGImageSourceCreateWithURL(file as CFURL, nil).map { CGImageSourceGetCount($0) > 0 } ?? false
   }
 }
 
@@ -269,6 +304,7 @@ struct Thumbnail: View {
 private struct FittedLayout: Layout {
   let maxSize: CGSize
 
+  @Binding var isUnreadable: Bool
   func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
     subviews[0].sizeThatFits(
       ProposedViewSize(
@@ -547,3 +583,26 @@ private struct FileChip: View {
 }
   let words: SearchWords
     let name = file.lastPathComponent
+    .contentShape([.interaction, .focusEffect], .rect(cornerRadius: Radius.medium))
+    .focusable()
+    .onTapGesture(count: 2, perform: open)
+    .onKeyPress(keys: [.space, .return]) { _ in
+      open()
+      return .handled
+    }
+    .contextMenu {
+      Button("Show in Finder") {
+        if !NSWorkspace.shared.selectFile(file.path, inFileViewerRootedAtPath: "") {
+          NSSound.beep()
+        }
+      }
+    }
+    .accessibilityElement(children: .combine)
+    .accessibilityAddTraits(.isButton)
+    .accessibilityHint("Opens the file")
+    .accessibilityAction(.default, open)
+  }
+
+  /// Beeps when the file was moved or deleted in Finder.
+  private func open() {
+    if !NSWorkspace.shared.open(file) { NSSound.beep() }

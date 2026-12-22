@@ -193,6 +193,7 @@ private struct SearchFailure: View {
   let words: SearchWords
 
 private struct CaptureRow: View {
+  @State private var isScreenshotUnreadable = false
   let model: CaptureModel
   let capture: Capture
   let isSelected: Bool
@@ -238,7 +239,8 @@ private struct CaptureRow: View {
       Spacer(minLength: 0)
       if let screenshot = capture.screenshots.first {
         Thumbnail(
-          image: screenshot, maxSize: CGSize(width: 44, height: 44), radius: Radius.small)
+          image: screenshot, maxSize: CGSize(width: 44, height: 44), radius: Radius.small,
+          isUnreadable: $isScreenshotUnreadable)
       }
     }
     .padding(.horizontal, 11)
