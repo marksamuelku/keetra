@@ -30,9 +30,7 @@ struct WelcomeView: View {
   let starts: Int
   @Environment(GlobalHotkeys.self) private var hotkeys
   @Environment(\.dismissWindow) private var dismissWindow
-  @AppStorage(Self.completedKey) private var isCompleted = false
   @State private var step = WelcomeStep.welcome
-  @State private var isQuitting = false
 
   var body: some View {
     VStack(spacing: 0) {
@@ -61,18 +59,10 @@ struct WelcomeView: View {
     // The window's state outlives a close, and opening an open window doesn't run onAppear.
     .onAppear(perform: restart)
     .onChange(of: starts, restart)
-    // macOS offers to quit and reopen Keetra after a Screen Recording grant, and the person isn't
-    // done then. Every other way out is.
-    .onReceive(
-      NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)
-    ) { _ in
-      isQuitting = true
-    }
     .onDisappear {
       // Or the closed window's Permissions screen would go on reading the permissions every second.
       show(.welcome)
       model.isWelcomeBeforeTryIt = false
-      if !isQuitting { isCompleted = true }
     }
   }
 
@@ -330,7 +320,12 @@ private struct TryItStep: View {
         Rectangle().fill(Color.outline).frame(height: 1)
         HStack(spacing: 16) {
           screenWithHUD
-          Text("Or point at the thin line at the edge of your screen.").font(.bodyText)
+          Text(
+            working.contains(.record)
+              ? "Or point at the thin line at the edge of your screen."
+              : "To record, point at the thin line at the edge of your screen."
+          )
+          .font(.bodyText)
           Spacer(minLength: 0)
         }
         .frame(minHeight: 44)

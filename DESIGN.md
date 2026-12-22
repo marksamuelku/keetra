@@ -307,7 +307,8 @@ Both show "Paper stack": a voice note with three level bars, on top of another p
     first launch once it has loaded.
   - Try It: a row per hotkey with its keys in mono, and a circle that becomes a filled check mark once
     the hotkey has done something. A hotkey that is cleared or used elsewhere is left out. The last row
-    points at the HUD's line, with a small drawing of it. A box under the rows shows the latest words
+    points at the HUD's line, with a small drawing of it, and says to record there when the record hotkey
+    is left out. A box under the rows shows the latest words
     of the recording, and then of its final transcript. Under it, in `body-sm`: "What you paste into an
     agent goes to that agent's provider."
   - Before Try It, the HUD's Record is off until the model is ready, and its tooltip says so.

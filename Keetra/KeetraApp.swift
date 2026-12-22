@@ -71,7 +71,7 @@ extension CaptureModel {
     alert.messageText = "Quit without saving your correction?"
     alert.informativeText =
       "Keetra couldn't save the transcript text you changed. If you quit now, the change is lost."
-    alert.addButton(withTitle: "Cancel")
+    alert.addCancelButton()
     alert.addButton(withTitle: "Quit Anyway").hasDestructiveAction = true
     guard alert.runModal() == .alertSecondButtonReturn else { return false }
     // Or the closed window comes back for it.
@@ -114,6 +114,8 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
     startingUpdater: false, updaterDelegate: nil, userDriverDelegate: nil)
   var openMainWindow: (() -> Void)?
   private var quitsOnUnhide = false
+  private var hasClosedMainWindow = false
+  private var isQuitting = false
   private var hud: HUDPanel?
 
   func applicationDidFinishLaunching(_ notification: Notification) {
@@ -165,13 +167,19 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
     ) { [weak self] notification in
       let closing = notification.object as? NSWindow
       MainActor.assumeIsolated {
-        guard let closing else { return }
-        // On a first launch it was the only window. Otherwise the main one is there, even when it is
-        // closing and takes this one with it.
-        if closing.isWelcomeWindow, !NSApp.windows.contains(where: \.isMainKeetraWindow) {
-          self?.openMainWindow?()
+        guard let self, let closing else { return }
+        if closing.isWelcomeWindow {
+          // The person isn't done when a quit closes it, or the main window takes it along. macOS offers
+          // to quit and reopen Keetra after a Screen Recording grant.
+          if !self.isQuitting, !self.hasClosedMainWindow {
+            UserDefaults.standard.set(true, forKey: WelcomeView.completedKey)
+          }
+          // On a first launch it was the only window. Otherwise the main one is there, even when it is
+          // closing and takes this one with it.
+          if !NSApp.windows.contains(where: \.isMainKeetraWindow) { self.openMainWindow?() }
         }
         guard closing.isMainKeetraWindow else { return }
+        self.hasClosedMainWindow = true
         for window in NSApp.windows where window != closing && window.canBecomeMain {
           window.close()
         }
@@ -220,6 +228,10 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
   /// Asking here, before the quit starts, brings the window back with its notice. The quit's own alert
   /// would be the last window by then: AppKit asks to quit again each time that one closes.
   func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+    // AppKit also asks each time the HUD hides its message while no other window shows, such as after
+    // Hide Keetra.
+    guard hasClosedMainWindow else { return false }
+    hasClosedMainWindow = false
     if model.quitsAfterWindowClosed() { return true }
     // In the next update, once the window has finished closing.
     DispatchQueue.main.async { [self] in openMainWindow?() }
@@ -256,7 +268,10 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
     return model.finishTranscriptEditBeforeQuit() ? .terminateNow : .terminateCancel
   }
 
-  func applicationWillTerminate(_ notification: Notification) { model.saveBeforeQuit() }
+  func applicationWillTerminate(_ notification: Notification) {
+    isQuitting = true
+    model.saveBeforeQuit()
+  }
 
   func applicationDidUnhide(_ notification: Notification) {
     guard quitsOnUnhide else { return }
