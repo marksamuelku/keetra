@@ -175,7 +175,9 @@ the folder of a finished capture has that name, the waiting one moves to its own
 instead, and its pass runs again. When the folder that took the name belongs to another capture that
 also waits, both keep their old names until the folders are renamed back. Until the next Stop, nothing
 is written to a folder that now holds another capture, and a notice asks for the old names, also when
-that stops a final pass.
+that stops a final pass. The start in `capture.json` tells the captures apart. When it can't be read, Move
+to Trash and Export folder refuse a folder with another file number. A save goes on, because a folder
+restored from a backup has another number too.
 
 **Correcting.** Once the final pass is done, a person can change a transcript entry's text. The new
 text replaces that entry's text in `entries.json`, and `capture.md` is written again; the time stays.

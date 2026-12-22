@@ -198,7 +198,7 @@ struct CaptureStore: Sendable {
 
   /// Returns where the capture's folder is now.
   func moveToTrash(_ capture: Capture) throws -> URL? {
-    try checkFolder(of: capture)
+    try checkSameFolder(of: capture)
     var trashed: NSURL?
     try FileManager.default.trashItem(at: capture.folder, resultingItemURL: &trashed)
     return trashed as URL?
@@ -331,7 +331,7 @@ struct CaptureStore: Sendable {
   }
 
   func export(_ capture: Capture, to directory: URL) async throws {
-    try checkFolder(of: capture)
+    try checkSameFolder(of: capture)
     let partial = directory.appending(path: ".\(UUID().uuidString)")
     defer { try? FileManager.default.removeItem(at: partial) }
     _ = try copy(capture.folder, into: directory, by: partial) {
@@ -499,6 +499,18 @@ struct CaptureStore: Sendable {
     if let startedAt = try? metadata(in: capture.folder).startedAt,
       // The file has whole seconds.
       abs(startedAt.timeIntervalSince(capture.startedAt)) >= 1
+    {
+      throw OtherCapture()
+    }
+  }
+
+  /// Also throws when a `capture.json` that can't be read hides whose folder it is, and it isn't the
+  /// folder that the capture had. Only for what loses nothing when it is refused: a folder restored from
+  /// a backup is another one too, and a save has to go on there.
+  private func checkSameFolder(of capture: Capture) throws {
+    try checkFolder(of: capture)
+    if capture.damagedFiles.contains(.metadata) || (try? metadata(in: capture.folder)) == nil,
+      let number = capture.place?.folder, try fileNumber(of: capture.folder) != number
     {
       throw OtherCapture()
     }

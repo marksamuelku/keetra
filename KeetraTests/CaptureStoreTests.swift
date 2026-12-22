@@ -380,6 +380,26 @@ struct CaptureStoreTests {
     #expect(try contents(of: capture) == before)
   }
 
+  /// Without a readable `capture.json` in both folders, their dates can't tell them apart.
+  @Test func swappingFoldersWithADamagedCaptureStopsAnExportAndATrash() async throws {
+    let good = try store.create(startedAt: startedAt)
+    let damaged = try store.create(startedAt: startedAt.addingTimeInterval(60))
+    try Data("cut short".utf8).write(to: damaged.folder.appending(path: "capture.json"))
+    let captures = try await store.captures()
+    let aside = store.root.appending(path: "aside")
+    try FileManager.default.moveItem(at: good.folder, to: aside)
+    try FileManager.default.moveItem(at: damaged.folder, to: good.folder)
+    try FileManager.default.moveItem(at: aside, to: damaged.folder)
+
+    try #require(captures.count == 2)
+    for capture in captures {
+      await #expect(throws: CaptureStore.OtherCapture.self) {
+        try await store.export(capture, to: .temporaryDirectory)
+      }
+      #expect(throws: CaptureStore.OtherCapture.self) { try store.moveToTrash(capture) }
+    }
+  }
+
   @Test func aCorrectionBringsBackAnEntryThatAnotherAppRemoved() async throws {
     var capture = try store.create(startedAt: .now)
     capture.entries = try store.saveTranscript(
