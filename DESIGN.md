@@ -247,6 +247,10 @@ Both show "Paper stack": a voice note with three level bars, on top of another p
 - **Damaged capture:** its row says "Damaged" with a warning triangle in place of the length. Opened,
   a bordered `lg` card on `surface` above the timeline says which file can't be read and what to do,
   with "Show in Finder". There is no composer, and the transcript text can't be edited.
+- **Closed correction:** when a capture turns out to be damaged or gone, its open correction closes and
+  the notice "Your correction wasn't saved" says where it was. Its `button-primary`, "Copy Your Text",
+  copies what the person typed and then reads "Copied". On the HUD this notice has only "Show" and no
+  X, because dismissing it deletes the text.
 - **Search failure:** under the search field, a warning triangle, "Search isn't working" and what to do.
   The list then isn't filtered. The message goes away once a search works.
 - **Pending banner:** above the timeline, "Will transcribe once Parakeet finishes downloading", with

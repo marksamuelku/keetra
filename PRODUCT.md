@@ -108,7 +108,8 @@ rather than restate a limit, so a changed limit changes in one place. -->
 - **Audio:** Keetra never writes a recording's audio to disk. It is in memory until the final pass
   has run, and then it is dropped.
 - **Storage:** a capture's folder is the source of truth. The search index can be deleted and
-  rebuilt from the folders.
+  rebuilt from the folders. One exception: while Keetra is open, it keeps the newer notes and text it
+  holds over an older `entries.json`. To restore a backup, quit Keetra first.
 - **Platform:** Apple Silicon only, macOS 15 or later.
 - **Budget:** $0. No paid Apple Developer account, so releases aren't notarized.
 - **Distribution:** outside the Mac App Store: a Homebrew cask in `marksamuelku/tap`, a DMG and zip

@@ -250,12 +250,12 @@ struct CaptureStoreTests {
   }
 
   @Test func aCorrectionKeepsItsTimeAndTheRawTranscript() async throws {
-    let capture = try store.create(startedAt: startedAt)
+    var capture = try store.create(startedAt: startedAt)
     let raw = [
       Entry(time: 0, content: .transcript(text: "Hello word.")),
       Entry(time: 1, content: .transcript(text: "Second.")),
     ]
-    _ = try store.saveTranscript(raw, to: capture)
+    capture.entries = try store.saveTranscript(raw, to: capture)
     let rawFile = try Data(contentsOf: capture.folder.appending(path: "transcript.json"))
 
     let edited = Entry(time: 0, content: .transcript(text: "Hello world."))
@@ -302,8 +302,8 @@ struct CaptureStoreTests {
   }
 
   @Test func markdownThatCannotBeReadDoesNotBlockASave() async throws {
-    let capture = try store.create(startedAt: .now)
-    _ = try store.saveTranscript(
+    var capture = try store.create(startedAt: .now)
+    capture.entries = try store.saveTranscript(
       [Entry(time: 1, content: .transcript(text: "Final."))], to: capture)
     let markdown = capture.folder.appending(path: "capture.md")
     try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: markdown.path)
@@ -315,21 +315,76 @@ struct CaptureStoreTests {
     #expect(try String(contentsOf: markdown, encoding: .utf8).contains("Fixed."))
   }
 
-  @Test func aCorrectionOfAnEntryThatIsGoneIsNotSaved() async throws {
-    let capture = try store.create(startedAt: .now)
-    _ = try store.saveTranscript(
-      [Entry(time: 1, content: .transcript(text: "Final."))], to: capture)
-    // Without `capture.md` too, the missing timeline doesn't count as damaged.
-    for file in ["entries.json", "capture.md"] {
-      try FileManager.default.removeItem(at: capture.folder.appending(path: file))
+  @Test func aChainOfRenamesGivesEachCaptureItsOwnFolder() throws {
+    let captures = try (0..<4).map {
+      try store.create(startedAt: startedAt.addingTimeInterval(Double($0) * 60))
     }
+    // The last one keeps its folder.
+    for (index, name) in [(2, "Interview"), (1, captures[2].id), (0, captures[1].id)] {
+      try FileManager.default.moveItem(
+        at: captures[index].folder, to: store.root.appending(path: name))
+    }
+
+    let folders = try store.currentFolders(
+      of: captures, waiting: [captures[1].id, captures[2].id, captures[3].id])
+
+    #expect(
+      captures.map { folders[$0.id]?.lastPathComponent }
+        == [captures[1].id, captures[2].id, "Interview", captures[3].id])
+  }
+
+  @Test func aNewCaptureWithADeletedOnesFileNumberIsNotTakenForIt() throws {
+    var deleted = try store.create(startedAt: startedAt)
+    try FileManager.default.removeItem(at: deleted.folder)
+    let recorded = try store.create(startedAt: startedAt.addingTimeInterval(60))
+    deleted.place = recorded.place
+
+    let folders = try store.currentFolders(of: [deleted, recorded], waiting: [recorded.id])
+
+    #expect(folders.mapValues(\.lastPathComponent) == [recorded.id: recorded.id])
+  }
+
+  @Test func anotherCaptureUnderTheSameNameKeepsItsText() async throws {
+    var capture = try store.create(startedAt: startedAt)
+    capture.entries = try store.saveTranscript(
+      [Entry(time: 1, content: .transcript(text: "One."))], to: capture)
+    let other = try store.create(startedAt: startedAt.addingTimeInterval(60))
+    _ = try store.saveTranscript([Entry(time: 1, content: .transcript(text: "Two."))], to: other)
+    try FileManager.default.removeItem(at: capture.folder)
+    try FileManager.default.moveItem(at: other.folder, to: capture.folder)
+
     let before = try contents(of: capture)
 
-    #expect(throws: (any Error).self) {
+    #expect(throws: CaptureStore.OtherCapture.self) {
+      try store.add(Entry(time: 3, content: .note(text: "a")), to: capture)
+    }
+    #expect(throws: CaptureStore.OtherCapture.self) {
       try store.editTranscript(at: 1, to: "Fixed.", in: capture)
+    }
+    #expect(throws: CaptureStore.OtherCapture.self) { try store.rename(capture, to: "Named") }
+    #expect(throws: CaptureStore.OtherCapture.self) { try store.finish(capture, duration: 1) }
+    #expect(throws: CaptureStore.OtherCapture.self) { try store.saveChunks([], to: capture) }
+    #expect(throws: CaptureStore.OtherCapture.self) { try store.saveTranscript([], to: capture) }
+    let file = try source("plan.txt", "one")
+    await #expect(throws: CaptureStore.OtherCapture.self) {
+      try await store.copyFile(file, into: capture)
+    }
+    #expect(throws: CaptureStore.OtherCapture.self) {
+      try store.copyScreenshot(file, into: capture)
     }
 
     #expect(try contents(of: capture) == before)
+  }
+
+  @Test func aCorrectionBringsBackAnEntryThatAnotherAppRemoved() async throws {
+    var capture = try store.create(startedAt: .now)
+    capture.entries = try store.saveTranscript(
+      [Entry(time: 1, content: .transcript(text: "Final."))], to: capture)
+    try Data("[]".utf8).write(to: capture.folder.appending(path: "entries.json"))
+
+    let corrected = [Entry(time: 1, content: .transcript(text: "Fixed."))]
+    #expect(try store.editTranscript(at: 1, to: "Fixed.", in: capture) == corrected)
+    #expect(try await store.captures().first?.entries == corrected)
   }
 
   @Test func aDamagedRawTranscriptDoesNotHideTheCapture() async throws {
