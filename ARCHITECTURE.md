@@ -35,7 +35,7 @@ The sections below say what is planned; the ticket that builds a part moves it i
 | Speech model | `Keetra/SpeechModel.swift`, `Keetra/Parakeet.swift` | When Parakeet is downloaded, loaded and unloaded, and running it through FluidAudio |
 | Transcript | `Keetra/Transcript.swift` | Grouping words into timeline entries |
 | App icon sources | `design/icon/` | The SVGs that `make icon` exports into `Keetra/Assets.xcassets` |
-| Website | `site/` | The one-page website: static files with no build step, holding their own copies of the fonts and icon because only this folder is published. `.github/workflows/pages.yml` publishes it to GitHub Pages when a person runs it. `design/website/` is its design reference |
+| Website | `site/` | The one-page website: static files with no build step, holding their own copies of the fonts and icon because only this folder is published. `.github/workflows/pages.yml` publishes it to GitHub Pages when a person runs it. `design/website/` is the design it started from; the published page has moved on from it in the navbar, the install section and the first-launch steps |
 | Releases | `.github/workflows/release.yml`, `.github/keetra.rb`, `design/dmg/` | Building, signing and publishing a pushed version tag, the Homebrew cask, and the disk image's window. `docs/releasing.md` says how to cut one |
 | Tests | `KeetraTests/` | Swift Testing tests, run inside the app |
 | Speech benchmark | `Tools/SpeechBench/` | A separate Swift package that measures Parakeet through FluidAudio. `make bench` runs it; the app links FluidAudio but not this package and CI doesn't build it |

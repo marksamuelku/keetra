@@ -8,82 +8,115 @@
 <meta property="og:title" content="Keetra: think out loud">
 <meta property="og:description" content="Turn your voice, screenshots and files into Markdown for your coding agent, on your Mac.">
 <meta property="og:type" content="website">
+<meta property="og:url" content="https://marksamuelku.github.io/keetra/">
+<meta property="og:image" content="https://marksamuelku.github.io/keetra/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Think out loud. Keetra’s window with a capture open.">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="app-icon.svg">
 <style>
 html,body{background:var(--surface)}
-@font-face{font-family:Geist;src:url(Geist-Regular.ttf);font-weight:400;font-display:swap}
-@font-face{font-family:Geist;src:url(Geist-Medium.ttf);font-weight:500;font-display:swap}
-@font-face{font-family:Geist;src:url(Geist-SemiBold.ttf);font-weight:600;font-display:swap}
-@font-face{font-family:"Geist Mono";src:url(GeistMono-Regular.ttf);font-display:swap}
+@font-face{font-family:Geist;src:url(Geist-Regular.woff2);font-weight:400;font-display:swap}
+@font-face{font-family:Geist;src:url(Geist-Medium.woff2);font-weight:500;font-display:swap}
+@font-face{font-family:Geist;src:url(Geist-SemiBold.woff2);font-weight:600;font-display:swap}
+@font-face{font-family:"Geist Mono";src:url(GeistMono-Regular.woff2);font-display:swap}
 :root{--surface:#F3F8F7;--ink:#162B2A;--muted:#485F5E;--teal:#00685F;--on-teal:#fff;--sans:Geist,-apple-system,sans-serif;--mono:"Geist Mono",ui-monospace,monospace;--ease:cubic-bezier(.2,.8,.2,1)}
 *{box-sizing:border-box}
-body{margin:0;color:var(--ink);font:400 17px/1.5 var(--sans);-webkit-font-smoothing:antialiased;overflow-x:clip}
+body{margin:0;color:var(--ink);font:400 1rem/1.5 var(--sans);-webkit-font-smoothing:antialiased;overflow-x:clip}
 h1,h2,p,pre{margin:0}
-h1{font-weight:600;letter-spacing:-.055em;line-height:.98;text-wrap:balance}
 a{color:inherit}button{font:inherit;color:inherit;cursor:pointer}
 :focus-visible{outline:2px solid var(--ink);outline-offset:4px}.cmd :focus-visible{outline-color:var(--night-ink)}
-.nav{position:absolute;inset:0 0 auto;z-index:20;display:flex;align-items:center;justify-content:space-between;padding:22px clamp(20px,4vw,56px)}
-.mark{display:flex;align-items:center;gap:9px;font:600 21px/1 var(--sans);letter-spacing:-.035em;text-decoration:none}
+.nav{position:absolute;inset:0 0 auto;z-index:20;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;padding:22px clamp(20px,4vw,56px)}
+.nav a{transition:opacity .15s}.nav a:active{opacity:.6}
+.mark{display:flex;align-items:center;gap:9px;min-height:44px;font:600 1.3125rem/1 var(--sans);letter-spacing:-.035em;text-decoration:none}
 .mark i{width:27px;height:27px;background:var(--teal);mask:url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2218%22 height=%2218%22 viewBox=%220 0 18 18%22%3E%3Cpath d=%22M7.87 1.07L14.8 2.05C15.89 2.2 16.66 3.21 16.5 4.3L15.95 8.27L15.39 12.23C15.28 13.02 14.72 13.64 14 13.86L14 5C14 3.34 12.66 2 11 2L5.89 2C6.29 1.35 7.06 0.96 7.87 1.07Z%22/%3E%3Cpath fill-rule=%22evenodd%22 d=%22M3 3h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM3 9v2a1 1 0 0 0 2 0V9a1 1 0 0 0-2 0ZM6 7v6a1 1 0 0 0 2 0V7a1 1 0 0 0-2 0ZM9 8v4a1 1 0 0 0 2 0V8a1 1 0 0 0-2 0Z%22/%3E%3C/svg%3E") center/contain}
-.nav>a:last-child{font-size:15px;font-weight:500;text-decoration:none;padding:12px 0}
-.nav>a:last-child:hover{text-decoration:underline;text-underline-offset:5px}
-.cta{display:inline-flex;align-items:center;min-height:48px;padding:0 22px;border:0;border-radius:10px;background:var(--teal);color:var(--on-teal);font:500 16px/1 var(--sans);text-decoration:none;transition:filter .2s,transform .2s var(--ease)}
+.cta{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:12px 22px;border:0;border-radius:10px;background:var(--teal);color:var(--on-teal);font:500 1rem/1.2 var(--sans);text-align:center;text-decoration:none;transition:filter .2s,background .2s,transform .2s var(--ease)}
 .cta:hover{filter:brightness(1.12)}.cta:active{transform:scale(.97)}
+.cta.line{background:none;color:var(--teal);box-shadow:inset 0 0 0 1.5px var(--teal)}.cta.line:hover{filter:none;background:rgba(0,104,95,.09)}
+.said{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 
 html{background:var(--deep)}
-:root{--deep:#05302F;--line:#D3E2DF;--line2:#AFC6C1;--mint:#9FE6D8;--night:#1C1C1E;--night-ink:#F4F4F5;--serif:var(--sans)}
+:root{--deep:#05302F;--line:#D3E2DF;--line2:#AFC6C1;--mint:#68DCC6;--space:clamp(80px,9vw,128px);--night:#1C1C1E;--night-ink:#F4F4F5;--serif:var(--sans)}
 p,dl,dd{margin:0}
-h2{font-weight:600;letter-spacing:-.05em;line-height:1.02;font-size:clamp(38px,5vw,72px);text-wrap:balance}
+h2{font-weight:600;letter-spacing:-.04em;line-height:1.02;font-size:clamp(min(2.375rem,12vw),5vw,4.5rem);text-wrap:balance}
 .dark{--ink:#fff;--teal:#fff;--on-teal:#004A43;background:var(--deep);color:#fff}
-.links{display:flex;gap:28px;font-size:15px;font-weight:500}.links a{text-decoration:none;padding:12px 0}.links a:hover{text-decoration:underline;text-underline-offset:5px}
-#copy-md{min-width:182px;justify-content:center}
-.hero{position:relative;height:100vh;height:100svh;min-height:600px;overflow:hidden}
-canvas{position:absolute;inset:0;width:100%;height:100%}
-.copy{position:absolute;z-index:2;inset:auto clamp(20px,4vw,56px) clamp(28px,5.5vh,56px);display:flex;align-items:flex-end;justify-content:space-between;gap:40px}
-h1{font-size:clamp(68px,10vw,168px);line-height:.86;letter-spacing:-.065em}h1 span{display:block}
-.side{width:min(350px,100%);flex:none}.side p{margin-bottom:22px;font-size:18px;line-height:1.45;text-wrap:pretty}
-.show{height:210vh}
-.pin{position:sticky;top:0;height:100vh;height:100svh;min-height:600px;overflow:hidden;perspective:1700px;perspective-origin:50% 0}
-.lead{padding:clamp(72px,13vh,130px) 20px 0;text-align:center;will-change:transform}
-.lead h2{font-size:clamp(42px,5.8vw,92px)}.lead h2 span{display:block}.lead h2 span+span{color:#68DCC6}
-.lead p{max-width:32em;margin:22px auto 0;color:rgba(255,255,255,.8);font-size:clamp(16px,1.25vw,18px);text-wrap:balance}
-.win{position:absolute;left:50%;top:0;width:min(1240px,92vw,calc((100svh - 72px)*1.5));aspect-ratio:3/2;border-radius:14px;overflow:hidden;border:1px solid #47474c;translate:-50% 0;transform-origin:50% 0;transform:translateY(52vh) rotateX(34deg);will-change:transform;box-shadow:0 -20px 80px -30px rgba(0,20,20,.8)}
+.dark .cta:hover{filter:none;background:#D9EFEA}
+.links{display:flex;gap:28px;font-weight:500}.links a{text-decoration:none;padding:12px 0}.links a:hover{text-decoration:underline;text-underline-offset:5px}
+/* Wide enough for every label, so the buttons keep their width. No percentage on #copy: the command
+   bar would count it as zero when it sizes itself, and the command would wrap. */
+#copy-md{min-width:min(100%,9em + 44px)}#copy{min-width:calc(4.6em + 40px)}
+.hero{position:relative;display:flex;flex-direction:column;min-height:100vh;min-height:100svh}
+canvas{display:block;flex:1 1 0;min-height:9.5rem;width:100%}
+.copy{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:22px 40px;padding:0 clamp(20px,4vw,56px) clamp(28px,5.5vh,56px)}
+h1{font-weight:600;font-size:clamp(min(4.25rem,21vw),10vw,10.5rem);line-height:.86;letter-spacing:-.025em}h1 span{display:block}
+.side{flex:1 1 18rem;max-width:22rem}.side p{margin-bottom:32px;font-size:clamp(1rem,1.25vw,1.125rem);line-height:1.45;text-wrap:pretty}
+.show{padding-bottom:var(--space)}
+.lead{padding:clamp(72px,13vh,130px) 20px 0;text-align:center}
+.lead h2{font-size:clamp(min(2.625rem,13vw),5.8vw,5.75rem)}.lead h2 span{display:block}
+.lead p{max-width:32em;margin:24px auto 0;color:rgba(255,255,255,.8);font-size:1.125rem;text-wrap:balance}
+.win{--widest:1240px;--ratio:3/2;width:min(var(--widest),92vw,var(--tallest,100000px)*var(--ratio));aspect-ratio:var(--ratio);margin:48px auto 0;border-radius:14px;overflow:hidden;border:1px solid #47474c;box-shadow:0 -20px 80px -30px rgba(0,20,20,.8)}
 .win img{display:block;width:100%;height:100%}
-section.s{max-width:1240px;margin:0 auto;padding:clamp(88px,13vw,168px) clamp(20px,4vw,56px)}
+@media(max-width:760px){.win{--widest:400px;--ratio:800/1356}}
+@media(min-width:761px) and (min-height:35.01em){.win{--tallest:calc(100svh - 72px)}}
+/* The script reads the same condition. In em, so large text turns the pinning off too. */
+@media(min-width:761px) and (min-height:35.01em) and (prefers-reduced-motion:no-preference){
+ .show{height:210vh;padding:0}
+ .pin{position:sticky;top:0;height:100vh;height:100svh;overflow:hidden;perspective:1700px;perspective-origin:50% 0}
+ .lead{will-change:transform}
+ .win{position:absolute;left:50%;top:0;margin:0;translate:-50% 0;transform-origin:50% 0;transform:translateY(52vh) rotateX(34deg);will-change:transform}
+}
+section.s{max-width:1352px;margin:0 auto;padding:var(--space) clamp(20px,4vw,56px)}
 .paste{display:grid;grid-template-columns:1fr 1.25fr;gap:clamp(40px,6vw,96px);align-items:center}
-.paste h2+p{margin:22px 0 30px;color:var(--muted);max-width:25em}
-.md{margin:0;padding:clamp(24px,3vw,44px);border-radius:14px;background:var(--night);color:var(--night-ink);font:400 clamp(13px,1.05vw,15px)/1.7 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
-.md i{font-style:normal;color:#68DCC6}
+.paste h2+p{margin:24px 0 32px;font-size:1.125rem;color:var(--muted);max-width:25em}
+.md{margin:0;padding:clamp(24px,3vw,44px);border-radius:14px;background:var(--night);color:var(--night-ink);font:400 clamp(.8125rem,1.05vw,.9375rem)/1.7 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
+.md i{font-style:normal;color:var(--mint)}
 .local{background:var(--deep);color:#fff}
 .local h2{max-width:11em}
-.facts{display:grid;grid-template-columns:1fr 1fr;gap:0 clamp(32px,6vw,96px);margin-top:clamp(48px,7vw,88px)}
-.facts div{border-top:1px solid rgba(255,255,255,.24);padding:24px 0 44px}
-.facts dt{font:600 23px/1.2 var(--serif);letter-spacing:-.015em}
-.facts dd{margin-top:10px;color:rgba(255,255,255,.8);max-width:31em}
-.facts code{font-family:var(--mono);font-size:.88em;color:var(--mint)}
+.facts{display:grid;grid-template-columns:1fr 1fr;gap:40px clamp(32px,6vw,96px);margin-top:clamp(48px,7vw,88px)}
+.facts div{border-top:1px solid rgba(255,255,255,.24);padding-top:24px}
+.facts dt{font:600 1.5rem/1.2 var(--serif);letter-spacing:-.015em}
+.facts dd{margin-top:8px;color:rgba(255,255,255,.8);max-width:31em}
+.facts code{font-family:var(--mono);font-size:.875rem;color:var(--mint)}
 .get{text-align:center}
-.get img{width:132px;height:132px;display:block;margin:0 auto 26px}
-.get>p{max-width:33em;margin:22px auto 32px;color:var(--muted)}
-.cmd{display:flex;align-items:center;gap:12px;width:fit-content;max-width:100%;margin:0 auto 26px;padding:7px 7px 7px 24px;border-radius:99px;background:var(--night);color:var(--night-ink)}
-.cmd code{font-family:var(--mono);font-size:14px;white-space:nowrap;overflow-x:auto;scrollbar-width:none}
-.cmd .cta{min-height:44px;font-size:14px;padding:0 20px;flex:none;min-width:84px;justify-content:center}
-.get details{max-width:35em;margin:30px auto 0;text-align:left;border-top:1px solid var(--line2);border-bottom:1px solid var(--line2)}
-.get summary{padding:16px 0;font-weight:500;cursor:pointer}.get details p,.get li{color:var(--muted)}.get li b{color:var(--ink);font-weight:500}
-.get ol{margin:14px 0 22px;padding-left:1.4em}.get li{padding:5px 0 5px 4px}
-footer{display:flex;justify-content:space-between;align-items:center;gap:20px;flex-wrap:wrap;padding:26px clamp(20px,4vw,56px);border-top:1px solid var(--line);font-size:14px;color:var(--muted)}
-footer a{padding:8px 0}
+.get img{width:132px;height:132px;display:block;margin:0 auto 24px}
+.get>p{max-width:33em;margin:24px auto 32px;font-size:1.125rem;color:var(--muted);text-wrap:balance}
+.cmd{display:flex;align-items:center;gap:12px;width:fit-content;max-width:100%;margin:0 auto 40px;padding:7px 7px 7px 24px;border-radius:17px;background:var(--night);color:var(--night-ink)}
+.cmd code{font-family:var(--mono);font-size:.875rem;text-align:left;overflow-wrap:anywhere}.cmd code span{display:inline-block}
+.cmd .cta{min-height:44px;font-size:.875rem;padding:12px 20px;flex:none}
+.get details{max-width:54rem;scroll-margin-top:24px;margin:32px auto 0;text-align:left;border-top:1px solid var(--line2);border-bottom:1px solid var(--line2)}
+.get summary{padding:16px 0;font-weight:500;cursor:pointer}.get details p{margin-top:12px}.get li p:first-child{margin-top:0}.get details p,.get li{color:var(--muted)}.get li b{color:var(--ink);font-weight:500}
+.get h3{width:fit-content;margin:16px 0 0;font-weight:600;font-size:1.5rem;line-height:1.2;letter-spacing:-.015em}
+.get ol{margin:0;padding:0;list-style:none;counter-reset:step}
+/* The picture drops below the text when both no longer fit, which depends on the text size too. */
+.get li{display:flex;flex-wrap:wrap;gap:20px clamp(24px,5vw,64px);align-items:center;padding:28px 0;counter-increment:step}
+.get li+li{border-top:1px solid var(--line)}
+.get li>div:first-child{flex:999 1 18rem;min-width:0;position:relative;padding-left:2em}.get li>div:first-child::before{content:counter(step) ".";position:absolute;left:0;color:var(--ink);font-weight:600}
+.get li .cta{margin-top:16px}
+/* What macOS shows, in its own font and colours. */
+.mac{flex:1 1 21rem;min-width:0;display:grid;place-items:center;padding:22px 16px;border-radius:14px;background:var(--line);color:#1D1D1F;font:400 .8125rem/1.35 -apple-system,sans-serif}
+.mac>div{width:100%;padding:16px;border-radius:12px;background:#fff;box-shadow:0 8px 24px -10px rgba(5,48,47,.45)}
+.mac .ask{max-width:15rem;text-align:center}
+.get .mac p{margin:0;color:inherit}
+.get .mac b{display:block;font-weight:600}
+.get .mac .ask b{margin-bottom:14px}
+.mac span{display:block;padding:6px 12px;border-radius:7px;background:#E6E6E8;text-align:center}
+.mac span+span{margin-top:8px}
+.mac .main{background:#0064D2;color:#fff}
+.mac .pick{position:relative;outline:2.5px solid var(--teal);outline-offset:2px}
+.mac .pick::after{content:"";position:absolute;right:10px;bottom:-13px;width:18px;height:24px;background:url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 18 24%22%3E%3Cpath d=%22M2 2v16l4-3.6L8.7 21l3-1.2L9 13.5h5.5Z%22 stroke=%22%23fff%22 stroke-width=%221.5%22/%3E%3C/svg%3E")}
+.mac .row{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-top:10px;padding-top:12px;border-top:1px solid #DCDCE0}.mac .row p{flex:1 1 9em}
+footer{display:flex;justify-content:space-between;align-items:center;gap:20px;flex-wrap:wrap;padding:26px clamp(20px,4vw,56px);border-top:1px solid var(--line);font-size:.875rem;color:var(--muted)}
+footer a{display:inline-flex;align-items:center;min-height:44px}
 
-
-@media(max-width:760px){.links a:not(:last-child){display:none}.copy{flex-direction:column;align-items:flex-start;gap:22px}.side p{font-size:16px;margin-bottom:18px}
- .show{height:180vh}.win{width:136vw;translate:0 0;left:-36vw}
- .paste,.facts{grid-template-columns:minmax(0,1fr)}.cmd{border-radius:16px}}
-@media(prefers-reduced-motion:reduce){.show,.pin{height:auto;overflow:visible}.win{position:relative;transform:none!important;margin:48px 0 0}.show{padding-bottom:80px}}
+@media(max-width:760px){.paste,.facts{grid-template-columns:minmax(0,1fr)}
+ .cmd{flex-direction:column;align-items:stretch;padding:7px}.cmd code{padding:12px 14px 6px}}
 </style>
 </head>
 <body>
 <main>
 <div class="dark">
-<nav class="nav" aria-label="Main"><a class="mark" href="#"><i></i>Keetra</a><div class="links"><a href="#markdown">Markdown</a><a href="#local">Privacy</a><a href="https://github.com/marksamuelku/keetra">GitHub</a></div></nav>
+<nav class="nav" aria-label="Main"><a class="mark" href="#"><i></i>Keetra</a><div class="links"><a href="#local">Privacy</a><a href="https://github.com/marksamuelku/keetra">GitHub</a></div></nav>
 <section class="hero">
   <canvas aria-hidden="true"></canvas>
   <div class="copy"><h1><span>Think</span><span>out loud.</span></h1>
@@ -91,13 +124,13 @@ footer a{padding:8px 0}
 </section>
 <section class="show"><div class="pin">
   <div class="lead"><h2><span>Your agent can’t see the bug.</span><span>Show it.</span></h2><p>Press a hotkey in any app, talk through the problem and screenshot it as you go. It all lands in one timeline, in the order it happened.</p></div>
-  <div class="win"><img src="app.jpg" alt="Keetra’s window: a capture titled “The chart clips the last date”, with a transcript, a screenshot, a typed note and a file in time order" width="2000" height="1333"></div>
+  <div class="win"><picture><source media="(max-width:760px)" srcset="app-phone.webp" width="800" height="1356"><img src="app.webp" alt="Keetra’s timeline: a capture titled “The chart clips the last date”, with its transcript, a screenshot and a star in time order" width="2000" height="1333"></picture></div>
 </div></section>
 </div>
 
 <section class="s paste" id="markdown">
-  <div><h2>All of that is one paste.</h2><p>The capture above, as your agent reads it: every word with its time, and a path to each screenshot and file.</p><button class="cta" type="button" id="copy-md">Copy as Markdown</button></div>
-  <pre class="md" tabindex="0" aria-label="The capture as Markdown"># Capture 2026-12-22 10:34:12
+  <div><h2>All of that is one paste.</h2><p>The capture above, as your agent reads it: what you said and when, with a path to each screenshot and file.</p><button class="cta" type="button" id="copy-md">Copy as Markdown</button></div>
+  <pre class="md" role="group" aria-label="The capture as Markdown"># Capture 2026-12-22 10:34:12
 
 <i>[0:00]</i> The chart clips the last date. Watch the label on the far right as I drag the edge of the analytics window in.
 
@@ -131,22 +164,33 @@ Right-align the last label. Keep the data points where they are.
 <section class="s get" id="get">
   <img src="app-icon.svg" alt="Keetra app icon: a voice note on top of another sheet of paper" width="132" height="132">
   <h2>Free and open source.</h2>
-  <p>For Apple Silicon Macs with macOS 15 or later. Install it with Homebrew, or download the disk image.</p>
-  <div class="cmd"><code>brew install --cask marksamuelku/tap/keetra</code><button class="cta" type="button" id="copy">Copy</button></div>
-  <a class="cta" href="https://github.com/marksamuelku/keetra/releases/latest/download/Keetra.dmg">Download the disk image</a>
-  <details><summary>Opening the disk image version the first time</summary>
-    <p>Keetra isn’t notarized by Apple, so macOS blocks a copy installed from the disk image until you allow it. The Homebrew version skips this.</p>
-    <ol>
-      <li>Drag Keetra onto Applications and open it. When macOS says it wasn’t opened, choose <b>Done</b>.</li>
-      <li>Open System Settings, then Privacy &amp; Security. Under Security, choose <b>Open Anyway</b> next to Keetra and confirm. If the line isn’t there, quit System Settings and open it again.</li>
-      <li>In the last dialog, choose <b>Open Anyway</b>, not Move to Trash.</li>
+  <p>For Apple Silicon Macs with macOS 15 or later.</p>
+  <div class="cmd"><code>brew install <span>--cask</span> <span>marksamuelku/tap/keetra</span></code><button class="cta" type="button" id="copy">Copy</button></div>
+  <p>macOS blocks the disk image version the first time you open it. Homebrew skips that.</p>
+  <a class="cta line" id="dmg" href="https://github.com/marksamuelku/keetra/releases/latest/download/Keetra.dmg">Download the disk image</a>
+  <details><summary>First launch from the disk image</summary>
+    <h3 tabindex="-1">Allow Keetra to open</h3>
+    <p>Keetra isn’t notarized by Apple, so macOS needs you to allow it once.</p>
+    <ol role="list">
+      <li><div><p>Drag Keetra onto Applications and open it. In the “Keetra.app” Not Opened dialog, choose <b>Done</b>.</p></div>
+        <div class="mac" aria-hidden="true"><div class="ask"><b>“Keetra.app” Not Opened</b><span class="pick">Done</span><span>Move to Trash</span></div></div></li>
+      <li><div><p>In System Settings, go to Privacy &amp; Security and scroll to Security. Choose <b>Open Anyway</b> next to Keetra and confirm.</p>
+          <a class="cta line" href="x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Security">Open Privacy &amp; Security</a>
+          <p>The line appears only after step 1. If it isn’t there, quit System Settings and open it again.</p></div>
+        <div class="mac" aria-hidden="true"><div><b>Security</b><div class="row"><p>“Keetra.app” was blocked to protect your Mac.</p><span class="pick">Open Anyway</span></div></div></div></li>
+      <li><div><p>In the Open “Keetra.app”? dialog, choose <b>Open Anyway</b>. The highlighted button is Move to Trash.</p></div>
+        <div class="mac" aria-hidden="true"><div class="ask"><b>Open “Keetra.app”?</b><span class="main">Move to Trash</span><span class="pick">Open Anyway</span></div></div></li>
     </ol></details>
 </section>
 </main>
+<span class="said" role="status"></span>
 <footer><span>Keetra, MIT licensed</span><a href="https://github.com/marksamuelku/keetra/issues">Report a problem</a></footer>
 <script>
-const c = document.querySelector('canvas'), x = c.getContext('2d'), calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const text = 'The chart clips the last date. Watch the label on the far right as I drag the window in. It happens just below 600 pixels. The chart still fits, but half the date is gone. Let’s move the label and leave the data points alone. ';
+const $ = q => document.querySelector(q);
+const c = $('canvas'), x = c.getContext('2d'), calm = matchMedia('(prefers-reduced-motion: reduce)');
+// The spoken lines of the capture in the app window and the Markdown sample, word for word.
+const text = 'The chart clips the last date. Watch the label on the far right as I drag the edge of the analytics window in. It happens just below 600 pixels. The chart itself still fits, but half the date disappears behind the edge of the card. I’ve attached the chart component. Check both the weekly and monthly views. Let’s add a snapshot test at 540 pixels so we catch this next time. ';
+const mint = getComputedStyle(document.documentElement).getPropertyValue('--mint');
 const SPEED = 92, clamp = v => Math.min(1, Math.max(0, v));
 let W, H, size, glyphs, total, pitch, bars;
 function setup() {
@@ -163,7 +207,7 @@ function setup() {
 }
 function draw(t) {
   x.clearRect(0, 0, W, H);
-  const y = H * (W <= 760 ? .3 : .34), now = W * .56, soft = W * .11, tall = Math.min(H * .38, W * .5);
+  const top = $('.nav').offsetHeight, y = (top + H) / 2, now = W * .56, soft = W * .11, tall = Math.min((H - top) * .7, W * .5);
   const shift = (t * SPEED * size / 50) % total;
   for (let turn = 0; turn < Math.ceil(W / total) + 1; turn++) {
     const base = turn * total - shift;
@@ -171,7 +215,7 @@ function draw(t) {
     glyphs.forEach(({ ch, at }) => {
       const px = base + at; if (px < -size || px > now) return;
       const a = clamp((now - soft * .3 - px) / soft); if (!a) return;
-      x.globalAlpha = a; x.fillStyle = px > now - soft * 2.6 ? '#68DCC6' : '#fff';
+      x.globalAlpha = a; x.fillStyle = px > now - soft * 2.6 ? mint : '#fff';
       x.fillText(ch, px, y + (1 - a) * size * .25);
     });
     // The voice, still on its way to being words.
@@ -184,36 +228,55 @@ function draw(t) {
   }
   x.globalAlpha = 1;
 }
-addEventListener('resize', () => { setup(); if (calm) draw(9); });
-if (!calm) [...document.querySelectorAll('h1 span,.side p,.side .cta')].forEach((el, i) => el.animate([{ opacity: 0, transform: 'translateY(40px)' }, { opacity: 1, transform: 'none' }], { duration: 1100, delay: 200 + i * 110, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'backwards' }));
+let frame;
+function play() {
+  cancelAnimationFrame(frame);
+  if (calm.matches) return draw(9);
+  if (scrollY < H) draw(9 + performance.now() / 1000);
+  frame = requestAnimationFrame(play);
+}
+if (!calm.matches) document.querySelectorAll('h1 span,.side p').forEach((el, i) => el.animate([{ opacity: 0, transform: 'translateY(20px)' }, { opacity: 1, transform: 'none' }], { duration: 480, delay: i * 60, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'backwards' }));
 document.fonts.load('500 40px Geist').then(() => {
-  setup();
-  if (calm) return draw(9);
-  const t0 = performance.now(); (function f(n) { requestAnimationFrame(f); if (scrollY < H) draw(9 + (n - t0) / 1000); })(t0);
-  c.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 900 });
+  new ResizeObserver(() => { setup(); play(); }).observe(c);
+  calm.addEventListener('change', play);
+  if (!calm.matches) c.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 600 });
 });
 
-const $ = q => document.querySelector(q);
+let quiet;
 for (const [id, source] of [['#copy', '.cmd code'], ['#copy-md', '.md']]) {
   const button = $(id), label = button.textContent;
+  let timer;
   button.onclick = async () => {
+    // At large text the label wraps, and a shorter one would lower the button.
+    button.style.minHeight = getComputedStyle(button).height;
     try { await navigator.clipboard.writeText($(source).textContent); button.textContent = 'Copied'; }
     catch { getSelection().selectAllChildren($(source)); button.textContent = 'Press ⌘C'; }
-    setTimeout(() => { button.textContent = label; }, 1800);
+    $('.said').textContent = button.textContent;
+    clearTimeout(timer);
+    clearTimeout(quiet);
+    timer = setTimeout(() => { button.textContent = label; button.style.minHeight = ''; }, 1800);
+    quiet = setTimeout(() => { $('.said').textContent = ''; }, 1800);
   };
 }
-if (!calm) {
-  const show = $('.show'), pin = $('.pin'), win = $('.win'), lead = $('.lead');
-  let cur = 0;
-  (function f() { requestAnimationFrame(f);
-    const r = show.getBoundingClientRect(); if (r.top > innerHeight || r.bottom < 0) return;
-    const h = pin.offsetHeight, to = clamp(-r.top / (show.offsetHeight - h) * 1.2);
-    cur += (to - cur) * .13; const e = cur * cur * (3 - 2 * cur);
-    const from = lead.offsetTop + lead.offsetHeight + 48, end = Math.max(20, (h - win.offsetHeight) / 2);
-    win.style.transform = `translateY(${from + (end - from) * e}px) rotateX(${34 * (1 - e)}deg)`;
-    lead.style.transform = `translateY(${-e * h * .5}px)`; lead.style.opacity = 1 - clamp(e * 2);
-  })();
+$('#dmg').addEventListener('click', () => {
+  const steps = $('.get details');
+  steps.open = true;
+  steps.querySelector('h3').focus({ preventScroll: true });
+  steps.scrollIntoView({ behavior: calm.matches ? 'auto' : 'smooth' });
+});
+const show = $('.show'), pin = $('.pin'), win = $('.win'), lead = $('.lead');
+const pinned = matchMedia('(min-width:761px) and (min-height:35.01em) and (prefers-reduced-motion:no-preference)');
+function reveal() {
+  if (!pinned.matches) return win.style.transform = lead.style.transform = lead.style.opacity = '';
+  const h = pin.offsetHeight, p = clamp(-show.getBoundingClientRect().top / (show.offsetHeight - h) * 1.2), e = p * p * (3 - 2 * p);
+  const from = lead.offsetTop + lead.offsetHeight + 48, end = Math.max(20, (h - win.offsetHeight) / 2);
+  win.style.transform = `translateY(${from + (end - from) * e}px) rotateX(${34 * (1 - e)}deg)`;
+  lead.style.transform = `translateY(${-e * h * .5}px)`; lead.style.opacity = 1 - clamp(e * 2);
 }
+addEventListener('scroll', reveal, { passive: true });
+pinned.addEventListener('change', reveal);
+const resized = new ResizeObserver(reveal);
+for (const el of [pin, win, lead]) resized.observe(el);
 </script>
 </body>
 </html>
