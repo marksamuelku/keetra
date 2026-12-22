@@ -2,12 +2,14 @@ import Carbon.HIToolbox
 import SwiftUI
 
 private enum HotkeyProblem: Equatable {
-  case tooFewModifiers
+  case noModifier
+  case neededByEveryApp(KeyCombination)
   case refused(GlobalHotkeys.Refusal, KeyCombination)
 
   var message: String {
     switch self {
-    case .tooFewModifiers: "Use at least two of ⌃, ⌥ and ⌘."
+    case .noModifier: "Use at least one of ⌃, ⌥ and ⌘."
+    case .neededByEveryApp(let keys): "Every app needs \(keys.label). Choose another."
     case .refused(.usedByKeetra(let other), let keys):
       "\(keys.label) is already the hotkey for “\(other.name)”."
     case .refused(.usedByTheMac, let keys):
@@ -167,11 +169,16 @@ struct HotkeySettings: View {
     }
     guard let hotkey = recording else { return false }
     if let keys = KeyCombination(event) {
-      set(keys, for: hotkey)
+      if event.isCommandOfEveryApp {
+        stopRecording()
+        fail(hotkey, .neededByEveryApp(keys))
+      } else {
+        set(keys, for: hotkey)
+      }
     } else if Int(event.keyCode) == kVK_Escape {
       stopRecording()
     } else {
-      fail(hotkey, .tooFewModifiers)
+      fail(hotkey, .noModifier)
     }
     return true
   }

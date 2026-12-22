@@ -35,12 +35,10 @@ struct KeyCombination: Codable, Equatable {
     self.key = key
   }
 
-  /// Nil with fewer than two of ⌃, ⌥ and ⌘. One alone is what apps use for their own commands (⌘C),
-  /// accented letters (⌥E) and text editing (⌃A), and a global hotkey would take it from every app.
+  /// Nil without ⌃, ⌥ or ⌘: ⇧ alone or no modifier is typing, which a global hotkey would take from
+  /// every app.
   init?(_ event: NSEvent) {
-    guard
-      event.modifierFlags.intersection([.control, .option, .command]).rawValue.nonzeroBitCount >= 2
-    else { return nil }
+    guard !event.modifierFlags.isDisjoint(with: [.control, .option, .command]) else { return nil }
     keyCode = Int(event.keyCode)
     modifiers = Self.symbols.reduce(0) { mask, modifier in
       event.modifierFlags.contains(modifier.flag) ? mask | modifier.carbon : mask
@@ -123,4 +121,14 @@ struct KeyCombination: Codable, Equatable {
     kVK_F12: "F12", kVK_F13: "F13", kVK_F14: "F14", kVK_F15: "F15", kVK_F16: "F16",
     kVK_F17: "F17", kVK_F18: "F18", kVK_F19: "F19", kVK_F20: "F20",
   ]
+}
+
+extension NSEvent {
+  /// Whether it is ⌘ alone with the key of a command that every app has, such as ⌘C.
+  var isCommandOfEveryApp: Bool {
+    // With ⌘ held, `characters` has the letter that apps match. Without it, a Russian layout types
+    // "с" on the key of ⌘C.
+    modifierFlags.intersection([.control, .option, .shift, .command]) == .command
+      && ["q", "w", "c", "v", "x", "z", "a"].contains(characters?.lowercased())
+  }
 }
