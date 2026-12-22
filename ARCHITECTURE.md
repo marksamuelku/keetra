@@ -18,23 +18,25 @@ The sections below say what is planned; the ticket that builds a part moves it i
 
 | Part | Where | Owns |
 |---|---|---|
-| App | `Keetra/KeetraApp.swift`, `Keetra/MainView.swift` and the views it holds | The entry point and the two-pane window |
+| App | `Keetra/KeetraApp.swift`, `Keetra/MainView.swift` and the views it holds, `Keetra/QuitQuestion.swift` | The entry point, the two-pane window, and the question before a quit loses audio or text |
 | Theme | `Keetra/Theme.swift`, `Keetra/Fonts/` | `DESIGN.md`'s colour and type tokens, button styles, and the bundled Geist Sans and Geist Mono, release 1.10.0 of `vercel/geist-font` (OFL) |
 | Capture model | `Keetra/CaptureModel.swift` | What the window shows: the recording's state, the list, the selection and the current problem |
 | Capture store | `Keetra/CaptureStore.swift` | Reading, writing and exporting capture folders |
 | Search index | `Keetra/SearchIndex.swift` | The SQLite full-text index the list's search reads, and replacing it when it is damaged |
 | Entries | `Keetra/Entry.swift` | What a timeline entry is, and turning a capture into Markdown |
 | File drops | `Keetra/FileDropTarget.swift` | Files dropped anywhere on the window |
-| HUD | `Keetra/HUD.swift` | The floating bar, in a panel that never takes the focus and shows on every Space |
+| HUD | `Keetra/HUD.swift`, `Keetra/HUDPanel.swift`, `Keetra/HUDPosition.swift` | The line and its capsule, in a panel that never takes the focus and shows on every Space. A second panel beside it holds problems and the live text |
 | Permissions | `Keetra/Permission.swift`, `Keetra/PermissionHelper.swift` | Reading the Microphone and Screen Recording permissions, opening their System Settings pages, and the panel the person drags Keetra from |
 | Hotkeys | `Keetra/GlobalHotkeys.swift`, `Keetra/Hotkey.swift` | Registering the global hotkeys through Carbon, changing and saving them, and finding clashes with other apps and the Mac's own shortcuts |
 | Settings | `Keetra/SettingsView.swift`, `Keetra/HotkeySettings.swift` | The Settings window: launch at login through `SMAppService`, whose state is read from the system and not stored, and the hotkey recorder |
+| Updates | `Keetra/Updates.swift` | The menu item and the setting for Sparkle, whose own windows show an update. `AppDelegate` holds the updater and starts it, except in a Debug build |
 | Welcome window | `Keetra/WelcomeView.swift` | The Welcome, Permissions and Try It screens, and when they show |
 | Recorder | `Keetra/MicrophoneRecorder.swift`, `Keetra/RecordedAudio.swift` | The microphone, and holding its audio in memory |
 | Speech model | `Keetra/SpeechModel.swift`, `Keetra/Parakeet.swift` | When Parakeet is downloaded, loaded and unloaded, and running it through FluidAudio |
 | Transcript | `Keetra/Transcript.swift` | Grouping words into timeline entries |
 | App icon sources | `design/icon/` | The SVGs that `make icon` exports into `Keetra/Assets.xcassets` |
 | Website | `site/` | The one-page website: static files with no build step, holding their own copies of the fonts and icon because only this folder is published. `.github/workflows/pages.yml` publishes it to GitHub Pages when a person runs it. `design/website/` is its design reference |
+| Releases | `.github/workflows/release.yml`, `.github/keetra.rb`, `design/dmg/` | Building, signing and publishing a pushed version tag, the Homebrew cask, and the disk image's window. `docs/releasing.md` says how to cut one |
 | Tests | `KeetraTests/` | Swift Testing tests, run inside the app |
 | Speech benchmark | `Tools/SpeechBench/` | A separate Swift package that measures Parakeet through FluidAudio. `make bench` runs it; the app links FluidAudio but not this package and CI doesn't build it |
 
@@ -45,7 +47,7 @@ time. The list is read from these folders; nothing else stores it.
 
 | File | Holds |
 |---|---|
-| `capture.json` | `startedAt`, and `duration` in seconds once the recording has stopped |
+| `capture.json` | `startedAt`, `duration` in seconds once the recording has stopped, and `name` once the person has given one (`docs/decisions/0015-capture-names.md`) |
 | `entries.json` | The timeline's entries in time order. Missing until the first one is added or the recording stops |
 | `capture.md` | The same entries as Markdown, with paths relative to the folder. Written from `entries.json` and never read back (`docs/decisions/0003-entries-in-json.md`) |
 | `transcript.json` | The raw transcript: the final pass's entries, in the same format. Never changed after it is written |
@@ -66,21 +68,27 @@ The speech model is in `~/Library/Application Support/Keetra/Models`.
 A hotkey the person changed or cleared is in the app's user defaults, one key each. One with its
 default keys isn't saved.
 
+The HUD's edge and its place along it are in the app's user defaults as `hud.position`, once the person
+has dragged it.
+
+Sparkle keeps its settings in the app's user defaults too: whether to check for updates, and when it
+last did. A Debug or QA build has its own bundle ID, and so its own defaults.
+
 Once the Welcome window is finished, skipped or closed, or a launch finds captures, the app's user
 defaults hold `welcomeCompleted`.
 
 The search index is `~/Library/Application Support/Keetra/Search.sqlite`: one FTS5 row per capture,
-holding its transcript text, typed notes and file names. It holds nothing the folders don't, so it
-can be deleted at any time (`docs/decisions/0007-search-index.md`). A capture deleted in Finder is
-erased from it when the next recording stops, or at the next launch.
+holding its name, transcript text, typed notes and file names. It holds nothing the folders don't, so it
+can be deleted at any time (`docs/decisions/0007-search-index.md`). A capture deleted in Keetra is
+erased from it at once, and one deleted in Finder when the next recording stops, or at the next
+launch.
 
 ## External services
 
 | Service | Used for | Config |
 |---|---|---|
 | Hugging Face (`huggingface.co`, and its file host, today `us.aws.cdn.hf.co`) | Downloading the Parakeet model, through FluidAudio. The app does it at launch when the model isn't on disk, and again if a load finds it damaged | none |
-
-Planned: GitHub Releases, for Sparkle's appcast and app downloads.
+| GitHub Releases (`github.com`, and its file host) | Sparkle's appcast, read once a day if the person allows it or when they choose Check for Updates…, and the update they choose to install | `SUFeedURL` and `SUPublicEDKey` in `project.yml` |
 
 ## Flows
 
@@ -122,6 +130,11 @@ added. The image is then copied into `screenshots/` like a file. Without Screen 
 permission, a press shows a notice and opens its System Settings page, with the permission helper
 beside it.
 
+**HUD.** The panel is as small as what it shows, and grows when the pointer enters it, so everything
+around it stays clickable. It tells a drag from a click before its buttons get the events: after 4 pt,
+the button under the pointer is let go without being pressed. It moves to the display that holds the
+pointer when another app comes to the front, on a hotkey, and when the displays change.
+
 **Permissions.** Keetra reads a refused permission again each time it becomes active, and drops the
 notice once the permission is granted. The permission helper reads it every second while it is open,
 and the Welcome window's Permissions screen reads both every second.
@@ -159,10 +172,28 @@ something the person asked for, such as a copy, a quit or another correction, it
 front and the other one waits. When the list
 changes and its capture is damaged or gone, it is closed without saving, with a notice.
 
+**Renaming.** The name goes into `capture.json`, and `capture.md` is written again with the name as its
+title. The folder's own name, `entries.json` and `transcript.json` keep their content. The open name
+field is held in `CaptureModel`, like a correction, so a click elsewhere and a quit can save it.
+
+**Deleting.** The capture's folder is moved to the Trash in one step, once no export or file copy runs,
+because a folder that moves would cut the copy off. Then its open correction is dropped without saving,
+the samples it still has for a final pass are let go, and it leaves the list and the search index. A
+pass that is running ends without saving. When the move fails, nothing else changes.
+
 **Times.** Every entry counts from the moment the microphone runs. Notes and files take the length
 of the audio so far, and transcript text its place in that audio, so both skip the time no audio
 arrives, such as while the Mac sleeps. The recording timer shows the length of the audio too.
 `capture.json`'s `startedAt` is when the person pressed Record, which can be seconds earlier.
+
+**Updates.** Sparkle reads the latest release's `appcast.xml`, checks the zip against `SUPublicEDKey`
+and the running copy's signature, and asks the app to quit with an ordinary quit event. So an update asks
+the same question as a quit before a recording, or audio that waits for its transcript, is lost. When the
+person cancels, the update waits and is installed after the next quit, and Keetra opens again
+(`docs/decisions/0016-releases-follow-slashie.md`).
+
+**The quit question.** The main window asks through SwiftUI's own dialog. SwiftUI skips it while the
+window is on another Space, and then the app delegate asks the same in a panel.
 
 **Search.** Every time the list changes, the index is brought in line with it: only the captures
 whose text changed are written. Typing runs a query on each change. SQLite checks the whole file when

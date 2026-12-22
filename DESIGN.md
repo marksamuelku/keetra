@@ -195,7 +195,7 @@ Both show "Paper stack": a voice note with three level bars, on top of another p
   interface: Finder, the Dock, the app switcher, the README, a release page. Don't recolour it or
   redraw it inside the interface.
 - **Keetra mark:** the one-colour drawing, `KeetraMark` in the asset catalog. Use it inside the app,
-  such as in the idle HUD. It is a template image, so it takes the foreground colour: `on-surface`
+  such as beside the wordmark. It is a template image, so it takes the foreground colour: `on-surface`
   by default, `primary` for emphasis, never `recording`. Draw it at 18 pt or a multiple, so its
   edges stay sharp.
 - In the 16 pt slot (16 and 32 px) and the 32 pt slot at 1x (32 px), the app icon uses simplified
@@ -208,18 +208,33 @@ Both show "Paper stack": a voice note with three level bars, on top of another p
 
 ## Components
 
-- **HUD, idle:** the teal mark, Record with the configured hotkey if present, and Screenshot.
-- **HUD, recording:** Stop, levels and timer on the left, a vertical divider and the latest
-  transcript text in the middle, then Star and Screenshot. Truncate the start of the text first.
-  The capsule sits at the bottom centre of the active display and stays horizontal. Use a separate
-  line above it for problems. Keep the HUD out of screenshots.
+- **HUD, at rest:** a line 56 pt long and 5 pt thick at an edge of the screen, with no buttons, text or
+  icon. Idle, it is `surface-card` with an `outline-strong` border. While recording, it is filled with
+  `recording` and its opacity pulses slowly. Reduce Motion stops the pulse. The pointer has at least
+  19 pt across the line to land on.
+- **HUD, open:** hovering or clicking the line opens a small capsule in its place, about 38 pt thick.
+  It closes when the pointer leaves. Idle, it holds Record and Screenshot. While recording, it holds
+  Stop, levels, the timer, a divider, Star and Screenshot. The buttons are icons with tooltips, which
+  name the configured hotkey. The latest transcript text shows in a small panel beside the capsule,
+  on the side away from the screen's edge, and only while the capsule is open. In the vertical capsule
+  the timer is 11 pt, and the seconds of an hour-long time go on a second line.
+- **HUD, position:** the person drags the line or the capsule. On release it moves to the nearest edge
+  of that display. It is vertical at the left and right edges, and horizontal at the top and bottom.
+  It keeps its edge and its place along it on every display and after a relaunch. It starts at the
+  bottom centre. A problem opens the HUD and shows on a separate line beside it, until it is dismissed.
+  Keep the HUD out of screenshots.
 - **Capture row:** a one-line heading, one line of preview when available, then start time,
   duration and a star if any entry is starred. Show the first screenshot at up to 44 pt wide on
   the right. Prefer about 79 pt per full row. Use a filled selection without a coloured left edge.
-- **Capture heading:** use the first sentence of the first nonblank transcript entry or typed
-  note in timeline order. Use remaining text for the preview, then the next nonblank text entry
-  if needed. Collapse whitespace for display. Fall back to “Untitled capture” when there is no
-  text. The row and detail share this excerpt. Never write it back as a title or alter the export.
+- **Capture heading:** the name the person gave the capture. Without one, use the first sentence of the
+  first nonblank transcript entry or typed note in timeline order, and fall back to “Untitled capture”
+  when there is no text. Use the remaining text for the preview, then the next nonblank text entry if
+  needed. With a name, the preview starts at the first text. Collapse whitespace for display. The row
+  and detail share this. Only a name the person typed is saved, searched, copied and exported.
+- **Capture menu:** right-clicking a row shows “Rename…” and “Move to Trash…”. Rename edits the heading in
+  the row: Return or a click elsewhere saves, Escape cancels, and an empty name brings back the
+  automatic heading. Move to Trash asks first, names the capture and says that its screenshots and
+  files go with it. The live row has no menu.
 - **Live row:** show “Recording”, a dot and elapsed time above the saved captures. Choosing it
   returns to the live timeline. A saved capture can still be viewed while recording. Additions
   continue to go to the recording. Replace the live row with the saved result when available.
@@ -282,6 +297,9 @@ Both show "Paper stack": a voice note with three level bars, on top of another p
   - Try It: a row per hotkey with its keys in mono, and a circle that becomes a filled check mark once
     the hotkey has done something. A hotkey that is cleared or used elsewhere is left out. The model
     status is under them, as on Welcome.
+- **Quit question:** the main window asks in a system dialog. While that window is on another Space, a
+  400 pt wide panel on `surface-card` asks the same, over full-screen apps too: the question in `title`,
+  what is lost in `body-sm`, then the quit button and "Cancel", which is the primary one. Escape cancels.
 - **Hotkey recorder:** a capsule with the `button-record` colours at the trailing end of the row.
   It shows the keys in system mono, or "Record hotkey" when there are none. A click turns it
   into "Type hotkey…" with a

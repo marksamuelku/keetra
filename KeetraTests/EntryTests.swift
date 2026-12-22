@@ -38,6 +38,15 @@ struct EntryTests {
     #expect(capture.markdown().contains("File: `files/plan 2.txt`"))
   }
 
+  @Test func aNameIsTheTitleAndTheStartDateStays() throws {
+    var capture = capture(entries: [Entry(time: 2, content: .star)])
+    let date = try #require(capture.markdown().firstMatch(of: /^# Capture (.+)\n/)).1
+
+    capture.name = "Checkout bug"
+
+    #expect(capture.markdown() == "# Checkout bug\n\nCaptured \(date)\n\n[0:02] Starred\n")
+  }
+
   @Test func markdownGivesNoDateWhenItCannotBeRead() {
     var capture = capture(entries: [Entry(time: 2, content: .star)])
     capture.damagedFiles = [.metadata]

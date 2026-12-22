@@ -49,8 +49,16 @@ struct CaptureList: View {
           .id(day.id)
         ForEach(day.captures) { capture in
           CaptureRow(
-            capture: capture, isSelected: capture.id == model.selectedRow,
-            recorder: capture.id == model.recordingCapture?.id ? model : nil)
+            model: model, capture: capture, isSelected: capture.id == model.selectedRow,
+            isRecording: capture.id == model.recordingCapture?.id
+          )
+          .contextMenu {
+            if capture.id != model.recordingCapture?.id {
+              Button("Rename…") { model.startRename(of: capture) }
+                .disabled(!capture.damagedFiles.isEmpty)
+              Button("Move to Trash…") { askToMoveToTrash(capture) }
+            }
+          }
         }
       }
       if model.hasNoMatches {
@@ -89,6 +97,24 @@ struct CaptureList: View {
     }
     .buttonStyle(ControlButtonStyle(kind: .secondary))
     .disabled(model.phase != .idle)
+  }
+
+  /// Not SwiftUI's alert: while its sheet closes, `MainView` would take it for the quit dialog.
+  private func askToMoveToTrash(_ capture: Capture) {
+    let alert = NSAlert()
+    alert.messageText = "Move “\(capture.excerpt.heading)” to the Trash?"
+    alert.informativeText = "Its transcript, notes, screenshots and files go with it."
+    if model.transcriptStep(of: capture) != nil {
+      alert.informativeText += """
+         Its final transcript isn't done and won't be made. Keetra doesn't save audio, so the \
+        recording itself is lost.
+        """
+    }
+    // First, so Return doesn't delete.
+    alert.addButton(withTitle: "Cancel")
+    alert.addButton(withTitle: "Move to Trash").hasDestructiveAction = true
+    guard alert.runModal() == .alertSecondButtonReturn else { return }
+    Task { await model.moveToTrash(capture.id) }
   }
 
   private static let noMatches = "no matches"
@@ -163,24 +189,31 @@ private struct SearchFailure: View {
 }
 
 private struct CaptureRow: View {
+  let model: CaptureModel
   let capture: Capture
   let isSelected: Bool
-  /// Nil for a saved capture.
-  let recorder: CaptureModel?
+  let isRecording: Bool
 
   var body: some View {
     let excerpt = capture.excerpt
+    let isRenaming = model.renaming == capture.id
     HStack(spacing: 8) {
       VStack(alignment: .leading, spacing: 4) {
-        Text(recorder == nil ? excerpt.heading : "Recording")
-          .font(.titleText)
-          .foregroundStyle(isSelected ? Color.onAccentContainer : Color.onSurface)
+        Group {
+          if isRenaming {
+            NameField(model: model)
+          } else {
+            Text(isRecording ? "Recording" : excerpt.heading)
+          }
+        }
+        .font(.titleText)
+        .foregroundStyle(isSelected ? Color.onAccentContainer : Color.onSurface)
         if let preview = excerpt.preview { Text(preview).font(.bodySmall) }
         HStack(spacing: 8) {
           Text(capture.startedAt, format: .dateTime.hour().minute())
             .font(.labelText.monospacedDigit())
-          if let recorder {
-            RecordedTime(model: recorder)
+          if isRecording {
+            RecordedTime(model: model)
           } else if capture.damagedFiles.isEmpty {
             Text(capture.duration?.timestamp ?? "Unknown length").font(.mono)
           } else {
@@ -205,13 +238,43 @@ private struct CaptureRow: View {
     .padding(.horizontal, 11)
     .padding(.vertical, 10)
     .frame(maxWidth: .infinity, alignment: .leading)
-    .accessibilityElement(children: .combine)
+    .accessibilityElement(children: isRenaming ? .contain : .combine)
     .listRowInsets(EdgeInsets(top: 0, leading: -7, bottom: 0, trailing: -7))
     .listRowSeparator(.hidden)
     .listRowBackground(
       RoundedRectangle(cornerRadius: Radius.control)
         .fill(isSelected ? Color.accentContainer : .clear)
         .padding(.horizontal, 9))
+  }
+}
+
+/// Takes the heading's place, so the row keeps its height.
+private struct NameField: View {
+  @Bindable var model: CaptureModel
+  @FocusState private var isFocused: Bool
+
+  var body: some View {
+    TextField("Name", text: $model.nameDraft)
+      .textFieldStyle(.plain)
+      .accessibilityLabel("Name")
+      .focused($isFocused)
+      .onSubmit(model.finishRename)
+      .onExitCommand(perform: model.cancelRename)
+      .onChange(of: isFocused) { if !isFocused { model.finishRename() } }
+      .padding(.horizontal, 4)
+      .padding(.vertical, 3)
+      .background(Color.surfaceCard, in: .rect(cornerRadius: Radius.small))
+      .overlay {
+        RoundedRectangle(cornerRadius: Radius.small)
+          .strokeBorder(Color(nsColor: .keyboardFocusIndicatorColor), lineWidth: 2)
+      }
+      .padding(.horizontal, -4)
+      .padding(.vertical, -3)
+      .foregroundStyle(Color.onSurface)
+      .onAppear {
+        // In the next update: asked for while the field is being added, SwiftUI drops the focus.
+        DispatchQueue.main.async { isFocused = true }
+      }
   }
 }
 

@@ -31,10 +31,12 @@ The v1 scope. Nothing here is built yet unless `ARCHITECTURE.md` lists it.
 - Welcome a new person once, in a window with three screens: what they get, the Microphone and Screen
   Recording permissions, both optional, and the hotkeys to try. It shows the speech model's download.
   Help › Welcome to Keetra opens it again.
-- Start and stop a capture from any app with a global hotkey, or from a floating bar (the HUD).
+- Start and stop a capture from any app with a global hotkey, or from the HUD: a thin line at the edge
+  of the screen that opens into a few buttons under the pointer. It can be dragged to any edge, stays
+  there, and turns raspberry while recording.
 - Ask before closing the window or quitting loses audio that isn't transcribed yet: during a
-  recording, and after it until its final pass is done or its folder is deleted from the captures
-  folder. The text so far is kept either way.
+  recording, and after it until its final pass is done or the capture is deleted. The text so far is
+  kept either way. Installing an update asks the same.
 - Record the microphone and transcribe it on the Mac with Parakeet. While recording, text appears
   in short chunks, a little behind the voice. When recording stops, a final pass over the whole
   recording replaces the chunks with a cleaner transcript.
@@ -45,16 +47,21 @@ The v1 scope. Nothing here is built yet unless `ARCHITECTURE.md` lists it.
 - See everything in one timeline, in time order.
 - Recognise a capture in the list by its first sentence and a line of what follows. Both are only for
   display: they aren't saved as a title, and copies and exports don't have them.
+- Rename a capture from its row's menu. The name takes the place of the first sentence, search finds it,
+  and copies and exports have it as their title. An empty name brings the first sentence back.
 - Open an earlier capture during a recording, and go back to the recording from its row at the top of
   the list. Notes, files, screenshots and stars still go to the recording.
 - Show a capture with a damaged file in the list, say what is wrong with it, and change nothing
   in it.
+- Delete a capture from its row's menu. After a confirmation its whole folder goes to the macOS Trash.
+  Nothing is erased directly, and the capture being recorded can't be deleted.
 - Search past captures from the list.
 - Correct transcript text in place. The raw transcript is kept.
 - Open a screenshot at full size and zoom in.
 - Copy a capture as Markdown, or export its folder.
 - Change settings in a Settings window (Keetra › Settings…, ⌘,): launch Keetra at login, and change,
-  clear or put back each global hotkey.
+  clear or put back each global hotkey, and choose whether to check for updates automatically.
+- Update itself from GitHub Releases, when the person agrees. Keetra › Check for Updates… checks at once.
 - Keep each capture as a plain folder on disk that any tool can read.
 
 ## What it won't do

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 660 400" width="660" height="400">
+  <title>Keetra disk image background</title>
+  <rect width="660" height="400" fill="#F3F8F7"/>
+  <g fill="none" stroke="#00685F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M276 184 H376" stroke-dasharray="0 12"/>
+    <path d="M372 172 L388 184 L372 196"/>
+  </g>
+</svg>

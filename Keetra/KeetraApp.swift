@@ -1,3 +1,4 @@
+import Sparkle
 import SwiftUI
 
 @main
@@ -34,6 +35,7 @@ struct KeetraApp: App {
     .windowStyle(.hiddenTitleBar)
     .defaultSize(width: 1200, height: 800)
     .commands {
+      CommandGroup(after: .appInfo) { CheckForUpdatesButton(updater: delegate.updates.updater) }
       CommandGroup(after: .help) {
         Button("Welcome to Keetra") {
           welcomeStarts += 1
@@ -50,7 +52,7 @@ struct KeetraApp: App {
     .defaultLaunchBehavior(.suppressed)
     // Restored, one opened from Help would show again at the next launch.
     .restorationBehavior(.disabled)
-    Settings { SettingsView().environment(delegate.hotkeys) }
+    Settings { SettingsView(updater: delegate.updates.updater).environment(delegate.hotkeys) }
   }
 }
 
@@ -107,6 +109,8 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
     // A cold start of the microphone takes about 3 seconds.
     firstAudioLimit: .seconds(10))
   let hotkeys = GlobalHotkeys()
+  let updates = SPUStandardUpdaterController(
+    startingUpdater: false, updaterDelegate: nil, userDriverDelegate: nil)
   var openMainWindow: (() -> Void)?
   private var quitsOnUnhide = false
   private var hud: HUDPanel?
@@ -114,6 +118,9 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
   func applicationDidFinishLaunching(_ notification: Notification) {
     // A test run would take the person's hotkeys from the copy of Keetra they use.
     guard !isTesting else { return }
+    #if !DEBUG
+      updates.startUpdater()
+    #endif
     // SwiftUI takes the focus from a field only when the click lands on something that wants it.
     NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [model] event in
       MainActor.assumeIsolated {
@@ -122,7 +129,9 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
         let field = event.window?.firstResponder as? NSTextView
         let isInField =
           field.map { $0.bounds.contains($0.convert(event.locationInWindow, from: nil)) } ?? false
-        guard !isInField, let edit = model.transcriptEdit else { return }
+        let edit = model.transcriptEdit
+        let renaming = model.renaming
+        guard !isInField, edit != nil || renaming != nil else { return }
         let notice = model.problem
         Task {
           // Saving can show or remove the notice above the timeline. While the button is down, that
@@ -133,7 +142,9 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
           {
             try? await Task.sleep(for: .milliseconds(20))
           }
-          model.finishTranscriptEdit(edit, afterClickOver: notice)
+          // The click can have opened another name.
+          if model.renaming == renaming { model.finishRename() }
+          if let edit { model.finishTranscriptEdit(edit, afterClickOver: notice) }
         }
       }
       return event
@@ -212,7 +223,14 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
       sender.unhide(nil)
       return .terminateCancel
     }
-    return model.finishTranscriptEditBeforeQuit() ? .terminateNow : .terminateCancel
+    guard model.finishTranscriptEditBeforeQuit() else { return .terminateCancel }
+    // Nor does SwiftUI ask while the window is on another Space.
+    if model.quitRisk != nil, let window = sender.windows.first(where: \.isMainKeetraWindow),
+      window.isVisible, !window.isOnActiveSpace
+    {
+      return model.confirmsQuitOnThisSpace() ? .terminateNow : .terminateCancel
+    }
+    return .terminateNow
   }
 
   func applicationWillTerminate(_ notification: Notification) { model.saveBeforeQuit() }

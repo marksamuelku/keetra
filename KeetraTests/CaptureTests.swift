@@ -57,6 +57,21 @@ func theHeadingIsTheFirstSentence(contents: [Entry.Content], heading: String, pr
   #expect(excerpt.preview == preview)
 }
 
+@Test func aNameTakesThePlaceOfTheHeadingAndThePreviewStartsAtTheFirstText() {
+  var capture = Capture(folder: URL(filePath: "/capture"), startedAt: .now, name: "Checkout bug")
+  #expect(capture.excerpt.heading == "Checkout bug" && capture.excerpt.preview == nil)
+
+  capture.entries = [Entry(time: 0, content: .transcript(text: "It clips. Look at it."))]
+
+  #expect(capture.excerpt.heading == "Checkout bug")
+  #expect(capture.excerpt.preview == "It clips. Look at it.")
+}
+
+@Test(arguments: [(" Checkout \n bug ", "Checkout bug"), (" \n", nil), ("", nil)])
+func aNameIsOneLineOrNone(text: String, name: String?) {
+  #expect(Capture.name(from: text) == name)
+}
+
 /// VoiceOver reads all of both, however little of them is drawn.
 @Test func aLongHeadingAndPreviewAreCut() {
   var capture = Capture(folder: URL(filePath: "/capture"), startedAt: .now)

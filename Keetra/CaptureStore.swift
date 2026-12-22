@@ -5,6 +5,8 @@ import os
 struct CaptureStore: Sendable {
   private struct Metadata: Codable {
     let startedAt: Date
+    /// Missing until the person gives one.
+    var name: String?
     var duration: TimeInterval?
   }
 
@@ -17,7 +19,7 @@ struct CaptureStore: Sendable {
 
   /// The file numbers of the captures folder and of a capture's folder in it. They stay the same when
   /// a folder is renamed or moved, and differ for a new one made in its place.
-  struct Place {
+  struct Place: Sendable {
     fileprivate let root: Int?
     fileprivate let folder: Int?
   }
@@ -38,7 +40,8 @@ struct CaptureStore: Sendable {
     // Two captures can share a second, or an hour when the clocks go back.
     let folder = root.appending(path: "\(time) \(UUID().uuidString.prefix(4))")
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-    let capture = Capture(folder: folder, startedAt: startedAt)
+    var capture = Capture(folder: folder, startedAt: startedAt)
+    capture.place = try? place(of: capture)
     try write(Metadata(startedAt: startedAt), to: folder)
     return capture
   }
@@ -56,6 +59,7 @@ struct CaptureStore: Sendable {
         do {
           let metadata = try metadata(in: folder)
           capture = Capture(folder: folder, startedAt: metadata.startedAt)
+          capture.name = metadata.name.flatMap(Capture.name)
           // Any tool can edit the file, and formatting an absurd duration traps. 1e9 s is 31 years.
           capture.duration = metadata.duration.flatMap { (0..<1e9).contains($0) ? $0 : nil }
         } catch {
@@ -64,6 +68,7 @@ struct CaptureStore: Sendable {
           capture = Capture(folder: folder, startedAt: created ?? .distantPast)
           capture.damagedFiles.insert(.metadata)
         }
+        capture.place = try? place(of: capture)
         do {
           capture.entries = try entries(in: folder)
         } catch {
@@ -120,9 +125,40 @@ struct CaptureStore: Sendable {
     try FileManager.default.attributesOfItem(atPath: folder.path)[.systemFileNumber] as? Int
   }
 
+  /// Returns where the capture's folder is now.
+  func moveToTrash(_ capture: Capture) throws -> URL? {
+    var trashed: NSURL?
+    try FileManager.default.trashItem(at: capture.folder, resultingItemURL: &trashed)
+    return trashed as URL?
+  }
+
   /// Saves the length of a recording that has stopped.
   func finish(_ capture: Capture, duration: TimeInterval) throws {
-    try write(Metadata(startedAt: capture.startedAt, duration: duration), to: capture.folder)
+    try write(
+      Metadata(startedAt: capture.startedAt, name: capture.name, duration: duration),
+      to: capture.folder)
+  }
+
+  /// Saves the name in `capture.json`, and in `capture.md` as its title. Like `add`, it must not run
+  /// twice at once for one capture.
+  func rename(_ capture: Capture, to name: String?) throws {
+    var metadata = try metadata(in: capture.folder)
+    let entries = try entries(in: capture.folder)
+    var renamed = capture
+    renamed.name = name
+    metadata.name = name
+    do {
+      try write(entries, to: renamed)
+      // Last, because this file decides the name.
+      try write(metadata, to: capture.folder)
+    } catch {
+      var unchanged = capture
+      unchanged.entries = entries
+      // Only this file, because a locked `entries.json` would fail again.
+      try Data(unchanged.markdown().utf8)
+        .write(to: markdownFile(in: capture.folder), options: .atomic)
+      throw error
+    }
   }
 
   /// Saves the entry and returns all of the capture's entries. It must not run twice at once for one

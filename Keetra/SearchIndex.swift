@@ -15,10 +15,10 @@ final class SearchIndex {
 
   private let file: URL
   private var database: OpaquePointer?
-  /// Each capture's text, from the last update, with the entries it was made from. Kept apart from
+  /// Each capture's text, from the last update, with the name and entries it was made from. Kept apart from
   /// `indexed`, so a failure never loses what still has to be written. Nil before the first update,
   /// when the file must stay as it is.
-  private var wanted: [Capture.ID: (entries: [Entry], text: String)]?
+  private var wanted: [Capture.ID: (name: String?, entries: [Entry], text: String)]?
   /// What the open file holds, so only what changed is written.
   private var indexed: [Capture.ID: String] = [:]
   /// Changes when another copy of Keetra writes to the open file. Nil before `indexed` is read.
@@ -35,10 +35,10 @@ final class SearchIndex {
     let last = wanted ?? [:]
     wanted = Dictionary(
       uniqueKeysWithValues: captures.map { capture in
-        if let same = last[capture.id], same.entries == capture.entries {
+        if let same = last[capture.id], same.name == capture.name, same.entries == capture.entries {
           return (capture.id, same)
         }
-        return (capture.id, (capture.entries, Self.text(of: capture)))
+        return (capture.id, (capture.name, capture.entries, Self.text(of: capture)))
       })
     try repairingOnce {}
   }
@@ -78,7 +78,7 @@ final class SearchIndex {
       case .screenshot, .star: nil
       }
     }
-    return searchable(texts.joined(separator: "\n"))
+    return searchable(([capture.name].compactMap { $0 } + texts).joined(separator: "\n"))
   }
 
   /// A damaged file fails here, and a new one is made and filled. A failure that a new file doesn't
