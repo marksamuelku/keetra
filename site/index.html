@@ -88,12 +88,13 @@ section.s{max-width:1352px;margin:0 auto;padding:var(--space) clamp(20px,4vw,56p
 .get summary{padding:16px 0;font-weight:500;cursor:pointer}.get details p{margin-top:12px}.get li p:first-child{margin-top:0}.get details p,.get li{color:var(--muted)}.get li b{color:var(--ink);font-weight:500}
 .get h3{width:fit-content;margin:16px 0 0;font-weight:600;font-size:1.5rem;line-height:1.2;letter-spacing:-.015em}
 .get ol{margin:0;padding:0;list-style:none;counter-reset:step}
-.get li{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,21rem);gap:20px clamp(24px,5vw,64px);align-items:center;padding:28px 0;counter-increment:step}
+/* The picture drops below the text when both no longer fit, which depends on the text size too. */
+.get li{display:flex;flex-wrap:wrap;gap:20px clamp(24px,5vw,64px);align-items:center;padding:28px 0;counter-increment:step}
 .get li+li{border-top:1px solid var(--line)}
-.get li>div:first-child{position:relative;padding-left:2em}.get li>div:first-child::before{content:counter(step) ".";position:absolute;left:0;color:var(--ink);font-weight:600}
+.get li>div:first-child{flex:999 1 18rem;min-width:0;position:relative;padding-left:2em}.get li>div:first-child::before{content:counter(step) ".";position:absolute;left:0;color:var(--ink);font-weight:600}
 .get li .cta{margin-top:16px}
 /* What macOS shows, in its own font and colours. */
-.mac{display:grid;place-items:center;padding:22px 16px;border-radius:14px;background:var(--line);color:#1D1D1F;font:400 .8125rem/1.35 -apple-system,sans-serif}
+.mac{flex:1 1 21rem;min-width:0;display:grid;place-items:center;padding:22px 16px;border-radius:14px;background:var(--line);color:#1D1D1F;font:400 .8125rem/1.35 -apple-system,sans-serif}
 .mac>div{width:100%;padding:16px;border-radius:12px;background:#fff;box-shadow:0 8px 24px -10px rgba(5,48,47,.45)}
 .mac .ask{max-width:15rem;text-align:center}
 .get .mac p{margin:0;color:inherit}
@@ -108,7 +109,7 @@ section.s{max-width:1352px;margin:0 auto;padding:var(--space) clamp(20px,4vw,56p
 footer{display:flex;justify-content:space-between;align-items:center;gap:20px;flex-wrap:wrap;padding:26px clamp(20px,4vw,56px);border-top:1px solid var(--line);font-size:.875rem;color:var(--muted)}
 footer a{display:inline-flex;align-items:center;min-height:44px}
 
-@media(max-width:760px){.paste,.facts,.get li{grid-template-columns:minmax(0,1fr)}
+@media(max-width:760px){.paste,.facts{grid-template-columns:minmax(0,1fr)}
  .cmd{flex-direction:column;align-items:stretch;padding:7px}.cmd code{padding:12px 14px 6px}}
 </style>
 </head>
