@@ -307,27 +307,38 @@ struct CaptureStore: Sendable {
   /// Lets the owner open, move and delete a copy. A copy keeps the lock that Finder puts on a file,
   /// the rule against deleting that macOS puts on folders such as Desktop, and a read-only mode.
   private func removeProtection(from copy: URL) throws {
-    var item: URL? = copy
-    let contents = FileManager.default.enumerator(at: copy, includingPropertiesForKeys: nil)
-    while let path = item?.path {
+    // FileManager's listings leave out files whose name starts with "._".
+    let root = strdup(copy.path)
+    defer { free(root) }
+    guard let items = fts_open([root, nil], FTS_PHYSICAL | FTS_NOCHDIR, nil) else {
+      throw lastError()
+    }
+    defer { fts_close(items) }
+    while let item = fts_read(items) {
+      let kind = Int32(item.pointee.fts_info)
+      // A folder comes a second time after its contents.
+      if kind == FTS_DP { continue }
+      if [FTS_DNR, FTS_ERR, FTS_NS].contains(kind) {
+        throw POSIXError(POSIXErrorCode(rawValue: item.pointee.fts_errno) ?? .EIO)
+      }
+      let path = String(cString: item.pointee.fts_path)
       // Most files need no change, and writing one anyway doubles the time to add a large folder.
-      var info = stat()
-      if lstat(path, &info) != 0 { throw lastError() }
-      // The calls below follow a link, and would change the person's own file.
-      if info.st_mode & S_IFMT != S_IFLNK {
-        let locks = UInt32(UF_IMMUTABLE | UF_APPEND)
-        if info.st_flags & locks != 0, chflags(path, info.st_flags & ~locks) != 0 {
-          throw lastError()
-        }
+      let info = item.pointee.fts_statp.pointee
+      let locks = UInt32(UF_IMMUTABLE | UF_APPEND)
+      if info.st_flags & locks != 0, lchflags(path, info.st_flags & ~locks) != 0 {
+        throw lastError()
+      }
+      // A link has no rules, and the calls below would change the person's own file.
+      if kind != FTS_SL && kind != FTS_SLNONE {
         try removeRules(from: path)
         // One of the removed rules can be all that let the person read the original.
-        let needed = info.st_mode & S_IFMT == S_IFDIR ? S_IRWXU : S_IRUSR
+        let needed = kind == FTS_D ? S_IRWXU : S_IRUSR
         if info.st_mode & needed != needed, chmod(path, info.st_mode & ~S_IFMT | needed) != 0 {
           throw lastError()
         }
       }
-      item = contents?.nextObject() as? URL
     }
+    if errno != 0 { throw lastError() }
   }
 
   private func removeRules(from path: String) throws {

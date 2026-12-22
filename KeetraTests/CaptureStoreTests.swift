@@ -410,6 +410,24 @@ struct CaptureStoreTests {
     #expect(attributes[.immutable] as? Bool == true)
   }
 
+  @Test func aCopyWithALockedLinkAndALockedHiddenFileCanBeDeleted() async throws {
+    let capture = try store.create(startedAt: startedAt)
+    let outside = try source("outside.txt", "one")
+    let folder = try source("._plan.txt", "one").deletingLastPathComponent()
+    let link = folder.appending(path: "link.txt")
+    try FileManager.default.createSymbolicLink(at: link, withDestinationURL: outside)
+    for item in [outside, link, folder.appending(path: "._plan.txt")] {
+      try #require(lchflags(item.path, UInt32(UF_IMMUTABLE)) == 0)
+    }
+
+    let content = try await store.copyFile(folder, into: capture)
+    store.removeCopy(content, from: capture)
+
+    #expect(try filesAdded(to: capture).isEmpty)
+    let attributes = try FileManager.default.attributesOfItem(atPath: outside.path)
+    #expect(attributes[.immutable] as? Bool == true)
+  }
+
   @Test func aCopyOfAnAppendOnlyFileCanBeDeleted() async throws {
     let capture = try store.create(startedAt: startedAt)
     let file = try source("log.txt", "one")
@@ -618,10 +636,13 @@ struct CaptureStoreTests {
   }
 
   private func addRule(_ rule: String, to item: URL) throws {
-    let chmod = try Process.run(
-      URL(filePath: "/bin/chmod"), arguments: ["+a", rule, item.path])
-    chmod.waitUntilExit()
-    #expect(chmod.terminationStatus == 0)
+    try run("/bin/chmod", "+a", rule, item.path)
+  }
+
+  private func run(_ tool: String, _ arguments: String...) throws {
+    let process = try Process.run(URL(filePath: tool), arguments: arguments)
+    process.waitUntilExit()
+    #expect(process.terminationStatus == 0)
   }
 
   private func filesAdded(to capture: Capture) throws -> [String] {
