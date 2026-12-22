@@ -1000,6 +1000,21 @@ struct CaptureModelTests {
     #expect(model.hudOffersRecording == offers)
   }
 
+  @Test(arguments: [true, false])
+  func aLaunchLoadsOnlyAModelThatIsNotPrepared(isPrepared: Bool) async throws {
+    let recognizer = FakeRecognizer()
+    let speech = SpeechModel(
+      recognizer: recognizer, idleTime: .seconds(60), isPrepared: isPrepared)
+    let model = CaptureModel(
+      store: store, speech: speech, microphone: SilentMicrophone(),
+      firstAudioLimit: .milliseconds(50))
+
+    await model.load()
+    try await Task.sleep(for: .milliseconds(50))
+
+    #expect(speech.status == (isPrepared ? .unloaded : .ready))
+  }
+
   @Test func aRecordingWithoutAModelWaitsInMemoryUntilARetry() async throws {
     // The download at launch, the live text and the final pass can each try once.
     let model = model(

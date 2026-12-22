@@ -19,7 +19,7 @@ struct CaptureList: View {
         SearchFailure().padding([.horizontal, .bottom], 16)
       }
       ScrollViewReader { list(scroll: $0) }
-      if !model.isRecording || !model.speech.status.isOnDisk {
+      if !model.isRecording || !model.speech.status.isUsable {
         Rectangle().fill(Color.outline).frame(height: 1)
         VStack(alignment: .leading, spacing: 16) {
           SpeechModelStatus(status: model.speech.status) {

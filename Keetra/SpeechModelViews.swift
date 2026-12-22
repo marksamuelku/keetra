@@ -1,12 +1,12 @@
 import SwiftUI
 
-/// What the speech model still needs before it can be used. Shows nothing once it is on disk.
+/// What the speech model still needs before it can be used, or nothing.
 struct SpeechModelStatus: View {
   let status: SpeechModel.Status
   let retry: () -> Void
 
   var body: some View {
-    if !status.isOnDisk {
+    if !status.isUsable {
       VStack(alignment: .leading, spacing: 8) {
         Text(status == .failed ? "Parakeet didn't download" : status.progressLabel).font(.mono)
         if status == .failed {

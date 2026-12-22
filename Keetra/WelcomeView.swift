@@ -123,7 +123,7 @@ struct WelcomeView: View {
       Button(step.primaryTitle) {
         if let next = WelcomeStep(rawValue: step.rawValue + 1) { show(next) } else { close() }
       }
-      .disabled(step == .parakeet && !model.speech.status.isOnDisk)
+      .disabled(step == .parakeet && !model.speech.status.isUsable)
       .buttonStyle(ControlButtonStyle(kind: .primary))
       .keyboardShortcut(.defaultAction)
     }
@@ -284,7 +284,7 @@ private struct ParakeetStep: View {
     VStack(spacing: 24) {
       StepTitle(
         title: "Get Parakeet", text: "Parakeet turns your voice into text, on this Mac.")
-      if model.speech.status.isOnDisk {
+      if model.speech.status.isUsable {
         RowBox {
           HStack(spacing: 16) {
             Text("Parakeet").font(.titleText)

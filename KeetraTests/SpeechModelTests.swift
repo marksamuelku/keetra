@@ -101,10 +101,18 @@ struct SpeechModelTests {
     #expect(await recognizer.loads == 1)
   }
 
-  @Test(arguments: [(isDownloaded: true, status: SpeechModel.Status.loading), (false, .preparing)])
-  func onlyADownloadedModelIsPrepared(isDownloaded: Bool, status: SpeechModel.Status) async throws {
+  @Test(arguments: [
+    (isDownloaded: true, isPrepared: true, status: SpeechModel.Status.loading),
+    (true, false, .preparing),
+    (false, true, .preparing),
+  ])
+  func onlyAPreparedModelIsUsableWhileItLoads(
+    isDownloaded: Bool, isPrepared: Bool, status: SpeechModel.Status
+  ) async throws {
     let recognizer = FakeRecognizer(isDownloaded: isDownloaded, holdsLoad: true)
-    let model = SpeechModel(recognizer: recognizer, idleTime: .seconds(60))
+    let model = SpeechModel(
+      recognizer: recognizer, idleTime: .seconds(60), isPrepared: isPrepared)
+    #expect(model.status.isUsable == (isDownloaded && isPrepared))
 
     let use = Task { try await model.use { _ in } }
     while await recognizer.loads == 0 { await Task.yield() }

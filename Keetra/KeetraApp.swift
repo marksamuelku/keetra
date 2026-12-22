@@ -18,7 +18,7 @@ struct KeetraApp: App {
         .onAppear { delegate.openMainWindow = { openWindow(id: "main") } }
     }
     .windowStyle(.hiddenTitleBar)
-    .defaultLaunchBehavior(delegate.startsWithWelcome ? .suppressed : .presented)
+    .defaultLaunchBehavior(AppDelegate.startsWithWelcome ? .suppressed : .presented)
     .defaultSize(width: 1200, height: 800)
     .commands {
       CommandGroup(after: .appInfo) { CheckForUpdatesButton(updater: delegate.updates.updater) }
@@ -37,7 +37,7 @@ struct KeetraApp: App {
     .windowStyle(.hiddenTitleBar)
     .windowResizability(.contentSize)
     .defaultPosition(.center)
-    .defaultLaunchBehavior(delegate.startsWithWelcome ? .presented : .suppressed)
+    .defaultLaunchBehavior(AppDelegate.startsWithWelcome ? .presented : .suppressed)
     // Restored, one opened from Help would show again at the next launch.
     .restorationBehavior(.disabled)
     Settings { SettingsView(updater: delegate.updates.updater).environment(delegate.hotkeys) }
@@ -92,7 +92,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
     root: .applicationSupportDirectory.appending(path: "Keetra/Captures"))
 
   /// Read before SwiftUI opens the first window, so a new person never sees the main one behind it.
-  let startsWithWelcome =
+  static let startsWithWelcome =
     !isTesting
     && WelcomeView.opensAtLaunch(
       isCompleted: UserDefaults.standard.bool(forKey: WelcomeView.completedKey), store: store)
@@ -101,7 +101,10 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
     speech: SpeechModel(
       recognizer: Parakeet(
         modelsFolder: .applicationSupportDirectory.appending(path: "Keetra/Models")),
-      idleTime: .seconds(300)),
+      idleTime: .seconds(300),
+      // macOS offers to quit and reopen Keetra after a Screen Recording grant, which can cut the
+      // preparation off.
+      isPrepared: !startsWithWelcome),
     microphone: SystemMicrophone(),
     // A cold start of the microphone takes about 3 seconds.
     firstAudioLimit: .seconds(10))

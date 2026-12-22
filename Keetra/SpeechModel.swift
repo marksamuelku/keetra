@@ -22,7 +22,7 @@ final class SpeechModel {
     case failed
 
     /// Whether a recording gets its text without a download or macOS's preparation first.
-    var isOnDisk: Bool {
+    var isUsable: Bool {
       switch self {
       case .unloaded, .loading, .ready: true
       case .downloading, .preparing, .failed: false
@@ -39,10 +39,13 @@ final class SpeechModel {
   @ObservationIgnored private var unloading: Task<Void, Never>?
   private let logger = Logger(subsystem: "dev.marksamuelku.Keetra", category: "speech")
 
-  init(recognizer: any SpeechRecognizer, idleTime: Duration) {
+  /// Without `isPrepared`, a model on disk isn't usable until its first load ends: a quit can have cut
+  /// macOS's preparation off, and the load then takes about half a minute.
+  init(recognizer: any SpeechRecognizer, idleTime: Duration, isPrepared: Bool = true) {
     self.recognizer = recognizer
     self.idleTime = idleTime
-    status = recognizer.isDownloaded ? .unloaded : .downloading(0)
+    status =
+      if !recognizer.isDownloaded { .downloading(0) } else { isPrepared ? .unloaded : .preparing }
   }
 
   /// Loads the model when it isn't in memory, and downloads it first when it isn't on disk.
@@ -98,7 +101,7 @@ final class SpeechModel {
       status = .downloading(0)
     } else {
       // A retry shows that it runs, or the failure would only go away and come back.
-      status = status == .failed ? .preparing : .loading
+      status = status.isUsable ? .loading : .preparing
     }
     let (progress, continuation) = AsyncStream<Double?>.makeStream(
       bufferingPolicy: .bufferingNewest(1))

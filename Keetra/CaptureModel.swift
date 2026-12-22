@@ -237,12 +237,12 @@ final class CaptureModel {
   /// Whether the HUD's Record works. Before the Welcome window has reached Try It, a new person isn't
   /// asked for a recording that can't be transcribed yet.
   var hudOffersRecording: Bool {
-    phase == .idle && (speech.status.isOnDisk || !isWelcomeBeforeTryIt)
+    phase == .idle && (speech.status.isUsable || !isWelcomeBeforeTryIt)
   }
 
   /// Called once, at launch.
   func load() async {
-    if case .downloading = speech.status { Task { try? await speech.use { _ in } } }
+    if !speech.status.isUsable { Task { try? await speech.use { _ in } } }
     Task { await MicrophoneRecorder.warmUp() }
     await reload()
     phase = .idle
