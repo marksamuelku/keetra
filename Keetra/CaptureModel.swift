@@ -705,7 +705,10 @@ final class CaptureModel {
   func export(_ capture: Capture, to directory: URL) async -> Bool {
     problem = nil
     finishRename()
-    guard finishTranscriptEdit() || transcriptEdit?.capture != capture.id else { return false }
+    guard finishTranscriptEdit() || transcriptEdit?.capture != capture.id else {
+      notices.isCorrectionFirst = true
+      return false
+    }
     runningExports += 1
     defer { runningExports -= 1 }
     do {

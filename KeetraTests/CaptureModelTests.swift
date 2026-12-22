@@ -1625,6 +1625,27 @@ struct CaptureModelTests {
       model.problem == .hotkeysTaken(byTheMac: [], byAnotherApp: [Hotkey.star.defaultKeys]))
   }
 
+  @Test func anExportThatAnUnsavedCorrectionStopsSaysWhy() async throws {
+    let (model, dropped) = try await modelWithTranscript()
+    try await recordCapture(with: model)
+    let open = try #require(model.selectedCapture)
+    let recording = Task { await model.record() }
+    while model.quitRisk != .endOfRecording { try await Task.sleep(for: .milliseconds(5)) }
+    correct(dropped, in: model)
+    try FileManager.default.removeItem(at: dropped.folder)
+    await model.stop()
+    await recording.value
+    #expect(model.hasDroppedCorrection)
+    try setWritable(false, open.folder)
+    defer { try? setWritable(true, open.folder) }
+    correct(open, in: model)
+
+    #expect(await !model.export(open, to: .temporaryDirectory))
+
+    #expect(
+      model.problem == .cannotEditTranscript(time: 1, startedAt: open.startedAt, .cannotWrite))
+  }
+
   @Test func aNoticeThatWaitsBehindTheCorrectionsStillClears() async throws {
     let (model, capture) = try await modelWithTranscript()
     try setWritable(false, capture.folder)
