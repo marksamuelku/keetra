@@ -49,8 +49,8 @@ targets:
       path: Keetra/Info.plist
       properties:
         SUFeedURL: https://github.com/marksamuelku/keetra/releases/latest/download/appcast.xml
-        # The pair of the SPARKLE_PRIVATE_KEY secret. A release fails while it is empty.
-        SUPublicEDKey: ""
+        # The pair of the SPARKLE_PRIVATE_KEY secret. A release fails without it.
+        SUPublicEDKey: "yQL5jEKg5I0NYGQUrQdBTlZP7UlUMgVTcQlrWkETvSY="
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: dev.marksamuelku.Keetra
