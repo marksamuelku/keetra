@@ -22,6 +22,7 @@ struct ProblemNotice: View {
             .buttonStyle(ControlButtonStyle(kind: .primary))
             .padding(.top, 8)
         }
+        if case .silentMicrophone = problem { SoundSettingsButton().padding(.top, 8) }
         if case .hotkeysTaken = problem {
           Button("Open Hotkey Settings") {
             settingsPane = .hotkeys
@@ -64,6 +65,17 @@ struct ProblemNotice: View {
   }
 }
 
+struct SoundSettingsButton: View {
+  @Environment(\.openURL) private var openURL
+
+  var body: some View {
+    Button("Open Sound Settings") {
+      openURL(URL(string: "x-apple.systempreferences:com.apple.Sound-Settings.extension?input")!)
+    }
+    .buttonStyle(ControlButtonStyle(kind: .primary))
+  }
+}
+
 extension CaptureModel.Problem {
   var title: String {
     switch self {
@@ -71,6 +83,8 @@ extension CaptureModel.Problem {
     case .noMicrophone: "No microphone found"
     case .cannotStart: "Recording didn't start"
     case .nothingRecorded: "Nothing was recorded"
+    case .silentMicrophone(let input):
+      "No sound from \(input.map { "“\($0)”" } ?? "your microphone")"
     case .recordingInterrupted: "Recording stopped early"
     case .cannotSave: "This capture isn't finished"
     case .cannotReadCaptures: "Keetra can't read your captures"
@@ -103,6 +117,11 @@ extension CaptureModel.Problem {
     case .cannotStart: "Check that your disk has free space, then click Record again."
     case .nothingRecorded:
       "No sound reached Keetra. Check the input in Sound settings, then click Record again."
+    case .silentMicrophone:
+      """
+      Keetra is recording, but it has heard nothing yet. Check that the microphone isn't muted, or \
+      choose another input in Sound settings. Keetra doesn't save audio, so what it can't hear is lost.
+      """
     case .recordingInterrupted:
       "The microphone stopped responding. Everything up to then is kept."
     case .cannotSave(.otherCapture), .cannotAddNote(.otherCapture),

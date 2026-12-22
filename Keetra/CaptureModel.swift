@@ -37,6 +37,8 @@ final class CaptureModel {
     case noMicrophone
     case cannotStart
     case nothingRecorded
+    /// The recording goes on. Nil when macOS doesn't name the input.
+    case silentMicrophone(input: String?)
     case recordingInterrupted
     case cannotSave(SaveFailure)
     case cannotReadCaptures
@@ -100,6 +102,8 @@ final class CaptureModel {
   }
 
   static let levelCount = 32
+  /// How long a recording can start without any sound before a notice says so.
+  private static let silenceLimit: TimeInterval = 10
 
   private(set) var phase = Phase.loading
   private var notices = Notices()
@@ -312,6 +316,7 @@ final class CaptureModel {
     guard let (_, recorder, place) = current, var capture = recordingCapture else { return }
     current = nil
     phase = .saving
+    notices.silentMicrophone = nil
     // Or notes meant for this capture would go to another one that is open until the save ends.
     selection = nil
     await recorder.stop()
@@ -498,7 +503,7 @@ final class CaptureModel {
   func rawText(at time: TimeInterval, in capture: Capture) -> String? {
     guard capture.damagedFiles.isEmpty, !pending.contains(where: { $0.capture.id == capture.id })
     else { return nil }
-    return capture.rawTranscript.first { $0.time == time }.flatMap {
+    return capture.rawTranscript?.first { $0.time == time }.flatMap {
       if case .transcript(let text) = $0.content { text } else { nil }
     }
   }
@@ -1040,10 +1045,19 @@ final class CaptureModel {
 
   private func followLevels() async {
     guard let recorder = current?.recorder else { return }
+    var canBeSilent = true
     do {
       for try await level in recorder.levels {
         levels = (levels + [level]).suffix(Self.levelCount)
         recordedTime = recorder.audio.duration
+        if level > 0 {
+          canBeSilent = false
+          // Only then, or every level would update the views that show a notice.
+          if notices.silentMicrophone != nil { notices.silentMicrophone = nil }
+        } else if canBeSilent, recordedTime >= Self.silenceLimit {
+          canBeSilent = false
+          notices.showSilentMicrophone(input: microphone.inputName)
+        }
       }
     } catch {
       logger.error("Recording was interrupted: \(error)")
@@ -1084,7 +1098,7 @@ final class CaptureModel {
       let listed = saved.map { capture in
         let isOnDisk =
           waiting.contains(capture.id)
-          ? !capture.rawTranscript.isEmpty : !capture.damagedFiles.isEmpty
+          ? capture.rawTranscript != nil : !capture.damagedFiles.isEmpty
         return isOnDisk ? capture : captures.first { $0.id == capture.id } ?? capture
       }
       // The folder of a recording that still waits can be away, and only the list offers a retry.

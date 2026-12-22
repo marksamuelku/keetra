@@ -141,6 +141,7 @@ final class HUDPanelTests {
 }
 
 private struct RefusedMicrophone: Microphone {
+  let inputName: String? = nil
   func requestAccess() async -> Bool { false }
   func start() async throws -> any Recording { throw CancellationError() }
 }

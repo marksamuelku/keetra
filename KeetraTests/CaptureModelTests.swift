@@ -163,6 +163,55 @@ struct CaptureModelTests {
     #expect(try await store.captures().isEmpty)
   }
 
+  @Test func aSilentMicrophoneIsNamedUntilSoundArrives() async throws {
+    let microphone = try MutedMicrophone()
+    let model = model(FakeRecognizer(), microphone: microphone)
+    await model.load()
+    let recording = Task { await model.record() }
+    let notice = CaptureModel.Problem.silentMicrophone(input: "Desk")
+
+    try await microphone.recording.send(seconds: 9)
+    while model.recordedTime < 9 { try await Task.sleep(for: .milliseconds(5)) }
+    #expect(model.problem == nil)
+    try await microphone.recording.send(seconds: 1)
+    while model.problem != notice { try await Task.sleep(for: .milliseconds(5)) }
+
+    // The microphone is still silent after that.
+    #expect(model.addNote("a") && model.problem == notice)
+    try await microphone.recording.send(seconds: 1, amplitude: 0.5)
+    while model.problem != nil { try await Task.sleep(for: .milliseconds(5)) }
+    #expect(model.isRecording)
+
+    try await microphone.recording.send(seconds: 11)
+    while model.recordedTime < 22 { try await Task.sleep(for: .milliseconds(5)) }
+    #expect(model.problem == nil)
+    await model.stop()
+    await recording.value
+  }
+
+  @Test func aNoticeAboutASilentMicrophoneStaysAwayOnceDismissedAndEndsWithTheRecording()
+    async throws
+  {
+    for isDismissed in [true, false] {
+      let microphone = try MutedMicrophone()
+      let model = model(FakeRecognizer(), microphone: microphone)
+      await model.load()
+      let recording = Task { await model.record() }
+      try await microphone.recording.send(seconds: 11)
+      while model.problem == nil { try await Task.sleep(for: .milliseconds(5)) }
+
+      if isDismissed {
+        model.dismissProblem()
+        try await microphone.recording.send(seconds: 2)
+        while model.recordedTime < 13 { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(model.problem == nil)
+      }
+      await model.stop()
+      await recording.value
+      #expect(model.problem == nil)
+    }
+  }
+
   /// A quit during the start would leave whatever is on disk then.
   @Test func nothingIsOnDiskWhileTheMicrophoneStarts() async throws {
     let microphone = try WatchedMicrophone(store: store)
@@ -2435,7 +2484,8 @@ struct CaptureModelTests {
 }
 
 /// Sends one second of a tone.
-private struct FakeMicrophone: Microphone {
+struct FakeMicrophone: Microphone {
+  let inputName: String? = nil
   var isAllowed = true
   /// What the person clicks in macOS's dialog. Nil when they answered it before.
   var answers: AsyncStream<Bool>?
@@ -2466,6 +2516,7 @@ private actor ToneRecording: Recording {
 
 /// Counts the captures on disk when it is started.
 private actor WatchedMicrophone: Microphone {
+  nonisolated let inputName: String? = nil
   let recording: ToneRecording
   private(set) var capturesAtStart: Int?
   private let store: CaptureStore
@@ -2484,6 +2535,7 @@ private actor WatchedMicrophone: Microphone {
 
 /// Starts, then never sends audio.
 private struct SilentMicrophone: Microphone {
+  let inputName: String? = nil
   let recording = SilentRecording()
 
   func requestAccess() async -> Bool { true }
@@ -2502,4 +2554,32 @@ private actor SilentRecording: Recording {
     isStopped = true
     continuation.finish()
   }
+}
+
+/// Sends silence, or a tone, when the test asks for it. The first bit of silence starts the recording.
+private struct MutedMicrophone: Microphone {
+  let inputName: String? = "Desk"
+  let recording: MutedRecording
+
+  init() throws { recording = try MutedRecording() }
+
+  func requestAccess() async -> Bool { true }
+  func start() async throws -> any Recording { recording }
+}
+
+private actor MutedRecording: Recording {
+  nonisolated let levels: AsyncThrowingStream<Float, any Error>
+  nonisolated let audio = RecordedAudio()
+  private let continuation: AsyncThrowingStream<Float, any Error>.Continuation
+
+  init() throws {
+    (levels, continuation) = AsyncThrowingStream.makeStream()
+    continuation.yield(try audio.append(tone(seconds: 0.1, amplitude: 0)))
+  }
+
+  func send(seconds: Double, amplitude: Float = 0) throws {
+    continuation.yield(try audio.append(tone(seconds: seconds, amplitude: amplitude)))
+  }
+
+  func stop() { continuation.finish() }
 }

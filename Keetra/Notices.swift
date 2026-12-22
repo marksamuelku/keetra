@@ -10,8 +10,10 @@ struct Notices {
     var isDismissed = false
   }
 
-  /// The last thing that went wrong, beside unsaved captures and corrections.
+  /// The last thing that went wrong, beside a silent microphone, unsaved captures and corrections.
   var latest: Problem?
+  /// Apart from `latest`, which goes when the person does something, while the microphone stays silent.
+  var silentMicrophone: Problem?
   /// Newest last. A capture leaves once it is saved or gone. Until then its notice comes back after any
   /// newer one, unless the person dismissed it.
   private var unsavedCaptures: [UnsavedCapture] = []
@@ -28,7 +30,11 @@ struct Notices {
   var current: Problem? {
     if isOpenCorrectionShown { return openCorrection }
     if isDroppedCorrectionShown { return droppedCorrections.last }
-    return latest ?? unsavedFailure.map(Problem.cannotSave)
+    return newest
+  }
+
+  private var newest: Problem? {
+    latest ?? silentMicrophone ?? unsavedFailure.map(Problem.cannotSave)
   }
 
   var hasDroppedCorrection: Bool { !droppedCorrections.isEmpty }
@@ -39,12 +45,11 @@ struct Notices {
 
   private var isOpenCorrectionShown: Bool {
     openCorrection != nil
-      && (isCorrectionFirst || (latest == nil && unsavedFailure == nil && !hasDroppedCorrection))
+      && (isCorrectionFirst || (newest == nil && !hasDroppedCorrection))
   }
 
   private var isDroppedCorrectionShown: Bool {
-    hasDroppedCorrection && !isOpenCorrectionShown
-      && (isCorrectionFirst || (latest == nil && unsavedFailure == nil))
+    hasDroppedCorrection && !isOpenCorrectionShown && (isCorrectionFirst || newest == nil)
   }
 
   /// Puts the notice in front of any other.
@@ -61,12 +66,21 @@ struct Notices {
       isCorrectionFirst = false
     } else if latest != nil {
       latest = nil
+    } else if silentMicrophone != nil {
+      silentMicrophone = nil
     } else if let unsavedFailure {
       // All with this failure, because the notice reads the same for each of them.
       for index in unsavedCaptures.indices where unsavedCaptures[index].failure == unsavedFailure {
         unsavedCaptures[index].isDismissed = true
       }
     }
+  }
+
+  /// Puts the notice in front of any other.
+  mutating func showSilentMicrophone(input: String?) {
+    silentMicrophone = .silentMicrophone(input: input)
+    latest = nil
+    isCorrectionFirst = false
   }
 
   mutating func clearOpenCorrection() {

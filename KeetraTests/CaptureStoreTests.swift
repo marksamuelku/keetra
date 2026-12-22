@@ -94,7 +94,7 @@ struct CaptureStoreTests {
     #expect(listed.id == capture.id && listed.damagedFiles.isEmpty)
     #expect(listed.name == "Checkout bug" && listed.duration == 2)
     #expect(listed.startedAt == startedAt && listed.entries == capture.entries)
-    #expect(listed.rawTranscript == capture.entries)
+    #expect(listed.rawTranscript == (hasEntries ? capture.entries : nil))
     let markdown = try String(
       contentsOf: capture.folder.appending(path: "capture.md"), encoding: .utf8)
     #expect(markdown == listed.markdown() && markdown.hasPrefix("# Checkout bug\n"))
@@ -418,7 +418,7 @@ struct CaptureStoreTests {
     try Data("cut short".utf8).write(to: capture.folder.appending(path: "transcript.json"))
 
     let listed = try #require(try await store.captures().first)
-    #expect(listed.entries == [entry] && listed.rawTranscript.isEmpty)
+    #expect(listed.entries == [entry] && listed.rawTranscript == nil)
   }
 
   @Test func keepsTwoFilesWithTheSameName() async throws {

@@ -87,9 +87,18 @@ struct CaptureDetail: View {
 
   private var hint: String? {
     if isRecording { return capture.entries.isEmpty ? "Click Stop when you're done." : nil }
-    return capture.damagedFiles.contains(.entries)
-      || capture.entries.contains(where: \.isTranscript)
-      ? nil : "This capture has no transcript."
+    if capture.damagedFiles.contains(.entries) || capture.entries.contains(where: \.isTranscript) {
+      return nil
+    }
+    return capture.rawTranscript == nil
+      ? """
+      This capture has no transcript, because Keetra quit before it was made. Keetra doesn't save \
+      audio, so it can't be made now.
+      """
+      : """
+      Keetra heard no words in this recording. Check in System Settings › Sound that the right input \
+      is chosen, isn't muted and is loud enough, then record again.
+      """
   }
 
   private var newestTranscript: Int? { capture.entries.lastIndex(where: \.isTranscript) }
