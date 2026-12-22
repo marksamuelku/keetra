@@ -36,6 +36,7 @@ struct CaptureList: View {
     // With the recording, whatever the search finds.
     let days = CaptureDay.grouping(
       model.listedCaptures + (model.recordingCapture.map { [$0] } ?? []))
+    let words = SearchWords(model.query)
     return List(selection: $model.selectedRow) {
       ForEach(days) { day in
         // Not a section's header: that one floats, with a line under it.
@@ -51,7 +52,8 @@ struct CaptureList: View {
           .id(day.id)
         ForEach(day.captures) { capture in
           CaptureRow(
-            model: model, capture: capture, isSelected: capture.id == model.selectedRow,
+            model: model, capture: capture, words: words,
+            isSelected: capture.id == model.selectedRow,
             isRecording: capture.id == model.recordingCapture?.id
           )
           .contextMenu {
@@ -188,6 +190,7 @@ private struct SearchFailure: View {
     .fixedSize(horizontal: false, vertical: true)
   }
 }
+  let words: SearchWords
 
 private struct CaptureRow: View {
   let model: CaptureModel
@@ -209,7 +212,9 @@ private struct CaptureRow: View {
         }
         .font(.titleText)
         .foregroundStyle(isSelected ? Color.onAccentContainer : Color.onSurface)
-        if let preview = excerpt.preview { Text(preview).font(.bodySmall) }
+        if let preview = capture.preview(for: words) ?? excerpt.preview {
+          Text(preview).font(.bodySmall)
+        }
         HStack(spacing: 8) {
           Text(capture.startedAt, format: .dateTime.hour().minute())
             .font(.labelText.monospacedDigit())

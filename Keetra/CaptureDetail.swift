@@ -8,6 +8,7 @@ struct CaptureDetail: View {
   let isNarrow: Bool
 
   var body: some View {
+    let words = SearchWords(model.query)
     ScrollViewReader { proxy in
       ScrollView {
         VStack(alignment: .leading, spacing: 0) {
@@ -16,7 +17,7 @@ struct CaptureDetail: View {
             .padding(.top, 12)
             .padding(.bottom, 24)
           Rectangle().fill(Color.outline).frame(height: 1)
-          timeline
+          timeline(marking: words)
             .padding(.horizontal, isNarrow ? 16 : 52)
             .padding(.vertical, 24)
         }
@@ -30,6 +31,14 @@ struct CaptureDetail: View {
         // Not to the last entry: that stops above the bottom padding, and live text then no longer
         // stays in view.
         proxy.scrollTo("timeline", anchor: .bottom)
+      }
+      // Also when the words change: the open capture can be the one that the search finds.
+      .onChange(of: words, initial: true) {
+        guard !isRecording, let match = capture.bestMatch(for: words) else { return }
+        // In the next update, because a capture that has just opened has no layout yet.
+        DispatchQueue.main.async {
+          proxy.scrollTo(TimelineItem.ID.position(match), anchor: .top)
+        }
       }
     }
   }
@@ -61,7 +70,7 @@ struct CaptureDetail: View {
     }
   }
 
-  private var timeline: some View {
+  private func timeline(marking words: SearchWords) -> some View {
     VStack(alignment: .leading, spacing: 16) {
       if !capture.damagedFiles.isEmpty {
         DamageNotice(
@@ -78,8 +87,8 @@ struct CaptureDetail: View {
       let screenshots = capture.screenshots
       ForEach(TimelineItem.items(of: capture.entries)) { item in
         EntryRow(
-          model: model, capture: capture, entry: item.entry, screenshots: screenshots,
-          screenshotIndex: item.screenshotIndex,
+          model: model, capture: capture, entry: item.entry, words: words,
+          screenshots: screenshots, screenshotIndex: item.screenshotIndex,
           hasJustArrived: isRecording && item.index == newestTranscript, isNarrow: isNarrow)
       }
     }
@@ -298,9 +307,11 @@ private struct EntryRow: View {
     case .transcript(let text):
       Group {
         if model.rawText(at: entry.time, in: capture) != nil {
-          TranscriptText(model: model, capture: capture, time: entry.time, text: text)
+          TranscriptText(
+            model: model, capture: capture, time: entry.time, text: text, words: words)
         } else {
-          Text(text).foregroundStyle(hasJustArrived ? Color.accent : Color.onSurface)
+          Text(words.marked(in: text))
+            .foregroundStyle(hasJustArrived ? Color.accent : Color.onSurface)
         }
       }
       .font(.bodyText)
@@ -311,7 +322,9 @@ private struct EntryRow: View {
         Label("Typed note", systemImage: "square.and.pencil")
           .font(.actionText)
           .foregroundStyle(Color.accent)
-        Text(text).font(.bodyText).lineSpacing(bodyLineSpacing)
+        Text(words.marked(in: text))
+          .font(.bodyText)
+          .lineSpacing(bodyLineSpacing)
       }
       .padding(.horizontal, 15)
       .padding(.vertical, 12)
@@ -319,8 +332,8 @@ private struct EntryRow: View {
       .background(Color.surfaceNote, in: .rect(cornerRadius: Radius.control))
     case .file(let path, let size):
       FileChip(
-        name: URL(filePath: path).lastPathComponent,
-        size: size?.formatted(.byteCount(style: .file)))
+        file: capture.folder.appending(path: path),
+        size: size?.formatted(.byteCount(style: .file)), words: words)
     case .screenshot(let path):
       screenshot(name: URL(filePath: path).lastPathComponent)
     case .star:
@@ -337,6 +350,7 @@ private struct EntryRow: View {
       : AnyLayout(HStackLayout(spacing: 16))
     return layout {
       if let screenshotIndex {
+  let words: SearchWords
         ScreenshotThumbnail(
           capture: capture.id, screenshots: screenshots, index: screenshotIndex)
       }
@@ -384,7 +398,7 @@ private struct TranscriptText: View {
         }
     } else {
       Button(action: edit) {
-        Text(text).foregroundStyle(Color.onSurface)
+        Text(words.marked(in: text)).foregroundStyle(Color.onSurface)
           .frame(maxWidth: .infinity, alignment: .leading)
           .background {
             if isHovered { Color.surface.clipShape(.rect(cornerRadius: Radius.small)).padding(-4) }
@@ -414,6 +428,7 @@ private struct TranscriptText: View {
         // Option-Return adds a line, and an input method takes Return for the text it composes.
         guard !press.modifiers.contains(.option), editor.textView?.hasMarkedText() != true else {
           return .ignored
+  let words: SearchWords
         }
         submit()
         return .handled
@@ -504,14 +519,14 @@ private final class LineEditor {
 }
 
 private struct FileChip: View {
-  let name: String
+  let file: URL
   /// A folder has none.
   let size: String?
 
   var body: some View {
     Label {
       HStack(spacing: 8) {
-        Text(name).lineLimit(1).truncationMode(.middle).help(name)
+        Text(words.marked(in: name)).lineLimit(1).truncationMode(.middle).help(name)
         if let size { Text(size).foregroundStyle(Color.onSurfaceMuted).fixedSize() }
       }
       .font(.mono)
@@ -524,3 +539,5 @@ private struct FileChip: View {
     .overlay { RoundedRectangle(cornerRadius: Radius.medium).strokeBorder(Color.outline) }
   }
 }
+  let words: SearchWords
+    let name = file.lastPathComponent

@@ -14,6 +14,15 @@ struct Entry: Codable, Equatable, Sendable {
   /// Seconds from the start of the capture's audio.
   let time: TimeInterval
   let content: Content
+
+  /// What a search finds the entry by.
+  var searchableText: String? {
+    switch content {
+    case .transcript(let text), .note(let text): text
+    case .file(let path, _): URL(filePath: path).lastPathComponent
+    case .screenshot, .star: nil
+    }
+  }
 }
 
 extension Capture {

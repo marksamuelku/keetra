@@ -71,14 +71,8 @@ final class SearchIndex {
   }
 
   private static func text(of capture: Capture) -> String {
-    let texts = capture.entries.compactMap { entry in
-      switch entry.content {
-      case .transcript(let text), .note(let text): text
-      case .file(let path, _): URL(filePath: path).lastPathComponent
-      case .screenshot, .star: nil
-      }
-    }
-    return searchable(([capture.name].compactMap { $0 } + texts).joined(separator: "\n"))
+    let texts = [capture.name] + capture.entries.map(\.searchableText)
+    return searchable(texts.compactMap { $0 }.joined(separator: "\n"))
   }
 
   /// A damaged file fails here, and a new one is made and filled. A failure that a new file doesn't

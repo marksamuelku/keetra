@@ -160,7 +160,29 @@ struct CaptureDetailTests {
   }
 
   @MainActor
-  private func openCapture(_ lines: [Entry]) async throws -> (CaptureModel, NSWindow, Capture) {
+  private func openCapture(
+    _ lines: [Entry], search query: String = ""
+  ) async throws -> (CaptureModel, NSWindow, Capture) {
+  @MainActor
+  @Test(arguments: [false, true])
+  func aSearchScrollsToTheFirstMatch(isOpenBefore: Bool) async throws {
+    let lines = (1...300).map {
+      Entry(
+        time: TimeInterval($0),
+        content: .transcript(text: [200, 250].contains($0) ? "A needle." : "Hello."))
+    }
+    let (model, window, _) = try await openCapture(lines, search: isOpenBefore ? "" : "needle")
+    defer { window.close() }
+    try await Task.sleep(for: .milliseconds(300))
+    if isOpenBefore { model.search("needle") }
+    try await Task.sleep(for: .milliseconds(300))
+
+    // The line at the top.
+    try click(NSPoint(x: 200, y: window.contentLayoutRect.height - 10), in: window)
+
+    #expect(model.transcriptEdit?.time == 200)
+  }
+
     let store = CaptureStore(
       root: .temporaryDirectory.appending(path: "\(UUID().uuidString)/Captures"))
     _ = try store.saveTranscript(lines, to: store.create(startedAt: .now))
@@ -170,6 +192,7 @@ struct CaptureDetailTests {
     await model.load()
     let capture = try #require(model.captures.first)
     let window = NSWindow(
+    model.search(query)
       contentRect: NSRect(x: 0, y: 0, width: 600, height: 300), styleMask: [.titled],
       backing: .buffered, defer: false)
     window.isReleasedWhenClosed = false

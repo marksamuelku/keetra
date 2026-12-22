@@ -89,7 +89,7 @@ extension StringProtocol {
   fileprivate var isBlank: Bool { allSatisfy(\.isWhitespace) }
 
   /// The start of the text on one line. VoiceOver reads all of it, however little of it is drawn.
-  fileprivate var shortened: String {
+  var shortened: String {
     drop(while: \.isWhitespace).prefix(200).split(whereSeparator: \.isWhitespace)
       .joined(separator: " ")
   }
