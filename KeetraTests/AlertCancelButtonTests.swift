@@ -26,6 +26,23 @@ struct AlertCancelButtonTests {
 
     #expect(target.pressed == "Cancel")
   }
+
+  @Test func accessibilityFindsOnlyTheButtonsWithATitle() {
+    let alert = NSAlert()
+    alert.addCancelButton()
+    alert.addButton(withTitle: "Move to Trash")
+    alert.layout()
+
+    #expect(Set(buttonTitles(in: alert.window)) == ["Cancel", "Move to Trash"])
+  }
+
+  private func buttonTitles(in element: any NSAccessibilityProtocol) -> [String] {
+    let children = (element.accessibilityChildren() ?? []).compactMap {
+      $0 as? any NSAccessibilityProtocol
+    }
+    let title = element.accessibilityRole() == .button ? [element.accessibilityTitle() ?? ""] : []
+    return title + children.flatMap(buttonTitles)
+  }
 }
 
 @MainActor

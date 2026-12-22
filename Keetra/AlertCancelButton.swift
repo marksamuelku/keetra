@@ -10,7 +10,8 @@ extension NSAlert {
     escape.frame = .zero
     escape.keyEquivalent = "\u{1B}"
     escape.refusesFirstResponder = true
-    escape.setAccessibilityElement(false)
+    escape.isTransparent = true
+    escape.cell?.setAccessibilityElement(false)
     window.contentView?.addSubview(escape)
   }
 }
