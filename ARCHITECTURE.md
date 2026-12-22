@@ -156,10 +156,18 @@ text.
 becomes active and when a person retries, also without a model. Once damaged files can be read, the
 live text and duration are saved again. When the capture's folder was deleted, its samples are
 dropped and quitting no longer asks about it. When it was only renamed, or when the whole captures
-folder can't be read or was moved away, they are kept. A restored `entries.json` can be older than
-what Keetra holds, so while a capture records or waits for its final pass, every save also writes
-the notes, files, screenshots and stars in memory that the file misses. In a finished capture the
-folder decides (`docs/decisions/0013-repairs-are-noticed-while-open.md`).
+folder can't be read or was moved away, they are kept
+(`docs/decisions/0013-repairs-are-noticed-while-open.md`). A restored `entries.json` can be older than
+what Keetra holds, so every save also writes the notes, files, screenshots, stars and transcript text
+in memory that the file misses, and a quit saves the waiting captures again
+(`docs/decisions/0018-keetra-wins-over-an-older-file-while-open.md`).
+
+**Unsaved text.** When live text, Stop or a repair can't be saved, a notice says so. A newer notice
+goes in front of it, and it comes back after that one until the capture is saved or gone. Once the
+person dismisses it, it stays away for that capture. Quitting still asks.
+
+**Renamed folders.** Stop looks for the folders of the listed captures. One that was renamed in Finder
+is found by its file number and listed under its new name, and one that was deleted leaves the list.
 
 **Correcting.** Once the final pass is done, a person can change a transcript entry's text. The new
 text replaces that entry's text in `entries.json`, and `capture.md` is written again; the time stays.
@@ -173,7 +181,11 @@ fails it stays open: quitting asks first, and closing the window brings it back.
 corrected until it is saved or cancelled. Its notice waits behind any other one. When it stops
 something the person asked for, such as a copy, a quit or another correction, its notice comes to the
 front and the other one waits. When the list
-changes and its capture is damaged or gone, it is closed without saving, with a notice.
+changes and its capture is damaged or gone, it is closed without saving, with a notice that can copy
+the text the person typed. That notice waits behind others, and goes only when it is dismissed.
+
+**Exporting.** The folder is copied as it is on disk. A final pass waits until the copy is done. When
+another change is saved during the copy and makes it fail, the copy starts again.
 
 **Renaming.** The name goes into `capture.json`, and `capture.md` is written again with the name as its
 title. The folder's own name, `entries.json` and `transcript.json` keep their content. The open name
