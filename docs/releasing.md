@@ -7,7 +7,7 @@ with three files:
 | File | For |
 |---|---|
 | `Keetra-<version>.zip` | the cask and Sparkle |
-| `Keetra.dmg` | a manual install. The name never changes, so `https://github.com/marksamuelku/keetra/releases/latest/download/Keetra.dmg` always gives the newest one |
+| `Keetra.dmg` | a manual install. The name never changes, so `https://github.com/marksamuelku/keetra/releases/latest/download/Keetra.dmg` always gives the newest one. It is unsigned on purpose: `docs/decisions/0017-unsigned-disk-image.md` |
 | `appcast.xml` | Sparkle: every copy of the app reads the latest release's |
 
 Then it writes `Casks/keetra.rb` in `marksamuelku/homebrew-tap` from `.github/keetra.rb`. Change the cask
