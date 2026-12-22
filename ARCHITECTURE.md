@@ -133,8 +133,9 @@ still copying. On a drive that refuses file locks, files are added without one, 
 off stays. Then `capture.md` and, last, `entries.json` are written.
 
 **Unsent notes.** `CaptureModel` holds the text in the composer for each capture. A quit writes it to
-`.note-draft.txt` in the capture's folder, and deletes that file once the note was added or cleared. A
-crash loses what was typed since the launch.
+`.note-draft.txt` in the capture's folder, also when Finder renamed that folder since the last Stop.
+Adding the note deletes the file at once, and clearing the text deletes it at the next quit. A crash loses
+what was typed since the launch.
 
 **Silent microphone.** When every level of a recording's first 10 seconds is 0, a notice names the input.
 The first level above 0 removes it. A microphone that goes silent later isn't noticed.

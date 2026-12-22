@@ -464,14 +464,21 @@ final class CaptureModel {
         logger.error("Couldn't save a recording before a quit: \(error)")
       }
     }
-    for capture in captures + (recordingCapture.map { [$0] } ?? []) {
+    let typed = drafts.keys.compactMap(capture)
+    // Finder can have renamed a folder since the last Stop.
+    let folders = (try? store.currentFolders(of: typed, waiting: [])) ?? [:]
+    for var capture in typed {
       let draft = drafts[capture.id, default: ""]
-      guard draft != capture.draft else { continue }
-      do {
-        try store.saveDraft(draft, of: capture)
-      } catch {
-        logger.error("Couldn't save an unsent note before a quit: \(error)")
-      }
+      capture.folder = folders[capture.id] ?? capture.folder
+      saveDraft(draft, of: capture)
+    }
+  }
+
+  private func saveDraft(_ text: String, of capture: Capture) {
+    do {
+      try store.saveDraft(text, of: capture)
+    } catch {
+      logger.error("Couldn't save an unsent note: \(error)")
     }
   }
 
@@ -509,6 +516,9 @@ final class CaptureModel {
     showRecording()
     do {
       try add(Entry(time: timeOfNewEntry(in: capture), content: .note(text: text)), to: capture)
+      drafts[capture.id] = ""
+      // Now and not at the quit, or a crash would bring the note back as unsent.
+      saveDraft("", of: capture)
       return true
     } catch {
       logger.error("Couldn't add a note: \(error)")

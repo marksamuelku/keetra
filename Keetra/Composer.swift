@@ -145,7 +145,6 @@ struct Composer: View {
   private func addNote() {
     guard !isDraftBlank, model.addNote(draft) else { return }
     selection = nil
-    draft = ""
     isWritingWhileRecording = false
   }
 }

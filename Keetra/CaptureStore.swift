@@ -307,7 +307,10 @@ struct CaptureStore: Sendable {
     try checkFolder(of: capture)
     let file = draftFile(in: capture.folder)
     if text.isEmpty {
-      try FileManager.default.removeItem(at: file)
+      // Most notes are added without a quit in between, and then there is no file.
+      if FileManager.default.fileExists(atPath: file.path) {
+        try FileManager.default.removeItem(at: file)
+      }
     } else {
       try Data(text.utf8).write(to: file, options: .atomic)
     }

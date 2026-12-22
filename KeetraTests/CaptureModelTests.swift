@@ -1784,10 +1784,41 @@ struct CaptureModelTests {
     await next.load()
     #expect(next.drafts[typed.id] == "Not sent." && next.drafts[other.id] == nil)
 
-    // As sending or clearing it does.
+    // As clearing it does.
     next.drafts[typed.id] = ""
     next.saveBeforeQuit()
     #expect(try await store.captures().allSatisfy { $0.draft.isEmpty })
+  }
+
+  @Test func anAddedNoteIsNoLongerUnsentAfterACrash() async throws {
+    let (typed, _) = try finishedCaptures()
+    try store.saveDraft("Sent.", of: typed)
+    let model = model(FakeRecognizer())
+    await model.load()
+    model.selection = typed.id
+
+    #expect(model.addNote("Sent."))
+
+    #expect(try await store.captures().allSatisfy { $0.draft.isEmpty })
+
+    // The same text again is a new note.
+    model.drafts[typed.id] = "Sent."
+    model.saveBeforeQuit()
+    #expect(try await store.captures().contains { $0.draft == "Sent." })
+  }
+
+  @Test func anUnsentNoteIsSavedInAFolderThatWasRenamedBeforeAQuit() async throws {
+    let (renamed, other) = try finishedCaptures()
+    let model = model(FakeRecognizer())
+    await model.load()
+    model.drafts = [renamed.id: "Renamed.", other.id: "Other."]
+    try rename(renamed, to: "Renamed")
+
+    model.saveBeforeQuit()
+
+    let next = self.model(FakeRecognizer())
+    await next.load()
+    #expect(next.drafts == ["Renamed": "Renamed.", other.id: "Other."])
   }
 
   @Test func anUnsentNoteFollowsARenamedFolderAndGoesWithADeletedCapture() async throws {
