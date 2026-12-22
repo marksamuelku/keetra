@@ -36,8 +36,9 @@ final class CaptureModel {
     case cannotAddNote(SaveFailure)
     /// Says where the text is, because it can be in another capture than the one on screen.
     case cannotEditTranscript(time: TimeInterval, startedAt: Date, SaveFailure)
-    /// The capture turned out to be damaged or gone, so the open correction was closed.
-    case correctionDropped(time: TimeInterval, startedAt: Date)
+    /// The capture turned out to be damaged or gone, so the open correction was closed. The notice is
+    /// all that still has the person's text.
+    case correctionDropped(time: TimeInterval, startedAt: Date, text: String)
     /// One message per file. Each names its file.
     case cannotAddFiles([String])
     case cannotExport(String)
@@ -104,7 +105,8 @@ final class CaptureModel {
   private(set) var problem: Problem? {
     get {
       isCorrectionProblemShown
-        ? correctionProblem : otherProblem ?? unsavedFailure.map(Problem.cannotSave)
+        ? correctionProblem
+        : otherProblem ?? unsavedFailure.map(Problem.cannotSave) ?? droppedCorrection
     }
     set {
       otherProblem = newValue
@@ -116,13 +118,16 @@ final class CaptureModel {
   /// newer one, unless the person dismissed it.
   private var unsavedCaptures: [UnsavedCapture] = []
   private var unsavedFailure: SaveFailure? { unsavedCaptures.last { !$0.isDismissed }?.failure }
+  /// Goes only when the person dismisses it, because it has their text.
+  private var droppedCorrection: Problem?
   /// Why the open correction couldn't be saved.
   private var correctionProblem: Problem?
   /// Whether the correction stopped something the person asked for. The other notice then waits.
   private var isCorrectionProblemFirst = false
   private var isCorrectionProblemShown: Bool {
     correctionProblem != nil
-      && (isCorrectionProblemFirst || (otherProblem == nil && unsavedFailure == nil))
+      && (isCorrectionProblemFirst
+        || (otherProblem == nil && unsavedFailure == nil && droppedCorrection == nil))
   }
   private(set) var captures: [Capture] = [] {
     didSet { indexCaptures() }
@@ -396,7 +401,9 @@ final class CaptureModel {
     if let corrected {
       // The list shows a damaged capture by another date.
       let startedAt = (capture ?? corrected).startedAt
-      problem = .correctionDropped(time: edit.time, startedAt: startedAt)
+      droppedCorrection = .correctionDropped(
+        time: edit.time, startedAt: startedAt, text: transcriptDraft)
+      problem = nil
     }
   }
 
@@ -438,6 +445,8 @@ final class CaptureModel {
       for index in unsavedCaptures.indices where unsavedCaptures[index].failure == unsavedFailure {
         unsavedCaptures[index].isDismissed = true
       }
+    } else {
+      droppedCorrection = nil
     }
   }
 

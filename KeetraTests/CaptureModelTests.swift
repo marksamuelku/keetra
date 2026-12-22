@@ -1218,6 +1218,22 @@ struct CaptureModelTests {
     }
   }
 
+  @Test func aCorrectionCanBeSavedAfterAnotherAppRemovedItsLine() async throws {
+    let (model, capture) = try await modelWithTranscript()
+    correct(capture, in: model)
+    try setWritable(false, capture.folder)
+    #expect(!model.finishTranscriptEdit())
+    try setWritable(true, capture.folder)
+    try Data("[]".utf8).write(to: capture.folder.appending(path: "entries.json"))
+
+    #expect(model.addNote("a"))
+
+    #expect(model.transcriptEdit == nil && model.problem == nil)
+    #expect(model.captures.first?.entries.contains(corrected) == true)
+    model.startTranscriptEdit(at: 1, text: "Fixed.", in: capture)
+    #expect(model.transcriptEdit != nil)
+  }
+
   @Test func aCancelledCorrectionIsNotSaved() async throws {
     let (model, capture) = try await modelWithTranscript()
     correct(capture, in: model)
@@ -1281,7 +1297,8 @@ struct CaptureModelTests {
 
     #expect(model.transcriptEdit == nil)
     let damaged = try #require(model.captures.first { $0.id == capture.id })
-    #expect(model.problem == .correctionDropped(time: 1, startedAt: damaged.startedAt))
+    #expect(
+      model.problem == .correctionDropped(time: 1, startedAt: damaged.startedAt, text: "Fixed."))
     #expect(model.finishTranscriptEdit())
     #expect(try Data(contentsOf: markdown) == before)
   }
@@ -1308,7 +1325,8 @@ struct CaptureModelTests {
 
     #expect(!model.captures.contains { $0.id == capture.id })
     #expect(model.transcriptEdit == nil)
-    #expect(model.problem == .correctionDropped(time: 1, startedAt: capture.startedAt))
+    #expect(
+      model.problem == .correctionDropped(time: 1, startedAt: capture.startedAt, text: "Fixed."))
   }
 
   @Test func aRecordingThatCannotBeSavedMattersMoreThanADroppedCorrection() async throws {
@@ -1325,6 +1343,13 @@ struct CaptureModelTests {
     await recording.value
 
     #expect(model.transcriptEdit == nil && model.problem == .cannotSave(.cannotWrite))
+    // The text the person typed isn't lost.
+    model.dismissProblem()
+    #expect(
+      model.problem
+        == .correctionDropped(time: 1, startedAt: capture.startedAt, text: "Fixed."))
+    model.dismissProblem()
+    #expect(model.problem == nil)
   }
 
   @Test func aCorrectionThatCannotBeSavedStaysOpenUntilItIs() async throws {
