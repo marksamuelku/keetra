@@ -151,12 +151,10 @@ final class CaptureModel {
   @ObservationIgnored private var openedName = ""
   /// The names that couldn't be saved, for the next time the person opens the field.
   @ObservationIgnored private var unsavedNames: [Capture.ID: String] = [:]
-  /// The quit dialog can't open over a file panel, and AppKit would ignore every later quit while the
-  /// first one waits for it. So the app delegate asks then.
-  var isFilePanelOpen = false
-  /// The person chose to keep an unsaved correction after the quit dialog. SwiftUI closes the window
-  /// after that dialog all the same, and by then the correction can be saved.
-  @ObservationIgnored var isQuitCancelled = false
+  /// The notes that aren't added yet, by the capture they were typed in. A quit saves them.
+  var drafts: [Capture.ID: String] = [:]
+  /// Or Add files and Export folder could each open one, and the window shows them one at a time.
+  @ObservationIgnored var isFilePanelOpen = false
   /// Whether the Welcome window is open on a screen before Try It.
   var isWelcomeBeforeTryIt = false
   let speech: SpeechModel
@@ -262,6 +260,7 @@ final class CaptureModel {
     if !speech.status.isUsable { Task { try? await speech.use { _ in } } }
     Task { await MicrophoneRecorder.warmUp() }
     await reload()
+    selection = captures.max { $0.startedAt < $1.startedAt }?.id
     phase = .idle
     // Not before, because it can take seconds and the person may want to record at once.
     await store.removeCutOffCopies()
@@ -420,6 +419,9 @@ final class CaptureModel {
     unsavedNames = unsavedNames.reduce(into: [:]) { names, name in
       if let id = newIDs[name.key] { names[id] = name.value }
     }
+    drafts = drafts.reduce(into: [:]) { drafts, draft in
+      if let id = newIDs[draft.key] { drafts[id] = draft.value }
+    }
     if let open = selection, newIDs[open] != open { selection = newIDs[open] }
     for index in moved { checkDamage(of: pending[index].capture) }
   }
@@ -448,7 +450,7 @@ final class CaptureModel {
 
   /// Saves the live text and the length of a recording that a quit ends, and of those that wait for
   /// their final pass. No later launch can find them out, and an older `entries.json` can have been
-  /// restored since the last save.
+  /// restored since the last save. Also saves the notes that aren't added yet.
   func saveBeforeQuit() {
     finishRename()
     var unsaved = pending.map { ($0.capture, $0.duration) }
@@ -460,6 +462,15 @@ final class CaptureModel {
         _ = try saveRecording(capture, duration: duration)
       } catch {
         logger.error("Couldn't save a recording before a quit: \(error)")
+      }
+    }
+    for capture in captures + (recordingCapture.map { [$0] } ?? []) {
+      let draft = drafts[capture.id, default: ""]
+      guard draft != capture.draft else { continue }
+      do {
+        try store.saveDraft(draft, of: capture)
+      } catch {
+        logger.error("Couldn't save an unsent note before a quit: \(error)")
       }
     }
   }
@@ -478,9 +489,6 @@ final class CaptureModel {
   func dismissProblem() { notices.dismiss() }
 
   func dismissStoppedCapture() { stoppedID = nil }
-
-  /// For a quit that the person chose although it loses the text.
-  func forgetDroppedCorrections() { notices.forgetDroppedCorrections() }
 
   /// The person can have granted the permission in System Settings since the notice appeared.
   func clearPermissionProblem(isGranted: (Permission) -> Bool) {
@@ -842,6 +850,7 @@ final class CaptureModel {
     if transcriptEdit?.capture == id { cancelTranscriptEdit() }
     pending.removeAll { $0.capture.id == id }
     notices.clearUnsaved(id)
+    drafts[id] = nil
     captures.removeAll { $0.id == id }
     if selection == id { selection = nil }
     return trashed
@@ -1122,6 +1131,9 @@ final class CaptureModel {
       // The folder of a recording that still waits can be away, and only the list offers a retry.
       let missing = Set(pending.map(\.capture.id)).subtracting(saved.map(\.id))
       list(listed + captures.filter { missing.contains($0.id) })
+      for capture in saved where !capture.draft.isEmpty && drafts[capture.id] == nil {
+        drafts[capture.id] = capture.draft
+      }
       isListUnreadable = false
     } catch {
       logger.error("Couldn't read the captures folder: \(error)")

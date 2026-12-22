@@ -575,6 +575,19 @@ struct CaptureStoreTests {
     #expect(try filesAdded(to: capture).isEmpty)
   }
 
+  @Test func anExportLeavesOutTheUnsentNote() async throws {
+    let capture = try store.create(startedAt: startedAt)
+    try store.saveDraft("Not sent.", of: capture)
+    let directory = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+
+    try await store.export(capture, to: directory)
+
+    let exported = directory.appending(path: capture.id).path
+    #expect(try FileManager.default.contentsOfDirectory(atPath: exported) == ["capture.json"])
+    #expect(try await store.captures().first?.draft == "Not sent.")
+  }
+
   @Test func anExportKeepsTheRulesOfASharedFolder() async throws {
     let capture = try store.create(startedAt: startedAt)
     let directory = URL.temporaryDirectory.appending(path: UUID().uuidString)

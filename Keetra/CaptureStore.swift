@@ -83,6 +83,7 @@ struct CaptureStore: Sendable {
           capture.damagedFiles.insert(.metadata)
         }
         capture.place = try? place(of: capture)
+        capture.draft = (try? String(contentsOf: draftFile(in: folder), encoding: .utf8)) ?? ""
         do {
           capture.entries = try entries(in: folder)
         } catch {
@@ -301,6 +302,17 @@ struct CaptureStore: Sendable {
     }
   }
 
+  /// Keeps a note that isn't added yet for the next launch. An empty one removes the file.
+  func saveDraft(_ text: String, of capture: Capture) throws {
+    try checkFolder(of: capture)
+    let file = draftFile(in: capture.folder)
+    if text.isEmpty {
+      try FileManager.default.removeItem(at: file)
+    } else {
+      try Data(text.utf8).write(to: file, options: .atomic)
+    }
+  }
+
   /// Copies a file into the capture's folder. `add` then puts it in the timeline.
   func copyFile(_ file: URL, into capture: Capture) async throws -> Entry.Content {
     try checkFolder(of: capture)
@@ -338,6 +350,8 @@ struct CaptureStore: Sendable {
       // A folder locked in Finder stays locked when copied, and then can't be moved. The rest stays,
       // because a shared folder gives its rules to what is put in it.
       try FileManager.default.setAttributes([.immutable: false], ofItemAtPath: partial.path)
+      // The person hasn't added this text to the capture.
+      try? FileManager.default.removeItem(at: draftFile(in: partial))
     }
   }
 
@@ -626,6 +640,7 @@ struct CaptureStore: Sendable {
   private func rawTranscriptFile(in folder: URL) -> URL {
     folder.appending(path: "transcript.json")
   }
+  private func draftFile(in folder: URL) -> URL { folder.appending(path: ".note-draft.txt") }
   private func markdownFile(in folder: URL) -> URL { folder.appending(path: "capture.md") }
   private func filesFolder(in folder: URL) -> URL { folder.appending(path: "files") }
 }

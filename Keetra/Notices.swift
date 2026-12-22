@@ -93,8 +93,6 @@ struct Notices {
     latest = nil
   }
 
-  mutating func forgetDroppedCorrections() { droppedCorrections = [] }
-
   /// Puts the notice in front of any other. Does nothing more for a capture that already has one, so
   /// one that was dismissed stays away, unless a swap of folder names is what fails now: only the notice
   /// says how to end that.

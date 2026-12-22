@@ -101,7 +101,6 @@ struct CaptureList: View {
     .disabled(model.phase != .idle)
   }
 
-  /// Not SwiftUI's alert: while its sheet closes, `MainView` would take it for the quit dialog.
   private func askToMoveToTrash(_ capture: Capture) {
     let alert = NSAlert()
     alert.messageText = "Move “\(capture.excerpt.heading)” to the Trash?"

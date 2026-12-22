@@ -26,6 +26,8 @@ struct Capture: Identifiable, Sendable {
   /// The final pass's output, which corrections never change. Nil until the pass is done, and when its
   /// file can't be read. Empty when the pass found no words.
   var rawTranscript: [Entry]?
+  /// The note that was typed but not added when Keetra last quit.
+  var draft = ""
 
   var id: String { folder.lastPathComponent }
 

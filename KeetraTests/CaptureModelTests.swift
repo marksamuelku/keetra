@@ -1614,12 +1614,12 @@ struct CaptureModelTests {
     model.showTakenHotkeys(byTheMac: [], byAnotherApp: [Hotkey.star.defaultKeys])
     for (capture, text) in [(second, "Two."), (first, "One.")] {
       #expect(model.problem == hotkeys)
-      #expect(!model.quitsAfterWindowClosed())
+      #expect(!model.submitCorrectionsBeforeQuit())
       #expect(
         model.problem == .correctionDropped(time: 1, startedAt: capture.startedAt, text: text))
       model.dismissProblem()
     }
-    #expect(model.problem == hotkeys && model.quitsAfterWindowClosed())
+    #expect(model.problem == hotkeys && model.submitCorrectionsBeforeQuit())
   }
 
   @Test func aCorrectionThatCannotBeSavedStaysOpenUntilItIs() async throws {
@@ -1677,7 +1677,7 @@ struct CaptureModelTests {
     switch action {
     case 0: model.startTranscriptEdit(at: 5, text: "Other.", in: capture)
     case 1: #expect(model.markdown(of: capture) == nil)
-    case 2: #expect(!model.quitsAfterWindowClosed())
+    case 2: #expect(!model.submitCorrectionsBeforeQuit())
     default: model.submitTranscriptEdit()
     }
 
@@ -1762,16 +1762,45 @@ struct CaptureModelTests {
     #expect((model.transcriptEdit == nil) == isWritable)
   }
 
-  @Test func aCancelledQuitKeepsKeetraOpenOnceTheCorrectionCanBeSaved() async throws {
-    let (model, capture) = try await modelWithTranscript()
-    correct(capture, in: model)
-    model.isQuitCancelled = true
+  @Test func aLaunchOpensTheNewestCapture() async throws {
+    let now = Date.now
+    let captures = try [-60, 0, -120].map { try store.create(startedAt: now + $0) }
+    let model = model(FakeRecognizer())
 
-    #expect(!model.quitsAfterWindowClosed())
+    await model.load()
 
-    #expect(model.transcriptEdit == nil && model.captures.first?.entries == [corrected])
-    // The next close is a new quit.
-    #expect(model.quitsAfterWindowClosed())
+    #expect(model.selection == captures[1].id)
+  }
+
+  @Test func anUnsentNoteStaysWithItsCaptureAfterAQuit() async throws {
+    let (typed, other) = try finishedCaptures()
+    let model = model(FakeRecognizer())
+    await model.load()
+    model.drafts[typed.id] = "Not sent."
+
+    model.saveBeforeQuit()
+
+    let next = self.model(FakeRecognizer())
+    await next.load()
+    #expect(next.drafts[typed.id] == "Not sent." && next.drafts[other.id] == nil)
+
+    // As sending or clearing it does.
+    next.drafts[typed.id] = ""
+    next.saveBeforeQuit()
+    #expect(try await store.captures().allSatisfy { $0.draft.isEmpty })
+  }
+
+  @Test func anUnsentNoteFollowsARenamedFolderAndGoesWithADeletedCapture() async throws {
+    let (renamed, deleted) = try finishedCaptures()
+    let model = model(FakeRecognizer(), microphone: FakeMicrophone())
+    await model.load()
+    model.drafts = [renamed.id: "Renamed.", deleted.id: "Deleted."]
+    try rename(renamed, to: "Renamed")
+
+    try await recordCapture(with: model)
+    await model.moveToTrash(deleted.id)
+
+    #expect(model.drafts == ["Renamed": "Renamed."])
   }
 
   @Test func everyCopyOfACaptureHoldsItsEntriesInTimeOrder() async throws {
