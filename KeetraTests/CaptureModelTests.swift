@@ -1372,6 +1372,34 @@ struct CaptureModelTests {
     #expect(model.problem == nil)
   }
 
+  @Test func swappingFolderNamesAndBackKeepsEachCapturesText() async throws {
+    let (model, capture) = try await modelWithTranscript()
+    let otherStart = capture.startedAt.addingTimeInterval(-60)
+    let other = try store.create(startedAt: otherStart)
+    _ = try store.saveTranscript(
+      [Entry(time: 1, content: .transcript(text: "Other."))], to: other)
+    correct(capture, in: model)
+    #expect(model.finishTranscriptEdit())
+    let aside = store.root.appending(path: "aside")
+    func swap() throws {
+      try FileManager.default.moveItem(at: capture.folder, to: aside)
+      try FileManager.default.moveItem(at: other.folder, to: capture.folder)
+      try FileManager.default.moveItem(at: aside, to: other.folder)
+    }
+
+    try swap()
+    #expect(!model.addNote("a"))
+    #expect(model.problem == .cannotAddNote(.otherCapture))
+    try swap()
+    #expect(model.addNote("b"))
+
+    let saved = try await store.captures()
+    let kept = try #require(saved.first { $0.id == capture.id }).entries.map(\.content)
+    #expect(kept.count == 2 && kept.contains(corrected.content) && kept.contains(.note(text: "b")))
+    #expect(
+      saved.first { $0.id == other.id }?.entries.map(\.content) == [.transcript(text: "Other.")])
+  }
+
   @Test func everyDroppedCorrectionIsKeptAndHoldsBackAQuit() async throws {
     let (model, first) = try await modelWithTranscript()
     try await recordCapture(with: model)
@@ -1385,13 +1413,17 @@ struct CaptureModelTests {
       await recording.value
     }
 
+    let hotkeys = CaptureModel.Problem.hotkeysTaken(
+      byTheMac: [], byAnotherApp: [Hotkey.star.defaultKeys])
+    model.showTakenHotkeys(byTheMac: [], byAnotherApp: [Hotkey.star.defaultKeys])
     for (capture, text) in [(second, "Two."), (first, "One.")] {
+      #expect(model.problem == hotkeys)
       #expect(!model.quitsAfterWindowClosed())
       #expect(
         model.problem == .correctionDropped(time: 1, startedAt: capture.startedAt, text: text))
       model.dismissProblem()
     }
-    #expect(model.problem == nil && model.quitsAfterWindowClosed())
+    #expect(model.problem == hotkeys && model.quitsAfterWindowClosed())
   }
 
   @Test func aCorrectionThatCannotBeSavedStaysOpenUntilItIs() async throws {

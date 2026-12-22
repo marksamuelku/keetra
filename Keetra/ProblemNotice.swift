@@ -95,6 +95,13 @@ extension CaptureModel.Problem {
       "No sound reached Keetra. Check the input in Sound settings, then click Record again."
     case .recordingInterrupted:
       "The microphone stopped responding. Everything up to then is kept."
+    case .cannotSave(.otherCapture), .cannotAddNote(.otherCapture),
+      .cannotEditTranscript(_, _, .otherCapture), .cannotRename(.otherCapture),
+      .cannotAddScreenshot(.otherCapture), .cannotStar(.otherCapture):
+      """
+      Its folder was renamed in Finder, and another capture's folder now has its name. Give both \
+      folders their old names back, then try again.
+      """
     case .cannotSave(.damagedFile):
       """
       A file in its folder is missing, damaged or locked. Restore it from a backup before you quit, \

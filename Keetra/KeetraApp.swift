@@ -66,7 +66,7 @@ extension CaptureModel {
   /// Asks before a correction that can't be saved is lost, also one that only a notice still has.
   /// Returns false when the person cancels the quit, and keeps the correction.
   func finishTranscriptEditBeforeQuit() -> Bool {
-    if submitTranscriptEdit(), !hasDroppedCorrection { return true }
+    if submitCorrectionsBeforeQuit() { return true }
     let alert = NSAlert()
     alert.messageText = "Quit without saving your correction?"
     alert.informativeText =
@@ -83,7 +83,7 @@ extension CaptureModel {
   /// Whether Keetra quits now that its window has closed. Saves the open correction either way.
   func quitsAfterWindowClosed() -> Bool {
     defer { isQuitCancelled = false }
-    return submitTranscriptEdit() && !hasDroppedCorrection && !isQuitCancelled
+    return submitCorrectionsBeforeQuit() && !isQuitCancelled
   }
 }
 
@@ -246,12 +246,14 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
       sender.unhide(nil)
       return .terminateCancel
     }
-    guard model.finishTranscriptEditBeforeQuit() else { return .terminateCancel }
-    // Nor does SwiftUI ask while the window is on another Space.
-    if model.quitRisk != nil, let mainWindow, mainWindow.isVisible, !mainWindow.isOnActiveSpace {
-      return model.confirmsQuitOnThisSpace() ? .terminateNow : .terminateCancel
+    // Nor does SwiftUI ask while the window is on another Space. Before the question about a
+    // correction, which lets go of its text when the person quits anyway.
+    if model.quitRisk != nil, let mainWindow, mainWindow.isVisible, !mainWindow.isOnActiveSpace,
+      !model.confirmsQuitOnThisSpace()
+    {
+      return .terminateCancel
     }
-    return .terminateNow
+    return model.finishTranscriptEditBeforeQuit() ? .terminateNow : .terminateCancel
   }
 
   func applicationWillTerminate(_ notification: Notification) { model.saveBeforeQuit() }

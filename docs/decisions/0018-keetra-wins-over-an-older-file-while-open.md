@@ -21,7 +21,8 @@ person quits Keetra first.
 Every save of a capture's entries starts from the file, adds the notes, files, screenshots and stars
 that Keetra holds and the file misses, and takes the transcript text that Keetra holds. A quit saves
 every capture that waits for its final pass again. When the folder's `capture.json` has another start,
-it holds another capture that was given this one's name, and then only the file counts.
+another capture's folder was given this one's name. Every save is then refused, and a notice asks for the
+old names, because it would put one capture's text in the other's folder.
 
 Rejected: telling an older file from one that another app edited, by its modification date. A copied
 backup can have a new date.

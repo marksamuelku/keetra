@@ -19,9 +19,16 @@ final class CaptureModel {
   enum SaveFailure: Equatable {
     case cannotWrite
     case damagedFile
+    /// Another capture's folder has this one's name.
+    case otherCapture
 
     init(_ error: any Error) {
-      self = error is CaptureStore.UnreadableEntries ? .damagedFile : .cannotWrite
+      self =
+        switch error {
+        case is CaptureStore.UnreadableEntries: .damagedFile
+        case is CaptureStore.OtherCapture: .otherCapture
+        default: .cannotWrite
+        }
     }
   }
 
@@ -104,9 +111,9 @@ final class CaptureModel {
   /// field tries to save it again, and would hide a notice the person hasn't read.
   private(set) var problem: Problem? {
     get {
-      isCorrectionProblemShown
-        ? correctionProblem
-        : otherProblem ?? unsavedFailure.map(Problem.cannotSave) ?? droppedCorrections.last
+      if isCorrectionProblemShown { return correctionProblem }
+      if isDroppedCorrectionShown { return droppedCorrections.last }
+      return otherProblem ?? unsavedFailure.map(Problem.cannotSave)
     }
     set {
       otherProblem = newValue
@@ -123,12 +130,17 @@ final class CaptureModel {
   var hasDroppedCorrection: Bool { !droppedCorrections.isEmpty }
   /// Why the open correction couldn't be saved.
   private var correctionProblem: Problem?
-  /// Whether the correction stopped something the person asked for. The other notice then waits.
+  /// Whether an open or closed correction stopped something the person asked for. The other notice then
+  /// waits.
   private var isCorrectionProblemFirst = false
   private var isCorrectionProblemShown: Bool {
     correctionProblem != nil
       && (isCorrectionProblemFirst
         || (otherProblem == nil && unsavedFailure == nil && !hasDroppedCorrection))
+  }
+  private var isDroppedCorrectionShown: Bool {
+    hasDroppedCorrection && !isCorrectionProblemShown
+      && (isCorrectionProblemFirst || (otherProblem == nil && unsavedFailure == nil))
   }
   private(set) var captures: [Capture] = [] {
     didSet { indexCaptures() }
@@ -334,10 +346,12 @@ final class CaptureModel {
     if isListUnreadable { await reload() }
     let duration = recorder.audio.duration
     var isSaved = false
+    var isOtherCapture = false
     do {
       capture.entries = try saveRecording(capture, duration: duration)
       isSaved = true
     } catch {
+      isOtherCapture = error is CaptureStore.OtherCapture
       logger.error("Couldn't save a capture: \(error)")
     }
     capture.duration = duration
@@ -353,7 +367,8 @@ final class CaptureModel {
     // Last, because this matters more than a dropped correction. Also for a damaged capture: the
     // HUD shows only the notice.
     if !isSaved {
-      let failure: SaveFailure = listed.damagedFiles.isEmpty ? .cannotWrite : .damagedFile
+      let failure: SaveFailure =
+        isOtherCapture ? .otherCapture : listed.damagedFiles.isEmpty ? .cannotWrite : .damagedFile
       if pending.contains(where: { $0.capture.id == capture.id }) {
         showSaveNotice(of: capture.id, failure)
       } else {
@@ -444,6 +459,9 @@ final class CaptureModel {
   func dismissProblem() {
     if isCorrectionProblemShown {
       clearCorrectionProblem()
+    } else if isDroppedCorrectionShown {
+      droppedCorrections.removeLast()
+      isCorrectionProblemFirst = false
     } else if otherProblem != nil {
       otherProblem = nil
     } else if let unsavedFailure {
@@ -451,8 +469,6 @@ final class CaptureModel {
       for index in unsavedCaptures.indices where unsavedCaptures[index].failure == unsavedFailure {
         unsavedCaptures[index].isDismissed = true
       }
-    } else {
-      _ = droppedCorrections.popLast()
     }
   }
 
@@ -540,6 +556,14 @@ final class CaptureModel {
     if finishTranscriptEdit() { return true }
     isCorrectionProblemFirst = true
     return false
+  }
+
+  /// Like `submitTranscriptEdit`, for a quit. Also false while a notice is all that has the text of a
+  /// closed correction, which then shows in front of any other.
+  func submitCorrectionsBeforeQuit() -> Bool {
+    guard submitTranscriptEdit() else { return false }
+    isCorrectionProblemFirst = hasDroppedCorrection
+    return !hasDroppedCorrection
   }
 
   /// Saves the correction that was open when a click outside its field began, with `notice` on screen.
@@ -768,7 +792,7 @@ final class CaptureModel {
     } catch {
       logger.error("Couldn't rename a capture: \(error)")
       let isDamaged = !store.damagedFiles(in: captures[index].folder).isEmpty
-      problem = .cannotRename(isDamaged ? .damagedFile : .cannotWrite)
+      problem = .cannotRename(isDamaged ? .damagedFile : SaveFailure(error))
     }
   }
 

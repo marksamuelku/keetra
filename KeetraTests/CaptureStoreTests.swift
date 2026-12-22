@@ -320,17 +320,24 @@ struct CaptureStoreTests {
     capture.entries = try store.saveTranscript(
       [Entry(time: 1, content: .transcript(text: "One."))], to: capture)
     let other = try store.create(startedAt: startedAt.addingTimeInterval(60))
-    let text = Entry(time: 2, content: .transcript(text: "Two."))
-    _ = try store.saveTranscript([text], to: other)
+    _ = try store.saveTranscript([Entry(time: 1, content: .transcript(text: "Two."))], to: other)
     try FileManager.default.removeItem(at: capture.folder)
     try FileManager.default.moveItem(at: other.folder, to: capture.folder)
 
-    let note = Entry(time: 3, content: .note(text: "a"))
-    #expect(try store.add(note, to: capture) == [text, note])
-    #expect(throws: (any Error).self) {
+    let before = try contents(of: capture)
+
+    #expect(throws: CaptureStore.OtherCapture.self) {
+      try store.add(Entry(time: 3, content: .note(text: "a")), to: capture)
+    }
+    #expect(throws: CaptureStore.OtherCapture.self) {
       try store.editTranscript(at: 1, to: "Fixed.", in: capture)
     }
-    #expect(try await store.captures().first?.entries == [text, note])
+    #expect(throws: CaptureStore.OtherCapture.self) { try store.rename(capture, to: "Named") }
+    #expect(throws: CaptureStore.OtherCapture.self) { try store.finish(capture, duration: 1) }
+    #expect(throws: CaptureStore.OtherCapture.self) { try store.saveChunks([], to: capture) }
+    #expect(throws: CaptureStore.OtherCapture.self) { try store.saveTranscript([], to: capture) }
+
+    #expect(try contents(of: capture) == before)
   }
 
   @Test func aCorrectionBringsBackAnEntryThatAnotherAppRemoved() async throws {

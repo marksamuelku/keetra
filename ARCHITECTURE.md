@@ -183,7 +183,7 @@ something the person asked for, such as a copy, a quit or another correction, it
 front and the other one waits. When the list
 changes and its capture is damaged or gone, it is closed without saving, with a notice that can copy
 the text the person typed. That notice waits behind others, and goes only when it is dismissed. Quitting
-before that asks first.
+before that asks first, and brings the notice to the front.
 
 **Exporting.** The folder is copied as it is on disk. A final pass waits until the copy is done. When
 another change is saved during the copy and makes it fail, the copy starts again.
