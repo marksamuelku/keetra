@@ -428,6 +428,22 @@ struct CaptureStoreTests {
     #expect(attributes[.immutable] as? Bool == true)
   }
 
+  @Test func aFileIsAddedWhenItsCopyCannotBeLocked() async throws {
+    let capture = try store.create(startedAt: startedAt)
+    let copying = store.root.appending(path: ".copying")
+    try FileManager.default.createDirectory(at: copying, withIntermediateDirectories: false)
+    // A folder that can't be listed can't be opened for a lock either, but still takes files.
+    try addRule("everyone deny list,directory_inherit,only_inherit", to: copying)
+    let probe = copying.appending(path: "probe")
+    try FileManager.default.createDirectory(at: probe, withIntermediateDirectories: false)
+    #expect(throws: POSIXError.self) { try FileHandle.copyingLock(on: probe) }
+
+    _ = try await store.copyFile(try source("plan.txt", "one"), into: capture)
+
+    #expect(try filesAdded(to: capture) == ["plan.txt"])
+    #expect(try FileManager.default.contentsOfDirectory(atPath: copying.path) == ["probe"])
+  }
+
   @Test func aFullDiskIsReportedByTheFilesOwnName() async throws {
     let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
     let volume = folder.appending(path: "volume")

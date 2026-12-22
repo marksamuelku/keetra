@@ -275,11 +275,13 @@ struct CaptureStore: Sendable {
     let staging = copyingFolder.appending(path: UUID().uuidString)
     do {
       try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
-      let lock = try FileHandle.copyingLock(on: staging)
+      // Some drives that can hold a home folder refuse locks. A copy that is cut off there stays,
+      // because nothing shows that it isn't still being made.
+      let lock = try? FileHandle.copyingLock(on: staging)
       defer {
         try? removeProtection(from: staging)
         try? FileManager.default.removeItem(at: staging)
-        try? lock.close()
+        try? lock?.close()
       }
       let partial = staging.appending(path: source.lastPathComponent)
       return try copy(source, into: directory, by: partial) { try removeProtection(from: partial) }
