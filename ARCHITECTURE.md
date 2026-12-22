@@ -63,7 +63,10 @@ it can be added or changed
 Captures from before 2026-12-21 can also hold `audio.m4a`, `recording.caf` or `.transcript-pending`.
 Keetra leaves them as they are and doesn't read them.
 
-The speech model is in `~/Library/Application Support/Keetra/Models`.
+The speech model is in `~/Library/Application Support/FluidAudio/Models/parakeet-tdt-0.6b-v2`, the
+folder that apps with FluidAudio share. A download fills `Keetra/Models` first
+(`docs/decisions/0019-english-parakeet-in-the-shared-folder.md`). The user default `parakeetV2Prepared`
+says that macOS has prepared the model for Keetra.
 
 A hotkey the person changed or cleared is in the app's user defaults, one key each. One with its
 default keys isn't saved.
@@ -87,7 +90,7 @@ launch.
 
 | Service | Used for | Config |
 |---|---|---|
-| Hugging Face (`huggingface.co`, and its file host, today `us.aws.cdn.hf.co`) | Downloading the Parakeet model, through FluidAudio. The app does it at launch when the model isn't on disk, and again if a load finds it damaged | none |
+| Hugging Face (`huggingface.co`, and its file host, today `us.aws.cdn.hf.co`) | Downloading the Parakeet model, through FluidAudio. The app does it at launch when no app has put the model on disk, and again if a load finds it damaged | none |
 | GitHub Releases (`github.com`, and its file host) | Sparkle's appcast, read once a day if the person allows it or when they choose Check for Updates…, and the update they choose to install | `SUFeedURL` and `SUPublicEDKey` in `project.yml` |
 
 ## Flows
@@ -98,9 +101,8 @@ none, the captures folder isn't unreadable, and `welcomeCompleted` isn't set, on
 opens. The main window opens when it closes, and a recording goes on. Until then a quit that would lose
 a recording is asked about in the panel of `QuitQuestion.swift`, for a log out too. Quitting from the
 Welcome window doesn't complete it, because macOS can quit and reopen Keetra after a Screen Recording
-grant. That can cut macOS's preparation of the model off, so on a first launch a model on disk is loaded at
-once and counts as preparing until that load succeeds. When Help opened it, a quit confirmed in the main window's dialog does, because SwiftUI closes
-the windows first.
+grant. When Help opened it, a quit confirmed in the main window's dialog does, because SwiftUI closes the
+windows first.
 
 **Recording.** Record starts the microphone, and creates the folder and `capture.json` once the first
 audio has arrived, so a quit before that leaves nothing. The microphone's buffers are converted to
@@ -206,6 +208,12 @@ whose text changed are written. Typing runs a query on each change. SQLite check
 it opens. A damaged one is deleted, made again and filled from the list in memory, but not one that a
 second copy of Keetra has locked or replaced (`docs/decisions/0014-search-index-check.md`). A failed
 search is part of the search result, shown under the search field, not a notice.
+
+**Model files.** Without the model in the shared folder, Keetra takes the copy there that has
+FluidAudio's older name, or else downloads one, and moves it into place once it is whole. A model that
+doesn't load stays until a whole one can replace it. macOS prepares the model for each app, which takes
+about 20 seconds, and a quit can cut that off. So until the first load has succeeded, Keetra loads a model
+on disk at launch and shows that it is being prepared.
 
 **Model memory.** `SpeechModel` loads Parakeet for the first user, a recording or a final pass, and
 unloads it 5 minutes after the last one ends.

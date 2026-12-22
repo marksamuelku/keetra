@@ -283,7 +283,8 @@ private struct ParakeetStep: View {
   var body: some View {
     VStack(spacing: 24) {
       StepTitle(
-        title: "Get Parakeet", text: "Parakeet turns your voice into text, on this Mac.")
+        title: "Get Parakeet",
+        text: "Parakeet turns your voice into text, on this Mac. English only.")
       if model.speech.status.isUsable {
         RowBox {
           HStack(spacing: 16) {

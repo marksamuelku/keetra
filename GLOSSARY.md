@@ -19,7 +19,7 @@ meaning changes. Alphabetical.
 | Permission helper | The panel beside System Settings that holds a tile of Keetra to drag into a permission's list. | drag panel, onboarding |
 | Raw transcript | The final pass's output, kept unchanged when the user edits the text. | original, backup |
 | Search index | The SQLite file the list's search reads. It is made from the capture folders, and can be deleted. | database, cache |
-| Speech model | The on-device model that turns audio into text. In v1 that is Parakeet TDT v3. | AI, engine |
+| Speech model | The on-device model that turns audio into text. In v1 that is Parakeet TDT v2, which knows only English. | AI, engine |
 | Star | A mark the user puts on a moment to say it matters. | bookmark, favourite, flag |
 | Timeline | All entries of one capture, in time order. | feed, transcript (for the whole list) |
 | Typed note | Text the user types or pastes into a capture. | comment, thought |

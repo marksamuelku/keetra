@@ -1,7 +1,8 @@
 import AVFoundation
 import FluidAudio
+import os
 
-/// What Keetra asks of a speech model. The tests replace it, because the real one is a 483 MB
+/// What Keetra asks of a speech model. The tests replace it, because the real one is a 464 MB
 /// download.
 protocol SpeechRecognizer: Actor {
   nonisolated var isDownloaded: Bool { get }
@@ -18,32 +19,73 @@ protocol SpeechRecognizer: Actor {
   ) async throws
 }
 
-/// Parakeet TDT v3, through FluidAudio.
+/// Parakeet TDT v2, which knows only English, through FluidAudio.
 actor Parakeet: SpeechRecognizer {
-  private let folder: URL
-  private var loaded: (models: AsrModels, manager: AsrManager)?
+  /// The user default that says macOS has prepared the model for Keetra. It does that for each app, so
+  /// a model that another app put on disk still needs it.
+  static let preparedKey = "parakeetV2Prepared"
 
-  init(modelsFolder: URL) {
-    // FluidAudio looks for the model under this name, whatever the last part of the path says.
-    folder = modelsFolder.appending(path: "parakeet-tdt-0.6b-v3")
+  private static let name = "parakeet-tdt-0.6b-v2"
+
+  private let sharedModels: URL
+  private let ownModels: URL
+  private var loaded: (models: AsrModels, manager: AsrManager)?
+  private let logger = Logger(subsystem: "dev.marksamuelku.Keetra", category: "speech")
+
+  /// The model is kept in `sharedModels`, where other apps with FluidAudio look for it too.
+  init(sharedModels: URL, ownModels: URL) {
+    self.sharedModels = sharedModels
+    self.ownModels = ownModels
     // Its debug messages hold transcript text.
     AppLogger.minimumLevel = .warning
   }
 
-  nonisolated var isDownloaded: Bool { AsrModels.modelsExist(at: folder, version: .v3) }
+  private nonisolated var folder: URL { sharedModels.appending(path: Self.name) }
+
+  nonisolated var isDownloaded: Bool { AsrModels.modelsExist(at: folder, version: .v2) }
 
   func load(progress: @escaping @Sendable (Double?) -> Void) async throws {
-    let models = try await AsrModels.downloadAndLoad(to: folder) { update in
-      switch update.phase {
-      // Without files, it reports a model that is already on disk.
-      case .downloading(_, let files) where files > 0:
-        // The download is the first half of FluidAudio's scale, and loading is the second.
-        progress(min(update.fractionCompleted * 2, 1))
-      case .compiling: progress(nil)
-      case .listing, .downloading: break
+    if isDownloaded {
+      progress(nil)
+      do {
+        loaded = try readFromDisk()
+      } catch {
+        logger.error("The speech model on disk doesn't load: \(error)")
       }
     }
-    loaded = (models, AsrManager(models: models))
+    if loaded == nil {
+      try await fetch(progress: progress)
+      progress(nil)
+      loaded = try readFromDisk()
+    }
+    UserDefaults.standard.set(true, forKey: Self.preparedKey)
+  }
+
+  /// FluidAudio's own `load` deletes files that don't load, and other apps use these.
+  private func readFromDisk() throws -> (models: AsrModels, manager: AsrManager) {
+    let models = try AsrModels.loadLocal(from: folder, version: .v2)
+    return (models, AsrManager(models: models))
+  }
+
+  /// Fills Keetra's own folder and then moves the whole model, so a download that fails or is cut off
+  /// changes nothing in the shared one.
+  private func fetch(progress: @escaping @Sendable (Double?) -> Void) async throws {
+    let files = FileManager.default
+    let download = ownModels.appending(path: Self.name)
+    for models in [ownModels, sharedModels] {
+      try files.createDirectory(at: models, withIntermediateDirectories: true)
+    }
+    if !files.fileExists(atPath: folder.path), !files.fileExists(atPath: download.path) {
+      // Apps with a FluidAudio from before 0.14 keep the model under this name.
+      try? files.copyItem(at: sharedModels.appending(path: "\(Self.name)-coreml"), to: download)
+    }
+    if !AsrModels.modelsExist(at: download, version: .v2) {
+      try await ModelHub.download(.parakeetV2, to: ownModels) { update in
+        // FluidAudio counts a download as the first half of a load.
+        if case .downloading = update.phase { progress(min(update.fractionCompleted * 2, 1)) }
+      }
+    }
+    _ = try files.replaceItemAt(folder, withItemAt: download)
   }
 
   func unload() async {
@@ -68,7 +110,7 @@ actor Parakeet: SpeechRecognizer {
     _ audio: RecordedAudio, onUpdate: @escaping @MainActor ([WordTiming]) -> Void
   ) async throws {
     guard let models = loaded?.models else { throw ASRError.notInitialized }
-    // Measured in docs/decisions/0002-live-chunk-length.md.
+    // Measured in docs/decisions/0019-english-parakeet-in-the-shared-folder.md.
     let live = SlidingWindowAsrManager(
       config: SlidingWindowAsrConfig(
         chunkSeconds: 3, leftContextSeconds: 10, rightContextSeconds: 2))

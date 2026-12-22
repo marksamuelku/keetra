@@ -100,11 +100,10 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
     store: store,
     speech: SpeechModel(
       recognizer: Parakeet(
-        modelsFolder: .applicationSupportDirectory.appending(path: "Keetra/Models")),
+        sharedModels: .applicationSupportDirectory.appending(path: "FluidAudio/Models"),
+        ownModels: .applicationSupportDirectory.appending(path: "Keetra/Models")),
       idleTime: .seconds(300),
-      // macOS offers to quit and reopen Keetra after a Screen Recording grant, which can cut the
-      // preparation off.
-      isPrepared: !startsWithWelcome),
+      isPrepared: UserDefaults.standard.bool(forKey: Parakeet.preparedKey)),
     microphone: SystemMicrophone(),
     // A cold start of the microphone takes about 3 seconds.
     firstAudioLimit: .seconds(10))
