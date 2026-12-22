@@ -80,6 +80,13 @@ final class CaptureModel {
     var hasFailed = false
   }
 
+  /// A capture whose newest text is only in memory, and what the person did with the notice about it.
+  private struct UnsavedCapture {
+    let id: Capture.ID
+    var failure: SaveFailure
+    var isDismissed = false
+  }
+
   /// The microphone started but sent no audio.
   private struct NoAudio: Error {}
 
@@ -95,19 +102,27 @@ final class CaptureModel {
   /// The notice on screen. One about an open correction waits behind any other: each click outside its
   /// field tries to save it again, and would hide a notice the person hasn't read.
   private(set) var problem: Problem? {
-    get { isCorrectionProblemShown ? correctionProblem : otherProblem }
+    get {
+      isCorrectionProblemShown
+        ? correctionProblem : otherProblem ?? unsavedFailure.map(Problem.cannotSave)
+    }
     set {
       otherProblem = newValue
       if newValue != nil { isCorrectionProblemFirst = false }
     }
   }
   private var otherProblem: Problem?
+  /// Newest last. A capture leaves once it is saved or gone. Until then its notice comes back after any
+  /// newer one, unless the person dismissed it.
+  private var unsavedCaptures: [UnsavedCapture] = []
+  private var unsavedFailure: SaveFailure? { unsavedCaptures.last { !$0.isDismissed }?.failure }
   /// Why the open correction couldn't be saved.
   private var correctionProblem: Problem?
   /// Whether the correction stopped something the person asked for. The other notice then waits.
   private var isCorrectionProblemFirst = false
   private var isCorrectionProblemShown: Bool {
-    correctionProblem != nil && (isCorrectionProblemFirst || otherProblem == nil)
+    correctionProblem != nil
+      && (isCorrectionProblemFirst || (otherProblem == nil && unsavedFailure == nil))
   }
   private(set) var captures: [Capture] = [] {
     didSet { indexCaptures() }
@@ -150,7 +165,6 @@ final class CaptureModel {
   /// The live chunks of the current recording.
   private var chunks: [Entry] = []
   private var hasSavedChunks = false
-  @ObservationIgnored private var isSavingChunksFailing = false
   private var transcribing: Capture.ID?
   /// Oldest first.
   private var pending: [PendingTranscript] = []
@@ -283,7 +297,6 @@ final class CaptureModel {
       recordedTime = 0
       chunks = []
       hasSavedChunks = false
-      isSavingChunksFailing = false
       phase = .recording
       onStart()
       following = Task { await followSpeech(in: capture.id, audio: recorder.audio) }
@@ -329,13 +342,18 @@ final class CaptureModel {
       PendingTranscript(
         capture: capture, duration: duration, samples: recorder.audio.samples,
         place: place, isSaved: isSaved))
-    isSavingChunksFailing = false
+    if isSaved { clearSaveNotice(of: capture.id) }
     showStopped(listed)
-    clearSaveNotice()
     // Last, because this matters more than a dropped correction. Also for a damaged capture: the
     // HUD shows only the notice.
     if !isSaved {
-      problem = .cannotSave(listed.damagedFiles.isEmpty ? .cannotWrite : .damagedFile)
+      let failure: SaveFailure = listed.damagedFiles.isEmpty ? .cannotWrite : .damagedFile
+      if pending.contains(where: { $0.capture.id == capture.id }) {
+        showSaveNotice(of: capture.id, failure)
+      } else {
+        // Its folder was deleted, so nothing can save it later and end a notice that comes back.
+        problem = .cannotSave(failure)
+      }
     }
     // The person may have opened another capture during the save, and be writing a note in it.
     if selection == nil { selection = capture.id }
@@ -410,7 +428,16 @@ final class CaptureModel {
   }
 
   func dismissProblem() {
-    if isCorrectionProblemShown { clearCorrectionProblem() } else { otherProblem = nil }
+    if isCorrectionProblemShown {
+      clearCorrectionProblem()
+    } else if otherProblem != nil {
+      otherProblem = nil
+    } else if let unsavedFailure {
+      // All with this failure, because the notice reads the same for each of them.
+      for index in unsavedCaptures.indices where unsavedCaptures[index].failure == unsavedFailure {
+        unsavedCaptures[index].isDismissed = true
+      }
+    }
   }
 
   private func clearCorrectionProblem() {
@@ -748,7 +775,7 @@ final class CaptureModel {
     // Before the selection changes, which would try to save it.
     if transcriptEdit?.capture == id { cancelTranscriptEdit() }
     pending.removeAll { $0.capture.id == id }
-    clearSaveNotice()
+    clearSaveNotice(of: id)
     captures.removeAll { $0.id == id }
     if selection == id { selection = nil }
     return trashed
@@ -815,23 +842,31 @@ final class CaptureModel {
     pending[index].isSaved = false
     let entries = try saveRecording(pending[index].capture, duration: pending[index].duration)
     pending[index].isSaved = true
-    clearSaveNotice()
+    clearSaveNotice(of: pending[index].capture.id)
     return entries
   }
 
-  /// Takes the notice away once every recording is on disk.
-  private func clearSaveNotice() {
-    if case .cannotSave = otherProblem, !isSavingChunksFailing, !hasUnsavedText {
-      otherProblem = nil
+  /// Puts the notice in front of any other. Does nothing more for a capture that already has one, so
+  /// one that was dismissed stays away.
+  private func showSaveNotice(of id: Capture.ID, _ failure: SaveFailure) {
+    if let index = unsavedCaptures.firstIndex(where: { $0.id == id }) {
+      unsavedCaptures[index].failure = failure
+      return
     }
+    unsavedCaptures.append(UnsavedCapture(id: id, failure: failure))
+    otherProblem = nil
+    isCorrectionProblemFirst = false
+  }
+
+  private func clearSaveNotice(of id: Capture.ID) {
+    unsavedCaptures.removeAll { $0.id == id }
   }
 
   /// Saves the live text of the current recording, and what was added to it.
   private func saveChunks(to recording: Capture) throws {
     try store.saveChunks(chunks, to: recording)
     hasSavedChunks = !chunks.isEmpty
-    isSavingChunksFailing = false
-    clearSaveNotice()
+    clearSaveNotice(of: recording.id)
   }
 
   /// Saves the live text as it changes, because it is all that a crash leaves of the recording.
@@ -844,10 +879,9 @@ final class CaptureModel {
         do {
           try saveChunks(to: capture)
         } catch {
-          // The next update saves them all again, so only the first failure shows a notice.
+          // The next update saves them all again.
           logger.error("Couldn't save the live chunks: \(error)")
-          if !isSavingChunksFailing { problem = .cannotSave(SaveFailure(error)) }
-          isSavingChunksFailing = true
+          showSaveNotice(of: id, SaveFailure(error))
         }
       }
     } catch is CancellationError {
@@ -886,7 +920,7 @@ final class CaptureModel {
           captures[index].rawTranscript = transcript
         }
         pending.removeAll { $0.capture.id == capture.id }
-        clearSaveNotice()
+        clearSaveNotice(of: capture.id)
         checkDamage(of: capture)
       } catch is SpeechModel.LoadFailure {
         return
@@ -924,7 +958,7 @@ final class CaptureModel {
         .map(\.capture.id)
       guard !deleted.isEmpty else { return }
       pending.removeAll { deleted.contains($0.capture.id) }
-      clearSaveNotice()
+      for id in deleted { clearSaveNotice(of: id) }
     } catch {
       logger.error("Couldn't look for deleted recordings: \(error)")
     }
@@ -943,7 +977,7 @@ final class CaptureModel {
       captures[index].entries = try savePending(at: waiting)
     } catch {
       logger.error("Couldn't save a repaired capture: \(error)")
-      problem = .cannotSave(SaveFailure(error))
+      showSaveNotice(of: capture.id, SaveFailure(error))
     }
   }
 

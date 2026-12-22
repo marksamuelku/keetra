@@ -596,6 +596,44 @@ struct CaptureModelTests {
     #expect(model.problem == nil)
   }
 
+  @Test func theNoticeAboutAnUnsavedCaptureComesBackUntilItIsSaved() async throws {
+    let recognizer = FakeRecognizer(holdsLiveText: true)
+    let model = model(recognizer, microphone: FakeMicrophone())
+    await model.load()
+    _ = try await recordCaptureThatStopCannotSave(with: model, recognizer)
+    let notice = CaptureModel.Problem.cannotSave(.cannotWrite)
+
+    let recording = Task { await model.record() }
+    while model.quitRisk != .endOfRecording { try await Task.sleep(for: .milliseconds(5)) }
+    #expect(model.problem == notice)
+    model.showTakenHotkeys(byTheMac: [], byAnotherApp: [Hotkey.star.defaultKeys])
+    #expect(model.problem != notice)
+    model.dismissProblem()
+    #expect(model.problem == notice)
+    await model.stop()
+    await recording.value
+    #expect(model.problem == notice)
+
+    await model.retryTranscripts()
+    #expect(model.problem == nil)
+  }
+
+  @Test func aDismissedNoticeAboutAnUnsavedCaptureStaysAwayForThatCapture() async throws {
+    let recognizer = FakeRecognizer(holdsLiveText: true)
+    let model = model(recognizer, microphone: FakeMicrophone())
+    await model.load()
+    _ = try await recordCaptureThatStopCannotSave(with: model, recognizer)
+    model.dismissProblem()
+
+    try await recordCapture(with: model)
+    model.showTakenHotkeys(byTheMac: [], byAnotherApp: [Hotkey.star.defaultKeys])
+    model.dismissProblem()
+    #expect(model.problem == nil && model.quitRisk == .unsavedText)
+
+    _ = try await recordCaptureThatStopCannotSave(with: model, recognizer)
+    #expect(model.problem == .cannotSave(.cannotWrite))
+  }
+
   @Test func theFinalPassSavesALengthThatStopCouldNot() async throws {
     let recognizer = FakeRecognizer(holdsLiveText: true)
     let model = model(recognizer, microphone: FakeMicrophone())
