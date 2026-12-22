@@ -1982,9 +1982,29 @@ struct CaptureModelTests {
 
     model.startRename(of: capture)
     model.cancelRename()
+    // It says that the typed name is still there.
+    #expect(model.problem == nil)
 
     model.startRename(of: capture)
     #expect(model.nameDraft == "Look at this")
+  }
+
+  @Test func aNameThatCouldNotBeSavedStaysWithItsCaptureInASwap() async throws {
+    let (first, second) = try finishedCaptures()
+    let model = model(FakeRecognizer(), microphone: FakeMicrophone())
+    await model.load()
+    try setWritable(false, first.folder)
+    model.startRename(of: first)
+    model.nameDraft = "Checkout bug"
+    model.finishRename()
+    try setWritable(true, first.folder)
+    try swapFolders(of: first, second)
+    try await recordCapture(with: model)
+
+    model.startRename(of: try #require(model.captures.first { $0.id == first.id }))
+    #expect(model.nameDraft == "Two")
+    model.startRename(of: try #require(model.captures.first { $0.id == second.id }))
+    #expect(model.nameDraft == "Checkout bug")
   }
 
   @Test func aCaptureMovedToTheTrashLeavesTheListAndTheSearch() async throws {

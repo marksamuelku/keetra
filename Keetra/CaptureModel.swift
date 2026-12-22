@@ -401,6 +401,9 @@ final class CaptureModel {
     // Before the selection, which saves the open correction when it changes.
     list(listed, newIDs: newIDs)
     renaming = renaming.flatMap { newIDs[$0] }
+    unsavedNames = unsavedNames.reduce(into: [:]) { names, name in
+      if let id = newIDs[name.key] { names[id] = name.value }
+    }
     if let open = selection, newIDs[open] != open { selection = newIDs[open] }
     for index in moved { checkDamage(of: pending[index].capture) }
   }
@@ -757,6 +760,8 @@ final class CaptureModel {
   func cancelRename() {
     if let renaming { unsavedNames[renaming] = nil }
     renaming = nil
+    // It says that the typed name is still there.
+    if unsavedNames.isEmpty, case .cannotRename = notices.latest { notices.latest = nil }
   }
 
   /// Saves the open name. An empty one brings back the automatic heading. Does nothing for a heading
