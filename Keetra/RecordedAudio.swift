@@ -206,17 +206,27 @@ extension RecordedAudio.Mix {
       }
       gains[row] = 1 / shared
     }
-    // Many quieter copies turn the loudest channel down by more than they add back. It makes up the
-    // difference itself.
-    guard let loudest = average.indices.max(by: { average[$0] < average[$1] }), average[loudest] > 0
-    else { return }
-    var kept: Float = 0
-    for column in 0..<channelCount where average[column] > 0 {
-      let product = products[loudest * channelCount + column]
-      // The product of two tiny powers would round to 0.
-      let correlation = product / average[loudest].squareRoot() / average[column].squareRoot()
-      kept += gains[column] * correlation * abs(product) / average[loudest]
+    // Many quieter copies turn a channel down by more than they add back. The loudest channel with a
+    // sound makes up the difference. One that shares its sound with a louder channel must not: a late
+    // copy would cancel more of that sound.
+    let missing = (0..<channelCount).map { row in
+      guard average[row] > 0 else { return Float(0) }
+      var kept: Float = 0
+      var sharedWithLouder: Float = 0
+      for column in 0..<channelCount where average[column] > 0 {
+        let product = products[row * channelCount + column]
+        // The product of two tiny powers would round to 0.
+        let correlation = product / average[row].squareRoot() / average[column].squareRoot()
+        kept += gains[column] * correlation * abs(product) / average[row]
+        // Of two equally loud channels the first leads. If both made up the difference, opposite ones
+        // would still cancel each other.
+        if (average[column], row) > (average[row], column) {
+          sharedWithLouder += correlation * correlation
+        }
+      }
+      // Unrelated sounds correlate a little by chance, so the limit is a tenth and not 0.
+      return max(1 - kept, 0) * max(1 - 10 * sharedWithLouder, 0)
     }
-    gains[loudest] += max(1 - kept, 0)
+    vDSP.add(gains, missing, result: &gains)
   }
 }

@@ -121,6 +121,33 @@ struct RecordedAudioTests {
     #expect((0.45..<0.55).contains(peak))
   }
 
+  @Test func equalInputsOfOppositePolarityDoNotCancelEachOther() throws {
+    for _ in 0..<5 {
+      let buffer = try tone(seconds: 0.1, channels: 2)
+      let inverted = try #require(buffer.floatChannelData)[1]
+      for frame in 0..<Int(buffer.frameLength) { inverted[frame] = -inverted[frame] }
+      _ = try audio.append(buffer)
+    }
+
+    let peak = try #require(audio.samples.map(abs).max())
+    #expect((0.45..<0.55).contains(peak))
+  }
+
+  @Test func aCloseInputKeepsItsLevelBesideQuieterCopiesAndALouderHum() throws {
+    for _ in 0..<10 {
+      let buffer = try tone(seconds: 0.1, channels: 9, amplitude: 0.025)
+      let channels = try #require(buffer.floatChannelData)
+      let close = try tone(seconds: 0.1, amplitude: 0.05)
+      let hum = try tone(seconds: 0.1, amplitude: 0.5, frequency: 60)
+      channels[0].update(
+        from: try #require(close.floatChannelData)[0], count: Int(close.frameLength))
+      channels[8].update(from: try #require(hum.floatChannelData)[0], count: Int(hum.frameLength))
+      _ = try audio.append(buffer)
+    }
+
+    #expect((0.045..<0.055).contains(speechLevel()))
+  }
+
   @Test func speechBeforeABangOnEveryInputKeepsItsLevel() throws {
     for step in 0..<10 {
       let buffer = try tone(seconds: 0.1, channels: 8, amplitude: 0.05)
@@ -148,14 +175,7 @@ struct RecordedAudioTests {
       _ = try audio.append(buffer)
     }
 
-    // Only the 440 Hz part. Both tones fit 0.5 s a whole number of times, so the hum adds nothing.
-    var (sine, cosine) = (0.0, 0.0)
-    for index in 4000..<12_000 {
-      let angle = Double(index) * 2 * .pi * 440 / RecordedAudio.sampleRate
-      sine += Double(audio.samples[index]) * sin(angle) / 4000
-      cosine += Double(audio.samples[index]) * cos(angle) / 4000
-    }
-    #expect((0.045..<0.055).contains(hypot(sine, cosine)))
+    #expect((0.045..<0.055).contains(speechLevel()))
   }
 
   /// 4196 frames are worked through as 4096 and then 100.
@@ -219,6 +239,19 @@ struct RecordedAudioTests {
 
   @Test func silenceHasNoLevel() throws {
     #expect(try audio.append(tone(seconds: 0.1, amplitude: 0)) == 0)
+  }
+
+  /// Only the 440 Hz part. It and a 60 Hz hum fit 0.5 s a whole number of times, so the hum adds
+  /// nothing.
+  private func speechLevel() -> Double {
+    let samples = audio.samples
+    var (sine, cosine) = (0.0, 0.0)
+    for index in 4000..<12_000 {
+      let angle = Double(index) * 2 * .pi * 440 / RecordedAudio.sampleRate
+      sine += Double(samples[index]) * sin(angle) / 4000
+      cosine += Double(samples[index]) * cos(angle) / 4000
+    }
+    return hypot(sine, cosine)
   }
 
   private func addHiss(to buffer: AVAudioPCMBuffer) throws {
