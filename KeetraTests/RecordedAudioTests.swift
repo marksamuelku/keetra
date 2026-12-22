@@ -148,6 +148,19 @@ struct RecordedAudioTests {
     #expect((0.045..<0.055).contains(speechLevel()))
   }
 
+  /// Within 50 ms, tones of 440 and 410 Hz look a little alike.
+  @Test func aQuietInputKeepsItsLevelBesideAMuchLouderUnrelatedOne() throws {
+    for _ in 0..<10 {
+      let buffer = try tone(seconds: 0.1, channels: 2, amplitude: 0.005)
+      let loud = try tone(seconds: 0.1, amplitude: 0.5, frequency: 410)
+      try #require(buffer.floatChannelData)[1].update(
+        from: #require(loud.floatChannelData)[0], count: Int(loud.frameLength))
+      _ = try audio.append(buffer)
+    }
+
+    #expect((0.0045..<0.0055).contains(speechLevel()))
+  }
+
   @Test func speechBeforeABangOnEveryInputKeepsItsLevel() throws {
     for step in 0..<10 {
       let buffer = try tone(seconds: 0.1, channels: 8, amplitude: 0.05)

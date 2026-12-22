@@ -217,7 +217,9 @@ extension RecordedAudio.Mix {
         let product = products[row * channelCount + column]
         // The product of two tiny powers would round to 0.
         let correlation = product / average[row].squareRoot() / average[column].squareRoot()
-        kept += gains[column] * correlation * abs(product) / average[row]
+        // Divided by the louder power. A small chance correlation with a much louder channel would
+        // otherwise count for more than the channel's own sound.
+        kept += gains[column] * correlation * abs(product) / max(average[row], average[column])
         // Of two equally loud channels the first leads. If both made up the difference, opposite ones
         // would still cancel each other.
         if (average[column], row) > (average[row], column) {
