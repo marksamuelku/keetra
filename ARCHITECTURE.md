@@ -99,9 +99,9 @@ none, the captures folder isn't unreadable, and `welcomeCompleted` isn't set, on
 opens. The main window opens when it closes, and a recording goes on. Until then a quit that would lose
 a recording is asked about in the panel of `QuitQuestion.swift`, for a log out too. Quitting from the
 Welcome window doesn't complete it, because macOS can quit and reopen Keetra after a Screen Recording
-grant. That can cut macOS's preparation of the model off, so on a first launch a model on disk is loaded at
-once and counts as preparing until that load succeeds. When Help opened it, a quit confirmed in the main window's dialog does, because SwiftUI closes
-the windows first.
+grant. Nor does closing the main window, which closes the Welcome window and quits. A quit can cut macOS's
+preparation of the model off, so on a first launch a model on disk is loaded at once and counts as
+preparing until that load succeeds.
 
 **Recording.** Record starts the microphone, and creates the folder and `capture.json` once the first
 audio has arrived, so a quit before that leaves nothing. The microphone's buffers are converted to
