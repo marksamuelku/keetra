@@ -198,6 +198,7 @@ struct CaptureStore: Sendable {
 
   /// Returns where the capture's folder is now.
   func moveToTrash(_ capture: Capture) throws -> URL? {
+    try checkFolder(of: capture)
     var trashed: NSURL?
     try FileManager.default.trashItem(at: capture.folder, resultingItemURL: &trashed)
     return trashed as URL?
@@ -330,6 +331,7 @@ struct CaptureStore: Sendable {
   }
 
   func export(_ capture: Capture, to directory: URL) async throws {
+    try checkFolder(of: capture)
     let partial = directory.appending(path: ".\(UUID().uuidString)")
     defer { try? FileManager.default.removeItem(at: partial) }
     _ = try copy(capture.folder, into: directory, by: partial) {

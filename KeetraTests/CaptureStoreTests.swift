@@ -372,6 +372,10 @@ struct CaptureStoreTests {
     #expect(throws: CaptureStore.OtherCapture.self) {
       try store.copyScreenshot(file, into: capture)
     }
+    await #expect(throws: CaptureStore.OtherCapture.self) {
+      try await store.export(capture, to: .temporaryDirectory)
+    }
+    #expect(throws: CaptureStore.OtherCapture.self) { try store.moveToTrash(capture) }
 
     #expect(try contents(of: capture) == before)
   }
