@@ -198,7 +198,8 @@ another change is saved during the copy and makes it fail, the copy starts again
 
 **Renaming.** The name goes into `capture.json`, and `capture.md` is written again with the name as its
 title. The folder's own name, `entries.json` and `transcript.json` keep their content. The open name
-field is held in `CaptureModel`, like a correction, so a click elsewhere and a quit can save it.
+field is held in `CaptureModel`, like a correction, so a click elsewhere and a quit can save it. A name
+that can't be saved is kept in memory, and is in the field the next time it opens.
 
 **Deleting.** The capture's folder is moved to the Trash in one step, once no export or file copy runs,
 because a folder that moves would cut the copy off. Then its open correction is dropped without saving,
