@@ -191,20 +191,19 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
     self.hud = hud
     hotkeys.start { [model, hotkeys] hotkey in
       hud.moveToActiveDisplay()
+      if let obstacle = model.obstacle(to: hotkey) {
+        NSSound.beep()
+        model.feedback = CaptureModel.Feedback(kind: .refused(obstacle))
+        return
+      }
       switch hotkey {
-      case .record:
-        switch model.phase {
-        case .idle: Task { await model.record { hotkeys.used.insert(hotkey) } }
-        case .recording:
-          hotkeys.used.insert(hotkey)
-          Task { await model.stop() }
-        case .loading, .starting, .saving: NSSound.beep()
-        }
+      case .record where model.isRecording:
+        hotkeys.used.insert(hotkey)
+        Task { await model.stop() }
+      case .record: Task { await model.record { hotkeys.used.insert(hotkey) } }
       case .screenshot:
-        if model.additionTarget == nil { NSSound.beep() }
         Task { if await model.takeScreenshot() { hotkeys.used.insert(hotkey) } }
       case .star:
-        if !model.isRecording { NSSound.beep() }
         if model.star() { hotkeys.used.insert(hotkey) }
       }
     } onClashChange: { [model, hotkeys] in
