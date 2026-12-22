@@ -106,7 +106,7 @@ final class CaptureModel {
     get {
       isCorrectionProblemShown
         ? correctionProblem
-        : otherProblem ?? unsavedFailure.map(Problem.cannotSave) ?? droppedCorrection
+        : otherProblem ?? unsavedFailure.map(Problem.cannotSave) ?? droppedCorrections.last
     }
     set {
       otherProblem = newValue
@@ -118,8 +118,9 @@ final class CaptureModel {
   /// newer one, unless the person dismissed it.
   private var unsavedCaptures: [UnsavedCapture] = []
   private var unsavedFailure: SaveFailure? { unsavedCaptures.last { !$0.isDismissed }?.failure }
-  /// Goes only when the person dismisses it, because it has their text.
-  private var droppedCorrection: Problem?
+  /// Newest last. Each goes only when the person dismisses it, because it has their text.
+  private var droppedCorrections: [Problem] = []
+  var hasDroppedCorrection: Bool { !droppedCorrections.isEmpty }
   /// Why the open correction couldn't be saved.
   private var correctionProblem: Problem?
   /// Whether the correction stopped something the person asked for. The other notice then waits.
@@ -127,7 +128,7 @@ final class CaptureModel {
   private var isCorrectionProblemShown: Bool {
     correctionProblem != nil
       && (isCorrectionProblemFirst
-        || (otherProblem == nil && unsavedFailure == nil && droppedCorrection == nil))
+        || (otherProblem == nil && unsavedFailure == nil && !hasDroppedCorrection))
   }
   private(set) var captures: [Capture] = [] {
     didSet { indexCaptures() }
@@ -406,8 +407,8 @@ final class CaptureModel {
     if let corrected {
       // The list shows a damaged capture by another date.
       let startedAt = (capture ?? corrected).startedAt
-      droppedCorrection = .correctionDropped(
-        time: edit.time, startedAt: startedAt, text: transcriptDraft)
+      droppedCorrections.append(
+        .correctionDropped(time: edit.time, startedAt: startedAt, text: transcriptDraft))
       problem = nil
     }
   }
@@ -451,9 +452,12 @@ final class CaptureModel {
         unsavedCaptures[index].isDismissed = true
       }
     } else {
-      droppedCorrection = nil
+      _ = droppedCorrections.popLast()
     }
   }
+
+  /// For a quit that the person chose although it loses the text.
+  func forgetDroppedCorrections() { droppedCorrections = [] }
 
   private func clearCorrectionProblem() {
     correctionProblem = nil
@@ -980,19 +984,21 @@ final class CaptureModel {
     }
   }
 
-  /// A person can repair or damage a file while the capture waits for its final pass.
+  /// A person can repair or damage a file, or make a folder that couldn't be written to writable again,
+  /// while the capture waits for its final pass.
   private func checkDamage(of capture: Capture) {
     guard let index = captures.firstIndex(where: { $0.id == capture.id }) else { return }
     let wasDamaged = !captures[index].damagedFiles.isEmpty
     captures[index].damagedFiles = store.damagedFiles(in: capture.folder)
-    guard wasDamaged, captures[index].damagedFiles.isEmpty,
-      let waiting = pending.firstIndex(where: { $0.capture.id == capture.id })
+    guard captures[index].damagedFiles.isEmpty,
+      let waiting = pending.firstIndex(where: { $0.capture.id == capture.id }),
+      wasDamaged || !pending[waiting].isSaved
     else { return }
     // The restored file can be older than the recording's live text.
     do {
       captures[index].entries = try savePending(at: waiting)
     } catch {
-      logger.error("Couldn't save a repaired capture: \(error)")
+      logger.error("Couldn't save a waiting capture: \(error)")
       showSaveNotice(of: capture.id, SaveFailure(error))
     }
   }

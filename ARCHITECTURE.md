@@ -153,8 +153,8 @@ closing the window or quitting asks first. The question also says when Stop coul
 text.
 
 **Repairs.** The files of a capture that waits for its final pass are checked again when Keetra
-becomes active and when a person retries, also without a model. Once damaged files can be read, the
-live text and duration are saved again. When the capture's folder was deleted, its samples are
+becomes active and when a person retries, also without a model. Once damaged files can be read, or a
+folder that couldn't be written to can be, the live text and duration are saved again. When the capture's folder was deleted, its samples are
 dropped and quitting no longer asks about it. When it was only renamed, or when the whole captures
 folder can't be read or was moved away, they are kept
 (`docs/decisions/0013-repairs-are-noticed-while-open.md`). A restored `entries.json` can be older than
@@ -182,7 +182,8 @@ corrected until it is saved or cancelled. Its notice waits behind any other one.
 something the person asked for, such as a copy, a quit or another correction, its notice comes to the
 front and the other one waits. When the list
 changes and its capture is damaged or gone, it is closed without saving, with a notice that can copy
-the text the person typed. That notice waits behind others, and goes only when it is dismissed.
+the text the person typed. That notice waits behind others, and goes only when it is dismissed. Quitting
+before that asks first.
 
 **Exporting.** The folder is copied as it is on disk. A final pass waits until the copy is done. When
 another change is saved during the copy and makes it fail, the copy starts again.

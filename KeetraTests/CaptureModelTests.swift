@@ -664,6 +664,19 @@ struct CaptureModelTests {
     #expect(model.problem == .cannotSave(.cannotWrite))
   }
 
+  @Test func anUnsavedCaptureIsSavedOnceItsFolderCanBeWrittenTo() async throws {
+    let recognizer = FakeRecognizer(failingPasses: 1, holdsLiveText: true)
+    let model = model(recognizer, microphone: FakeMicrophone())
+    await model.load()
+    _ = try await recordCaptureThatStopCannotSave(with: model, recognizer)
+    #expect(model.problem == .cannotSave(.cannotWrite))
+
+    model.checkPendingFiles()
+
+    #expect(model.problem == nil && model.quitRisk == .finalTranscript)
+    #expect(try await store.captures().first?.entries == [live])
+  }
+
   @Test func theFinalPassSavesALengthThatStopCouldNot() async throws {
     let recognizer = FakeRecognizer(holdsLiveText: true)
     let model = model(recognizer, microphone: FakeMicrophone())
@@ -743,7 +756,8 @@ struct CaptureModelTests {
       _ = try await recordCaptureThatStopCannotSave(with: model, recognizer)
     }
     let capture = try #require(model.captures.first)
-    model.checkPendingFiles()
+    // The check would save the unsaved one.
+    if isSaved { model.checkPendingFiles() }
     #expect(model.quitRisk == (isSaved ? .finalTranscript : .unsavedText))
     try FileManager.default.removeItem(at: capture.folder)
 
@@ -1356,6 +1370,28 @@ struct CaptureModelTests {
         == .correctionDropped(time: 1, startedAt: capture.startedAt, text: "Fixed."))
     model.dismissProblem()
     #expect(model.problem == nil)
+  }
+
+  @Test func everyDroppedCorrectionIsKeptAndHoldsBackAQuit() async throws {
+    let (model, first) = try await modelWithTranscript()
+    try await recordCapture(with: model)
+    let second = try #require(model.selectedCapture)
+    for (capture, text) in [(first, "One."), (second, "Two.")] {
+      let recording = Task { await model.record() }
+      while model.quitRisk != .endOfRecording { try await Task.sleep(for: .milliseconds(5)) }
+      correct(capture, in: model, to: text)
+      try FileManager.default.removeItem(at: capture.folder)
+      await model.stop()
+      await recording.value
+    }
+
+    for (capture, text) in [(second, "Two."), (first, "One.")] {
+      #expect(!model.quitsAfterWindowClosed())
+      #expect(
+        model.problem == .correctionDropped(time: 1, startedAt: capture.startedAt, text: text))
+      model.dismissProblem()
+    }
+    #expect(model.problem == nil && model.quitsAfterWindowClosed())
   }
 
   @Test func aCorrectionThatCannotBeSavedStaysOpenUntilItIs() async throws {

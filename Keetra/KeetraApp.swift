@@ -63,10 +63,10 @@ extension NSApplication {
 }
 
 extension CaptureModel {
-  /// Asks before a correction that can't be saved is lost. Returns false when the person cancels the
-  /// quit, and keeps the correction open.
+  /// Asks before a correction that can't be saved is lost, also one that only a notice still has.
+  /// Returns false when the person cancels the quit, and keeps the correction.
   func finishTranscriptEditBeforeQuit() -> Bool {
-    if submitTranscriptEdit() { return true }
+    if submitTranscriptEdit(), !hasDroppedCorrection { return true }
     let alert = NSAlert()
     alert.messageText = "Quit without saving your correction?"
     alert.informativeText =
@@ -76,13 +76,14 @@ extension CaptureModel {
     guard alert.runModal() == .alertSecondButtonReturn else { return false }
     // Or the closed window comes back for it.
     cancelTranscriptEdit()
+    forgetDroppedCorrections()
     return true
   }
 
   /// Whether Keetra quits now that its window has closed. Saves the open correction either way.
   func quitsAfterWindowClosed() -> Bool {
     defer { isQuitCancelled = false }
-    return submitTranscriptEdit() && !isQuitCancelled
+    return submitTranscriptEdit() && !hasDroppedCorrection && !isQuitCancelled
   }
 }
 
@@ -238,7 +239,9 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
       model.finishTranscriptEdit()
       return .terminateNow
     }
-    if sender.isHidden, !model.finishTranscriptEdit() || model.quitRisk != nil {
+    if sender.isHidden,
+      !model.finishTranscriptEdit() || model.hasDroppedCorrection || model.quitRisk != nil
+    {
       quitsOnUnhide = true
       sender.unhide(nil)
       return .terminateCancel
