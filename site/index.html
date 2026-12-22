@@ -96,6 +96,7 @@ section.s{max-width:1352px;margin:0 auto;padding:var(--space) clamp(20px,4vw,56p
 .mac{display:grid;place-items:center;padding:22px 16px;border-radius:14px;background:var(--line);color:#1D1D1F;font:400 .8125rem/1.35 -apple-system,sans-serif}
 .mac>div{width:100%;padding:16px;border-radius:12px;background:#fff;box-shadow:0 8px 24px -10px rgba(5,48,47,.45)}
 .mac .ask{max-width:15rem;text-align:center}
+.get .mac p{margin:0;color:inherit}
 .get .mac b{display:block;font-weight:600}
 .get .mac .ask b{margin-bottom:14px}
 .mac span{display:block;padding:6px 12px;border-radius:7px;background:#E6E6E8;text-align:center}
@@ -103,7 +104,7 @@ section.s{max-width:1352px;margin:0 auto;padding:var(--space) clamp(20px,4vw,56p
 .mac .main{background:#0064D2;color:#fff}
 .mac .pick{position:relative;outline:2.5px solid var(--teal);outline-offset:2px}
 .mac .pick::after{content:"";position:absolute;right:10px;bottom:-13px;width:18px;height:24px;background:url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 18 24%22%3E%3Cpath d=%22M2 2v16l4-3.6L8.7 21l3-1.2L9 13.5h5.5Z%22 stroke=%22%23fff%22 stroke-width=%221.5%22/%3E%3C/svg%3E")}
-.mac .row{display:flex;align-items:center;gap:12px;margin-top:10px;padding-top:12px;border-top:1px solid #DCDCE0}.mac .row span{flex:none}
+.mac .row{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-top:10px;padding-top:12px;border-top:1px solid #DCDCE0}.mac .row p{flex:1 1 9em}
 footer{display:flex;justify-content:space-between;align-items:center;gap:20px;flex-wrap:wrap;padding:26px clamp(20px,4vw,56px);border-top:1px solid var(--line);font-size:.875rem;color:var(--muted)}
 footer a{display:inline-flex;align-items:center;min-height:44px}
 
@@ -175,7 +176,7 @@ Right-align the last label. Keep the data points where they are.
       <li><div><p>In System Settings, go to Privacy &amp; Security and scroll to Security. Choose <b>Open Anyway</b> next to Keetra and confirm.</p>
           <a class="cta line" href="x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Security">Open Privacy &amp; Security</a>
           <p>The line appears only after step 1. If it isn’t there, quit System Settings and open it again.</p></div>
-        <div class="mac" aria-hidden="true"><div><b>Security</b><div class="row">“Keetra.app” was blocked to protect your Mac.<span class="pick">Open Anyway</span></div></div></div></li>
+        <div class="mac" aria-hidden="true"><div><b>Security</b><div class="row"><p>“Keetra.app” was blocked to protect your Mac.</p><span class="pick">Open Anyway</span></div></div></div></li>
       <li><div><p>In the Open “Keetra.app”? dialog, choose <b>Open Anyway</b>. The highlighted button is Move to Trash.</p></div>
         <div class="mac" aria-hidden="true"><div class="ask"><b>Open “Keetra.app”?</b><span class="main">Move to Trash</span><span class="pick">Open Anyway</span></div></div></li>
     </ol></details>
