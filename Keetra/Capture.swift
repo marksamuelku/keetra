@@ -9,6 +9,8 @@ struct Capture: Identifiable, Sendable {
 
   let folder: URL
   let startedAt: Date
+  /// Where the folder was when the capture was read or made.
+  var place: CaptureStore.Place?
   /// What the person called it, from `name(from:)`. Nil shows the automatic heading.
   var name: String?
   /// The recording's length. Nil when `capture.json` doesn't hold a usable one, as after a crash

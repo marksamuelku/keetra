@@ -100,15 +100,16 @@ struct CaptureStoreTests {
     #expect(markdown == listed.markdown() && markdown.hasPrefix("# Checkout bug\n"))
   }
 
-  @Test func aNameThatCannotBeSavedLeavesTheMarkdownAsItWas() throws {
+  @Test(arguments: ["capture.json", "entries.json"])
+  func aNameThatCannotBeSavedLeavesTheMarkdownAsItWas(locked: String) throws {
     let capture = try store.create(startedAt: startedAt)
     _ = try store.add(Entry(time: 1, content: .star), to: capture)
     let markdown = capture.folder.appending(path: "capture.md")
     let before = try Data(contentsOf: markdown)
-    let metadata = capture.folder.appending(path: "capture.json").path
-    try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: metadata)
+    let file = capture.folder.appending(path: locked).path
+    try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: file)
     defer {
-      try? FileManager.default.setAttributes([.immutable: false], ofItemAtPath: metadata)
+      try? FileManager.default.setAttributes([.immutable: false], ofItemAtPath: file)
     }
 
     #expect(throws: (any Error).self) { try store.rename(capture, to: "Checkout bug") }

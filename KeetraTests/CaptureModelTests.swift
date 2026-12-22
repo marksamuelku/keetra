@@ -1484,6 +1484,37 @@ struct CaptureModelTests {
     #expect(markdown == saved.markdown())
   }
 
+  @Test func aFieldLeftAloneDuringTheFinalPassSavesNoName() async throws {
+    let recognizer = FakeRecognizer(failingPasses: 1, holdsLiveText: true)
+    let model = model(recognizer, microphone: FakeMicrophone())
+    await model.load()
+    _ = try await recordCaptureThatStopCannotSave(with: model, recognizer)
+
+    model.startRename(of: try #require(model.captures.first))
+    let opened = model.nameDraft
+    await model.retryTranscripts()
+    try #require(model.captures.first?.excerpt.heading != opened)
+    model.finishRename()
+
+    #expect(try await store.captures().map(\.name) == [nil])
+  }
+
+  @Test func aNameStillBeingTypedIsInACopyAndAnExport() async throws {
+    let model = try await modelWithOpenCapture()
+    let capture = try #require(model.selectedCapture)
+
+    model.startRename(of: capture)
+    model.nameDraft = "Copied"
+    #expect(model.markdown(of: capture)?.hasPrefix("# Copied\n") == true)
+
+    model.startRename(of: try #require(model.selectedCapture))
+    model.nameDraft = "Exported"
+    let directory = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    #expect(await model.export(capture, to: directory))
+    #expect(try await CaptureStore(root: directory).captures().map(\.name) == ["Exported"])
+  }
+
   @Test func aNameGivenDuringAFileCopyStays() async throws {
     let model = try await modelWithOpenCapture()
     let capture = try #require(model.selectedCapture)
@@ -1562,6 +1593,30 @@ struct CaptureModelTests {
     await model.moveToTrash(capture.id)
 
     #expect(model.captures.isEmpty && model.selection == nil && model.problem == nil)
+  }
+
+  @Test(arguments: [false, true])
+  func aCaptureRenamedInFinderIsNotTakenForDeleted(isRecordedNow: Bool) async throws {
+    let model: CaptureModel
+    if isRecordedNow {
+      model = self.model(FakeRecognizer(failingPasses: 1), microphone: FakeMicrophone())
+      await model.load()
+      try await recordCapture(with: model)
+    } else {
+      model = try await modelWithOpenCapture()
+    }
+    let capture = try #require(model.captures.first)
+    let risk = model.quitRisk
+    try FileManager.default.moveItem(
+      at: capture.folder, to: store.root.appending(path: "Renamed in Finder"))
+
+    await model.moveToTrash(capture.id)
+
+    #expect(model.captures.map(\.id) == [capture.id] && model.quitRisk == risk)
+    guard case .cannotMoveToTrash = model.problem else {
+      Issue.record("No problem is shown")
+      return
+    }
   }
 
   @Test func aCaptureDeletedBeforeItsFinalPassIsLetGo() async throws {

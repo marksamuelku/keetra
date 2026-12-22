@@ -138,6 +138,8 @@ final class CaptureModel {
   /// The capture whose name is being edited. Here, like the correction, so that a quit can save it.
   private(set) var renaming: Capture.ID?
   var nameDraft = ""
+  /// What the name field opened with. The automatic heading can change while it is open.
+  @ObservationIgnored private var openedName = ""
   /// The person chose to keep an unsaved correction after the quit dialog. SwiftUI closes the window
   /// after that dialog all the same, and by then the correction can be saved.
   @ObservationIgnored var isQuitCancelled = false
@@ -505,6 +507,7 @@ final class CaptureModel {
 
   /// Nil when the capture has a correction that can't be saved, because the copy would miss it.
   func markdown(of capture: Capture) -> String? {
+    finishRename()
     guard finishTranscriptEdit() || transcriptEdit?.capture != capture.id else {
       isCorrectionProblemFirst = true
       return nil
@@ -636,6 +639,7 @@ final class CaptureModel {
 
   func export(_ capture: Capture, to directory: URL) async -> Bool {
     problem = nil
+    finishRename()
     guard finishTranscriptEdit() || transcriptEdit?.capture != capture.id else { return false }
     runningExports += 1
     defer { runningExports -= 1 }
@@ -662,6 +666,7 @@ final class CaptureModel {
   func startRename(of capture: Capture) {
     finishRename()
     nameDraft = capture.name ?? capture.excerpt.heading
+    openedName = nameDraft
     renaming = capture.id
   }
 
@@ -672,8 +677,7 @@ final class CaptureModel {
   func finishRename() {
     guard let id = renaming else { return }
     renaming = nil
-    guard let index = captures.firstIndex(where: { $0.id == id }),
-      nameDraft != captures[index].excerpt.heading
+    guard nameDraft != openedName, let index = captures.firstIndex(where: { $0.id == id })
     else { return }
     let name = Capture.name(from: nameDraft)
     guard name != captures[index].name else { return }
@@ -703,13 +707,15 @@ final class CaptureModel {
     let trashed: URL?
     do {
       trashed = try store.moveToTrash(capture)
-    } catch CocoaError.fileNoSuchFile {
-      // Already deleted, in Finder for example.
-      trashed = nil
     } catch {
-      logger.error("Couldn't move a capture to the Trash: \(error)")
-      problem = .cannotMoveToTrash(error.localizedDescription)
-      return nil
+      // Deleted in Finder, for example. One that was only renamed there stays.
+      let isDeleted = try? capture.place.map { try store.isDeleted(capture, lastAt: $0) }
+      guard isDeleted == true else {
+        logger.error("Couldn't move a capture to the Trash: \(error)")
+        problem = .cannotMoveToTrash(error.localizedDescription)
+        return nil
+      }
+      trashed = nil
     }
     // Before the selection changes, which would try to save it.
     if transcriptEdit?.capture == id { cancelTranscriptEdit() }

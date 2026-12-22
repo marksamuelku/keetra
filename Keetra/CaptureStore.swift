@@ -19,7 +19,7 @@ struct CaptureStore: Sendable {
 
   /// The file numbers of the captures folder and of a capture's folder in it. They stay the same when
   /// a folder is renamed or moved, and differ for a new one made in its place.
-  struct Place {
+  struct Place: Sendable {
     fileprivate let root: Int?
     fileprivate let folder: Int?
   }
@@ -40,7 +40,8 @@ struct CaptureStore: Sendable {
     // Two captures can share a second, or an hour when the clocks go back.
     let folder = root.appending(path: "\(time) \(UUID().uuidString.prefix(4))")
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-    let capture = Capture(folder: folder, startedAt: startedAt)
+    var capture = Capture(folder: folder, startedAt: startedAt)
+    capture.place = try? place(of: capture)
     try write(Metadata(startedAt: startedAt), to: folder)
     return capture
   }
@@ -67,6 +68,7 @@ struct CaptureStore: Sendable {
           capture = Capture(folder: folder, startedAt: created ?? .distantPast)
           capture.damagedFiles.insert(.metadata)
         }
+        capture.place = try? place(of: capture)
         do {
           capture.entries = try entries(in: folder)
         } catch {
@@ -145,12 +147,16 @@ struct CaptureStore: Sendable {
     var renamed = capture
     renamed.name = name
     metadata.name = name
-    try write(entries, to: renamed)
     do {
+      try write(entries, to: renamed)
       // Last, because this file decides the name.
       try write(metadata, to: capture.folder)
     } catch {
-      try write(entries, to: capture)
+      var unchanged = capture
+      unchanged.entries = entries
+      // Only this file, because a locked `entries.json` would fail again.
+      try Data(unchanged.markdown().utf8)
+        .write(to: markdownFile(in: capture.folder), options: .atomic)
       throw error
     }
   }
