@@ -50,18 +50,24 @@ The v1 scope. Nothing here is built yet unless `ARCHITECTURE.md` lists it.
 - See everything in one timeline, in time order.
 - Recognise a capture in the list by its first sentence and a line of what follows. Both are only for
   display: they aren't saved as a title, and copies and exports don't have them.
-- Rename a capture from its row's menu. The name takes the place of the first sentence, search finds it,
-  and copies and exports have it as their title. An empty name brings the first sentence back.
+- Rename a capture from its row's menu or the File menu. The name takes the place of the first sentence,
+  search finds it, and copies and exports have it as their title. An empty name brings the first sentence
+  back.
 - Open an earlier capture during a recording, and go back to the recording from its row at the top of
   the list. Notes, files, screenshots and stars still go to the recording.
 - Show a capture with a damaged file in the list, say what is wrong with it, and change nothing
   in it.
-- Delete a capture from its row's menu. After a confirmation its whole folder goes to the macOS Trash.
-  Nothing is erased directly, and the capture being recorded can't be deleted.
-- Search past captures from the list.
+- Delete a capture from its row's menu or the File menu. After a confirmation its whole folder goes to the
+  macOS Trash. Nothing is erased directly, and the capture being recorded can't be deleted.
+- Search past captures from the list. A row found by its text shows that text. Opening it scrolls to the
+  entry that matches best and marks the words.
 - Correct transcript text in place. The raw transcript is kept.
-- Open a screenshot at full size and zoom in.
-- Copy a capture as Markdown, or export its folder.
+- Copy part of a capture: select text in a note, or in transcript text that can't be corrected yet, or
+  right-click transcript text.
+- Open a screenshot at full size and zoom in. Open an added file, or show it in Finder.
+- Copy a capture as Markdown, export its folder, or show the folder in Finder.
+- Reach the main actions from the menu bar: record and stop, find (⌘F), copy as Markdown (⇧⌘C), export, rename
+  and move to the Trash (⌘⌫). Keetra Help (⌘?) opens the website in the browser.
 - Change settings in a Settings window (Keetra › Settings…, ⌘,): launch Keetra at login, and change,
   clear or put back each global hotkey, and choose whether to check for updates automatically.
 - Update itself from GitHub Releases, when the person agrees. Keetra › Check for Updates… checks at once.

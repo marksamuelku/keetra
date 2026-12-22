@@ -18,12 +18,13 @@ The sections below say what is planned; the ticket that builds a part moves it i
 
 | Part | Where | Owns |
 |---|---|---|
-| App | `Keetra/KeetraApp.swift`, `Keetra/MainView.swift` and the views it holds, `Keetra/FilePanel.swift`, `Keetra/QuitQuestion.swift`, `Keetra/AlertCancelButton.swift` | The entry point, the two-pane window, the file panels of Add files and Export folder, the question before a quit loses audio or text, and the Cancel button of the alerts that ask first |
+| App | `Keetra/KeetraApp.swift`, `Keetra/MainView.swift` and the views it holds, `Keetra/CaptureCommands.swift`, `Keetra/FilePanel.swift`, `Keetra/QuitQuestion.swift`, `Keetra/AlertCancelButton.swift` | The entry point, the two-pane window, the menu bar's commands, the file panels of Add files and Export folder, the question before a quit loses audio or text, and the Cancel button of the alerts that ask first |
 | Theme | `Keetra/Theme.swift`, `Keetra/Fonts/` | `DESIGN.md`'s colour and type tokens, button styles, and the bundled Geist Sans and Geist Mono, release 1.10.0 of `vercel/geist-font` (OFL) |
 | Capture model | `Keetra/CaptureModel.swift` | What the window shows: the recording's state, the list and the selection |
 | Notices | `Keetra/Notices.swift`, `Keetra/ProblemNotice.swift` | Which notice shows, which ones wait behind it and what dismissing removes, and the notice's text and buttons |
 | Capture store | `Keetra/CaptureStore.swift` | Reading, writing and exporting capture folders |
 | Search index | `Keetra/SearchIndex.swift` | The SQLite full-text index the list's search reads, and replacing it when it is damaged |
+| Search words | `Keetra/SearchWords.swift` | Finding the searched words in one capture's entries, for the marks, the scroll and the row's preview |
 | Entries | `Keetra/Entry.swift` | What a timeline entry is, and turning a capture into Markdown |
 | File drops | `Keetra/FileDropTarget.swift` | Files dropped anywhere on the window |
 | HUD | `Keetra/HUD.swift`, `Keetra/HUDPanel.swift`, `Keetra/HUDPosition.swift` | The line and its capsule, in a panel that never takes the focus and shows on every Space. A second panel beside it holds problems and the live text |
@@ -233,6 +234,11 @@ whose text changed are written. Typing runs a query on each change. SQLite check
 it opens. A damaged one is deleted, made again and filled from the list in memory, but not one that a
 second copy of Keetra has locked or replaced (`docs/decisions/0014-search-index-check.md`). A failed
 search is part of the search result, shown under the search field, not a notice.
+The index only says which captures match. Where the words are in one is found again in memory, by
+`SearchWords`, which has to split and compare words as the index's tokenizer does.
+
+**Menu bar.** The main window publishes its search field, and the open capture with what its header can do,
+as focused values. The commands read those, so they are off while another window is in front.
 
 **Model files.** Without a complete model in its own folder or the shared one, Keetra copies the shared
 one that has FluidAudio's older name into its own folder, and reads it there. When there is none, or no
