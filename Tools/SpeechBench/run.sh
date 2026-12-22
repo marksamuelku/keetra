@@ -1,12 +1,12 @@
 #!/bin/bash
-# Measures Parakeet v3 live and on a whole recording. Takes an audio file and its script, or
+# Measures Parakeet v2 live and on a whole recording. Takes an audio file and its script, or
 # reads script.txt aloud into a file with `say`. Never opens the microphone.
 set -euo pipefail
 [ $# -eq 0 ] || [ $# -eq 2 ] || { echo "Pass both an audio file and its script, or neither." >&2; exit 2; }
 cd "$(dirname "$0")/../.."
 
 build=.build/SpeechBench
-models=$build/models/parakeet-tdt-0.6b-v3
+models=$build/models/parakeet-tdt-0.6b-v2
 audio=${1:-$build/say.wav}
 script=${2:-Tools/SpeechBench/script.txt}
 
