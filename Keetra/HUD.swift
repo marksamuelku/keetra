@@ -62,7 +62,7 @@ private struct HUDLine: View {
     .background(Color.black.opacity(0.01))
     // The buttons it opens into. VoiceOver has no pointer to open them with.
     .accessibilityRepresentation {
-      HStack {
+      edge.stack(spacing: 0) {
         if model.isRecording {
           StopButton(model: model)
           StarButton(model: model, hasJustStarred: false)
@@ -71,6 +71,8 @@ private struct HUDLine: View {
         }
         ScreenshotButton(model: model)
       }
+      // From a button's 28 pt to the 19 pt of the line, or VoiceOver's frames leave the screen.
+      .scaleEffect(19 / 28, anchor: .topLeading)
     }
   }
 
@@ -88,10 +90,7 @@ private struct HUDCapsule: View {
   let hasJustStarred: Bool
 
   var body: some View {
-    let layout =
-      edge.isVertical
-      ? AnyLayout(VStackLayout(spacing: 3)) : AnyLayout(HStackLayout(spacing: 3))
-    layout {
+    edge.stack(spacing: 3) {
       if model.isRecording {
         StopButton(model: model)
         LevelBars(model: model, count: 5, height: 16).padding(.horizontal, 2)
@@ -110,6 +109,15 @@ private struct HUDCapsule: View {
     .padding(5)
     .background(Color.surfaceCard, in: .capsule)
     .capsuleBorder(.outline)
+  }
+}
+
+extension HUDPosition.Edge {
+  fileprivate func stack(spacing: CGFloat, @ViewBuilder content: () -> some View) -> some View {
+    let layout =
+      isVertical
+      ? AnyLayout(VStackLayout(spacing: spacing)) : AnyLayout(HStackLayout(spacing: spacing))
+    return layout(content)
   }
 }
 
