@@ -92,7 +92,7 @@ struct CaptureList: View {
         Circle().fill(Color.recording).frame(width: 10, height: 10)
         Text("Record").font(.titleText)
         Spacer(minLength: 0)
-        if let keys = hotkeys.keys[.record] {
+        if let keys = hotkeys.workingKeys(of: .record) {
           keys.text.foregroundStyle(Color.onSurfaceMuted)
         }
       }

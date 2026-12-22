@@ -5,6 +5,8 @@ struct ProblemNotice: View {
   let dismiss: () -> Void
   /// Not a flag, because the notice of another correction can take this one's place.
   @State private var copiedText: String?
+  @AppStorage(SettingsView.paneKey) private var settingsPane = SettingsView.Pane.general
+  @Environment(\.openSettings) private var openSettings
 
   var body: some View {
     HStack(alignment: .top, spacing: 16) {
@@ -19,6 +21,14 @@ struct ProblemNotice: View {
           Button("Open \(permission.name) Settings", action: permission.openSettings)
             .buttonStyle(ControlButtonStyle(kind: .primary))
             .padding(.top, 8)
+        }
+        if case .hotkeysTaken = problem {
+          Button("Open Hotkey Settings") {
+            settingsPane = .hotkeys
+            openSettings()
+          }
+          .buttonStyle(ControlButtonStyle(kind: .primary))
+          .padding(.top, 8)
         }
         if case .correctionDropped(_, _, let text) = problem {
           Button(copiedText == text ? "Copied" : "Copy Your Text") {

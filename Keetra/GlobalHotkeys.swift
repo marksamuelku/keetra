@@ -96,15 +96,16 @@ final class GlobalHotkeys {
   }
 
   /// The hotkeys that have keys nothing else uses.
-  var working: [Hotkey] {
-    Hotkey.allCases.filter {
-      keys[$0] != nil && !usedByTheMac.contains($0) && !usedByAnotherApp.contains($0)
-    }
+  var working: [Hotkey] { Hotkey.allCases.filter { workingKeys(of: $0) != nil } }
+
+  /// Nil while the hotkey is cleared, or something else uses its keys.
+  func workingKeys(of hotkey: Hotkey) -> KeyCombination? {
+    usedByTheMac.contains(hotkey) || usedByAnotherApp.contains(hotkey) ? nil : keys[hotkey]
   }
 
-  /// `text` with the hotkey's keys after it, unless it is cleared.
+  /// `text` with the hotkey's keys after it, while they work.
   func tooltip(_ text: String, for hotkey: Hotkey) -> String {
-    keys[hotkey].map { "\(text) (\($0.label))" } ?? text
+    workingKeys(of: hotkey).map { "\(text) (\($0.label))" } ?? text
   }
 
   func press(_ hotkey: Hotkey) {
