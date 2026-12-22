@@ -174,6 +174,7 @@ extension RecordedAudio.Mix {
     let powers = (0..<channelCount).map { block[$0 * channelCount + $0] }
     // A broken sample would otherwise stay in the products and spoil the rest of the recording.
     guard powers.allSatisfy(\.isFinite) else { return }
+    lastPowers = powers
 
     // A block holds too little sound to show how the channels relate, so about 50 ms of earlier
     // sound counts too. It counts for less where it was over 10 times as powerful, because a bang on
@@ -194,19 +195,28 @@ extension RecordedAudio.Mix {
       }
     }
 
-    for row in 0..<channelCount {
-      let power = products[row * channelCount + row]
-      guard power > 0 else { continue }
+    let average = (0..<channelCount).map { products[$0 * channelCount + $0] }
+    for row in 0..<channelCount where average[row] > 0 {
       // 1 for the channel itself, 1 for each equal one and 0 for each unrelated one. A quieter
       // channel with the same sound adds less.
       var shared: Float = 0
       for column in 0..<channelCount {
-        let product = products[row * channelCount + column] / power
-        shared +=
-          product * product * min(power / products[column * channelCount + column], 1)
+        let product = products[row * channelCount + column] / average[row]
+        shared += product * product * min(average[row] / average[column], 1)
       }
       gains[row] = 1 / shared
     }
-    lastPowers = powers
+    // Many quieter copies turn the loudest channel down by more than they add back. It makes up the
+    // difference itself.
+    guard let loudest = average.indices.max(by: { average[$0] < average[$1] }), average[loudest] > 0
+    else { return }
+    var kept: Float = 0
+    for column in 0..<channelCount where average[column] > 0 {
+      let product = products[loudest * channelCount + column]
+      // The product of two tiny powers would round to 0.
+      let correlation = product / average[loudest].squareRoot() / average[column].squareRoot()
+      kept += gains[column] * correlation * abs(product) / average[loudest]
+    }
+    gains[loudest] += max(1 - kept, 0)
   }
 }

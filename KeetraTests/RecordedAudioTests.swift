@@ -108,6 +108,19 @@ struct RecordedAudioTests {
     #expect((0.4..<0.55).contains(peak))
   }
 
+  @Test func oneInputKeepsItsLevelBesideQuieterCopiesOfIt() throws {
+    for _ in 0..<5 {
+      let buffer = try tone(seconds: 0.1, channels: 8, amplitude: 0.25)
+      let close = try tone(seconds: 0.1)
+      try #require(buffer.floatChannelData)[0].update(
+        from: #require(close.floatChannelData)[0], count: Int(close.frameLength))
+      _ = try audio.append(buffer)
+    }
+
+    let peak = try #require(audio.samples.map(abs).max())
+    #expect((0.45..<0.55).contains(peak))
+  }
+
   @Test func speechBeforeABangOnEveryInputKeepsItsLevel() throws {
     for step in 0..<10 {
       let buffer = try tone(seconds: 0.1, channels: 8, amplitude: 0.05)
