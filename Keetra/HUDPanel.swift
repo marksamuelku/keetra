@@ -197,8 +197,8 @@ final class HUDPanel: HUDWindow {
 
   /// Reads the pointer, because the panel also moves and changes its size under one that is still.
   private func updateHover() {
-    // At the last pixel of the screen, the pointer is on the panel's border and not inside it.
-    let isHovered = frame.insetBy(dx: -1, dy: -1).contains(pointer())
+    // Not `contains`: at the top of the screen, the pointer is on the panel's upper border.
+    let isHovered = NSMouseInRect(pointer(), frame, false)
     if isHovered != state.isHovered { state.isHovered = isHovered }
   }
 }

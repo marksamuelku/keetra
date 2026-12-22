@@ -54,6 +54,15 @@ final class HUDPanelTests {
     #expect(!panel.state.isOpen)
   }
 
+  @Test func theHUDClosesBehindAPointerThatLeavesSlowly() async throws {
+    try await hover()
+
+    mouse.location.y = panel.frame.maxY + 0.5
+    panel.mouseExited(with: try event(.mouseMoved))
+
+    #expect(!panel.state.isOpen)
+  }
+
   @Test func aClickPressesTheButtonAndDoesNotMoveTheHUD() async throws {
     try await hover()
     let frame = panel.frame

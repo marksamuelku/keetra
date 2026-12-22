@@ -26,6 +26,8 @@ struct HUD: View {
     .onChange(of: state.model.isTakingScreenshot) { hide(state.model.isTakingScreenshot) }
     // Here and not in the capsule, which would announce the last star each time it opens.
     .task(id: stars) {
+      // A Stop can cut the reset below off.
+      hasJustStarred = false
       guard stars > 0 else { return }
       hasJustStarred = true
       AccessibilityNotification.Announcement("Starred").post()
