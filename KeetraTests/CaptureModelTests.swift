@@ -1465,6 +1465,30 @@ struct CaptureModelTests {
     #expect(try contents(of: copy).contains("transcript.json") == (copied == [final]))
   }
 
+  @Test func correctionsSavedDuringAnExportDoNotMakeItFail() async throws {
+    let (model, capture) = try await modelWithTranscript()
+    let files = capture.folder.appending(path: "files")
+    try FileManager.default.createDirectory(at: files, withIntermediateDirectories: false)
+    for number in 0..<200 { try Data().write(to: files.appending(path: "\(number)")) }
+    let directory = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    let correcting = Task {
+      var number = 0
+      while !Task.isCancelled {
+        number += 1
+        correct(capture, in: model, to: "Fixed \(number).")
+        #expect(model.finishTranscriptEdit())
+        try? await Task.sleep(for: .milliseconds(2))
+      }
+    }
+
+    // One copy in about ten fails when its files change.
+    for _ in 0..<30 { #expect(await model.export(capture, to: directory)) }
+
+    correcting.cancel()
+    await correcting.value
+  }
+
   @Test func aNameIsShownFoundAndCopiedUntilItIsEmptied() async throws {
     let model = try await modelWithOpenCapture()
     #expect(model.addNote("Look at this."))

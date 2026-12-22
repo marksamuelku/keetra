@@ -670,8 +670,19 @@ final class CaptureModel {
           checkDamage(of: capture)
         }
       }
-      try await store.export(capture, to: directory)
-      return true
+      while true {
+        let copied = self.capture(capture.id)
+        do {
+          try await store.export(capture, to: directory)
+          return true
+        } catch {
+          // A change saved during the copy, such as a correction, can make it fail.
+          let current = self.capture(capture.id)
+          guard current?.entries != copied?.entries || current?.name != copied?.name else {
+            throw error
+          }
+        }
+      }
     } catch {
       logger.error("Couldn't export a capture: \(error)")
       problem = .cannotExport(error.localizedDescription)
