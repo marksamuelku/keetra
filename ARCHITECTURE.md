@@ -134,8 +134,8 @@ off stays. Then `capture.md` and, last, `entries.json` are written.
 
 **Unsent notes.** `CaptureModel` holds the text in the composer for each capture. A quit writes it to
 `.note-draft.txt` in the capture's folder, also when Finder renamed that folder since the last Stop.
-Adding the note deletes the file at once, and clearing the text deletes it at the next quit. A crash loses
-what was typed since the launch.
+Adding the note deletes the file at once, and clearing the text deletes it at the next quit. Move to Trash
+writes it first, so Put Back in Finder returns the note too. A crash loses what was typed since the launch.
 
 **Silent microphone.** When a recording's first 10 seconds have no sound above -80 dB, a notice names the
 input. The first sound above that removes it. The input levels can't tell: they are 0 below -50 dB, and so

@@ -1849,6 +1849,23 @@ struct CaptureModelTests {
     #expect(model.drafts == ["Renamed": "Renamed."])
   }
 
+  @Test func anUnsentNoteComesBackWithACaptureFromTheTrash() async throws {
+    let (typed, cleared) = try finishedCaptures()
+    try store.saveDraft("Cleared.", of: cleared)
+    let model = model(FakeRecognizer())
+    await model.load()
+    model.drafts = [typed.id: "Not sent.", cleared.id: ""]
+
+    for capture in [typed, cleared] {
+      let trashed = try #require(await model.moveToTrash(capture.id))
+      try FileManager.default.moveItem(at: trashed, to: capture.folder)
+    }
+
+    let next = self.model(FakeRecognizer())
+    await next.load()
+    #expect(next.drafts == [typed.id: "Not sent."])
+  }
+
   @Test func everyCopyOfACaptureHoldsItsEntriesInTimeOrder() async throws {
     let model = model(FakeRecognizer(failingPasses: 1), microphone: FakeMicrophone())
     await model.load()

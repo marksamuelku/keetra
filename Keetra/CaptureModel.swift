@@ -842,7 +842,8 @@ final class CaptureModel {
     problem = nil
     // A folder that moves during a copy cuts that copy off.
     while runningExports > 0 || isCopyingFiles { try? await Task.sleep(for: .milliseconds(100)) }
-    guard let capture = captures.first(where: { $0.id == id }) else { return nil }
+    guard var capture = captures.first(where: { $0.id == id }) else { return nil }
+    capture.draft = drafts[id, default: ""]
     let trashed: URL?
     do {
       trashed = try store.moveToTrash(capture)

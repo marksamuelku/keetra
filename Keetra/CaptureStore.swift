@@ -197,9 +197,10 @@ struct CaptureStore: Sendable {
     try FileManager.default.attributesOfItem(atPath: folder.path)[.systemFileNumber] as? Int
   }
 
-  /// Returns where the capture's folder is now.
+  /// Returns where the capture's folder is now. Its unsent note goes along, for a Put Back in Finder.
   func moveToTrash(_ capture: Capture) throws -> URL? {
     try checkSameFolder(of: capture)
+    try saveDraft(capture.draft, of: capture)
     var trashed: NSURL?
     try FileManager.default.trashItem(at: capture.folder, resultingItemURL: &trashed)
     return trashed as URL?
