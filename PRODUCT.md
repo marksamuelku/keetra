@@ -37,15 +37,24 @@ The v1 scope. Nothing here is built yet unless `ARCHITECTURE.md` lists it.
 - Start and stop a capture from any app with a global hotkey, or from the HUD: a thin line at the edge
   of the screen that opens into a few buttons under the pointer. It can be dragged to any edge, stays
   there, and turns raspberry while recording.
-- Ask before closing the window or quitting loses audio that isn't transcribed yet: during a
-  recording, and after it until its final pass is done or the capture is deleted. The text so far is
-  kept either way. Installing an update asks the same.
+- Answer in the HUD, so a person never has to open Keetra: that the microphone is starting or recording,
+  that a star or a screenshot was added and to which capture, and why a hotkey did nothing. After Stop
+  it follows the final transcript and then offers to copy the capture. Keetra never copies by itself.
+- Copy a capture before its final transcript is done. The button then says "Copy text so far".
+- Say so when the microphone sends only silence for the first 10 seconds of a recording, name it, and
+  open Sound settings. The recording goes on. A finished capture without speech says what to check.
+- Keep running when the main window is closed, with the hotkeys, the HUD and a recording. The Dock icon
+  and the HUD's Show open the window again. ⌘Q, the Dock's Quit and a log out quit Keetra.
+- Ask before quitting loses audio that isn't transcribed yet: during a recording, and after it until
+  its final pass is done or the capture is deleted. The text so far is kept either way. Installing an
+  update asks the same.
 - Record the microphone and transcribe it on the Mac with Parakeet, in English only. While recording,
   text appears in short chunks, a little behind the voice. When recording stops, a final pass over the
   whole recording replaces the chunks with a cleaner transcript.
 - Record before the speech model has finished downloading: the audio waits in memory, and the
   transcript is filled in once the model is ready. Quitting before that loses the audio.
-- Take region screenshots, drop in files, and type or paste notes during or after a recording.
+- Take region screenshots, drop in files, and type or paste notes during or after a recording. A note
+  that isn't added yet stays with the capture it was typed in, also after a quit.
 - Star a moment to mark it as important.
 - See everything in one timeline, in time order.
 - Recognise a capture in the list by its first sentence and a line of what follows. Both are only for
@@ -54,6 +63,7 @@ The v1 scope. Nothing here is built yet unless `ARCHITECTURE.md` lists it.
   and copies and exports have it as their title. An empty name brings the first sentence back.
 - Open an earlier capture during a recording, and go back to the recording from its row at the top of
   the list. Notes, files, screenshots and stars still go to the recording.
+- Open on the newest capture.
 - Show a capture with a damaged file in the list, say what is wrong with it, and change nothing
   in it.
 - Delete a capture from its row's menu. After a confirmation its whole folder goes to the macOS Trash.

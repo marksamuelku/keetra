@@ -169,7 +169,7 @@ graphics against their actual backgrounds. Keep the macOS keyboard focus indicat
   download, with “Try again”. With neither, the foot and its divider go away.
 - In the detail pane, inset the header and composer by about 34 pt. A saved capture shows its
   heading above the date, time and known duration. Export folder is secondary. Copy as Markdown
-  is the filled primary action. Stack actions below the heading when needed. A live capture
+  is the filled primary action, and reads “Copy text so far” until the final transcript is done. Stack actions below the heading when needed. A live capture
   shows “Recording” and its start time in place of the saved heading and actions.
 - Separate the heading from the entries with a hairline. At default size, inset entries 52 pt,
   leave 16 pt between them and reserve 64 pt on the left for timestamps. Cap transcript lines
@@ -215,16 +215,32 @@ Both show "Paper stack": a voice note with three level bars, on top of another p
   `recording` and its opacity pulses slowly. Reduce Motion stops the pulse. The pointer has at least
   19 pt across the line to land on.
 - **HUD, open:** hovering or clicking the line opens a small capsule in its place, about 38 pt thick.
-  It closes when the pointer leaves. Idle, it holds Record and Screenshot. While recording, it holds
-  Stop, levels, the timer, a divider, Star and Screenshot. The buttons are icons with tooltips, which
-  name the configured hotkey. The latest transcript text shows in a small panel beside the capsule,
+  It closes when the pointer leaves, unless a message is beside it. Idle, it holds Record and
+  Screenshot. While recording, it holds Stop, levels, the timer, a divider, Star and Screenshot. The
+  buttons are icons with tooltips, which name the configured hotkey while it works. The latest transcript text shows in a small panel beside the capsule,
   on the side away from the screen's edge, and only while the capsule is open. In the vertical capsule
   the timer is 11 pt, and the seconds of an hour-long time go on a second line.
 - **HUD, position:** the person drags the line or the capsule. On release it moves to the nearest edge
   of that display. It is vertical at the left and right edges, and horizontal at the top and bottom.
   It keeps its edge and its place along it on every display and after a relaunch. It starts at the
-  bottom centre. A problem opens the HUD and shows on a separate line beside it, until it is dismissed.
-  Keep the HUD out of screenshots.
+  bottom centre. Keep the HUD and its messages out of screenshots.
+- **HUD, messages:** each opens the capsule and shows beside it in a capsule of its own: a symbol, one
+  line in `title`, then its buttons. VoiceOver announces each one, and none takes the focus.
+  - What happened, for 2 seconds, without buttons: "Recording", "Starred", "Screenshot added". Without a
+    recording, a screenshot names its capture: "Screenshot added to “Checkout bug”", with at most 40
+    characters of the heading. A hotkey that can't act says why, such as "Start recording to star a
+    moment".
+  - The microphone starting: a spinner and "Starting the microphone…".
+  - After Stop: a spinner and the pending banner's text, with "Copy text so far" once there is text. Then
+    a check mark and "Your transcript is ready", with "Copy as Markdown", which reads "Copied" for 2
+    seconds. Without speech, an info symbol and "Keetra heard no words in this recording". After a
+    failure, a warning triangle, and "Show" opens the capture. It closes on the X, when a recording
+    starts, or 10 seconds after the transcript is done, counted from when the pointer leaves it.
+  - A problem: a warning triangle, an `outline-strong` border, and "Show", until it is dismissed.
+- **Silent microphone:** "No sound from “MacBook Pro Microphone”" with "Open Sound Settings" as its
+  `button-primary`, in the window and on the HUD. It goes away once sound arrives.
+- **Hotkeys taken:** the notice has "Open Hotkey Settings" as its `button-primary`. The Record button and
+  the tooltips leave out a hotkey that doesn't work.
 - **Capture row:** a one-line heading, one line of preview when available, then start time,
   duration and a star if any entry is starred. Show the first screenshot at up to 44 pt wide on
   the right. Prefer about 79 pt per full row. Use a filled selection without a coloured left edge.
@@ -241,12 +257,16 @@ Both show "Paper stack": a voice note with three level bars, on top of another p
   returns to the live timeline. A saved capture can still be viewed while recording. Additions
   continue to go to the recording. Replace the live row with the saved result when available.
 - **Composer, idle:** put “Type or paste a note” above Screenshot and Add files inside one panel.
-  The trailing microphone starts a new capture. With a nonblank draft it becomes Add note.
+  The trailing microphone starts a new capture. With a nonblank draft it becomes Add note. The draft
+  belongs to its capture: another capture shows its own, and a draft is still there after the window
+  closes and after a quit.
 - **Composer, recording:** Stop, levels and elapsed time lead. Star, Screenshot, Add files and
   Text follow. Text opens the note field above the controls. Keep the draft through Stop.
 - **Damaged capture:** its row says "Damaged" with a warning triangle in place of the length. Opened,
   a bordered `lg` card on `surface` above the timeline says which file can't be read and what to do,
   with "Show in Finder". There is no composer, and the transcript text can't be edited.
+- **Capture without speech:** in place of the transcript, "Keetra heard no words in this recording" and
+  what to check in Sound settings. When a quit came before the transcript was made, it says that.
 - **Closed correction:** when a capture turns out to be damaged or gone, its open correction closes and
   the notice "Your correction wasn't saved" says where it was. Its `button-primary`, "Copy Your Text",
   copies what the person typed and then reads "Copied". On the HUD this notice has only "Show" and no
@@ -282,8 +302,7 @@ Both show "Paper stack": a voice note with three level bars, on top of another p
     While dragging: "Now drop it here" over "Then confirm with Touch ID or your password."
   - The tile's tooltip and accessibility label: "Drag Keetra into System Settings".
   - An icon-only Close button (tooltip "Close").
-  - It closes on the grant (bringing Keetra back to the front), on Close, with the main window, or
-    after 5 minutes.
+  - It closes on the grant (bringing Keetra back to the front), on Close, or after 5 minutes.
 - **Settings:** the `Settings` scene, 560 pt wide, with a grouped `Form` on `surface-card`. The form
   draws its own rows, a shade off that colour. A row has a name, at most one line under it, and its
   control at the trailing end. A problem gets its own row below, with a warning triangle and the
@@ -312,10 +331,8 @@ Both show "Paper stack": a voice note with three level bars, on top of another p
     of the recording, and then of its final transcript. Under it, in `body-sm`: "What you paste into an
     agent goes to that agent's provider."
   - Before Try It, the HUD's Record is off until the model is ready, and its tooltip says so.
-- **Quit question:** the main window asks in a system dialog. While that window is on another Space, has a
-  file panel open, or isn't open yet because the Welcome window of a first launch is, a
-  400 pt wide panel on `surface-card` asks the same, over full-screen apps too: the question in `title`,
-  what is lost in `body-sm`, then the quit button and "Cancel", which is the primary one. Return and Escape cancel.
+- **Quit question:** a 400 pt wide panel on `surface-card`, with or without a main window, and over
+  full-screen apps too: the question in `title`, what is lost in `body-sm`, then the quit button and "Cancel", which is the primary one. Return and Escape cancel.
   When the last transcript finishes, the question closes by itself and Keetra stays open.
 - **Hotkey recorder:** a capsule with the `button-record` colours at the trailing end of the row.
   It shows the keys in system mono, or "Record hotkey" when there are none. A click turns it
