@@ -1,0 +1,11 @@
+{
+  "title": "Keetra",
+  "icon": ".build/Release/Build/Products/Release/Keetra.app/Contents/Resources/AppIcon.icns",
+  "background": "design/dmg/background.png",
+  "icon-size": 128,
+  "window": { "position": { "x": 200, "y": 340 }, "size": { "width": 660, "height": 432 } },
+  "contents": [
+    { "x": 180, "y": 184, "type": "file", "path": ".build/Release/Build/Products/Release/Keetra.app" },
+    { "x": 480, "y": 184, "type": "link", "path": "/Applications" }
+  ]
+}
