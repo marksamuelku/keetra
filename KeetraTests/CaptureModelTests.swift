@@ -1622,7 +1622,9 @@ struct CaptureModelTests {
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
 
     async let isExported = model.export(capture, to: directory)
-    await Task.yield()
+    while try contents(of: directory).isEmpty {
+      try await Task.sleep(for: .milliseconds(1))
+    }
     let trashed = try #require(await model.moveToTrash(capture.id))
     defer { try? FileManager.default.removeItem(at: trashed) }
 
