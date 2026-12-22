@@ -315,6 +315,35 @@ struct CaptureStoreTests {
     #expect(try String(contentsOf: markdown, encoding: .utf8).contains("Fixed."))
   }
 
+  @Test func aChainOfRenamesGivesEachCaptureItsOwnFolder() throws {
+    let captures = try (0..<4).map {
+      try store.create(startedAt: startedAt.addingTimeInterval(Double($0) * 60))
+    }
+    // The last one keeps its folder.
+    for (index, name) in [(2, "Interview"), (1, captures[2].id), (0, captures[1].id)] {
+      try FileManager.default.moveItem(
+        at: captures[index].folder, to: store.root.appending(path: name))
+    }
+
+    let folders = try store.currentFolders(
+      of: captures, waiting: [captures[1].id, captures[2].id, captures[3].id])
+
+    #expect(
+      captures.map { folders[$0.id]?.lastPathComponent }
+        == [captures[1].id, captures[2].id, "Interview", captures[3].id])
+  }
+
+  @Test func aNewCaptureWithADeletedOnesFileNumberIsNotTakenForIt() throws {
+    var deleted = try store.create(startedAt: startedAt)
+    try FileManager.default.removeItem(at: deleted.folder)
+    let recorded = try store.create(startedAt: startedAt.addingTimeInterval(60))
+    deleted.place = recorded.place
+
+    let folders = try store.currentFolders(of: [deleted, recorded], waiting: [recorded.id])
+
+    #expect(folders.mapValues(\.lastPathComponent) == [recorded.id: recorded.id])
+  }
+
   @Test func anotherCaptureUnderTheSameNameKeepsItsText() async throws {
     var capture = try store.create(startedAt: startedAt)
     capture.entries = try store.saveTranscript(
@@ -336,6 +365,13 @@ struct CaptureStoreTests {
     #expect(throws: CaptureStore.OtherCapture.self) { try store.finish(capture, duration: 1) }
     #expect(throws: CaptureStore.OtherCapture.self) { try store.saveChunks([], to: capture) }
     #expect(throws: CaptureStore.OtherCapture.self) { try store.saveTranscript([], to: capture) }
+    let file = try source("plan.txt", "one")
+    await #expect(throws: CaptureStore.OtherCapture.self) {
+      try await store.copyFile(file, into: capture)
+    }
+    #expect(throws: CaptureStore.OtherCapture.self) {
+      try store.copyScreenshot(file, into: capture)
+    }
 
     #expect(try contents(of: capture) == before)
   }

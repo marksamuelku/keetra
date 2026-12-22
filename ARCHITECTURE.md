@@ -169,6 +169,10 @@ person dismisses it, it stays away for that capture. Quitting still asks.
 
 **Renamed folders.** Stop looks for the folders of the listed captures. One that was renamed in Finder
 is found by its file number and listed under its new name, and one that was deleted leaves the list.
+A capture that waits for its final pass keeps its old name, so that the folder can be renamed back. When
+another capture's folder has that name, it moves to its own folder's new name instead, and its pass
+runs again. Until the next Stop, nothing is written to a folder that now holds another capture, and a
+notice asks for the old names, also when that stops a final pass.
 
 **Correcting.** Once the final pass is done, a person can change a transcript entry's text. The new
 text replaces that entry's text in `entries.json`, and `capture.md` is written again; the time stays.

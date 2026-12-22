@@ -118,27 +118,78 @@ struct CaptureStore: Sendable {
     return damaged
   }
 
-  func folderNames() throws -> Set<String> {
+  private func folderNames() throws -> Set<String> {
     try Set(FileManager.default.contentsOfDirectory(atPath: root.path))
   }
 
+  /// Throws when the folder now holds another capture.
   func place(of capture: Capture) throws -> Place {
-    try Place(root: fileNumber(of: root), folder: fileNumber(of: capture.folder))
+    try checkFolder(of: capture)
+    return try Place(root: fileNumber(of: root), folder: fileNumber(of: capture.folder))
   }
 
   /// Whether the capture's folder left the captures folder it was in at `place`. False when it was only
   /// renamed, or when that captures folder itself is away. Throws when the captures folder can't be
   /// read, such as on a drive that is ejected.
   func isDeleted(_ capture: Capture, lastAt place: Place) throws -> Bool {
-    let names = try folderNames()
-    guard !names.contains(capture.id), try fileNumber(of: root) == place.root else { return false }
-    return try folder(at: place) == nil
+    let folders = try foldersByNumber()
+    guard try fileNumber(of: root) == place.root, !holds(capture, in: folders.values) else {
+      return false
+    }
+    return !folders.keys.contains { $0 == place.folder }
   }
 
-  /// The folder that was at `place`, under the name it has now. Nil once it left the captures folder.
-  func folder(at place: Place) throws -> URL? {
-    try folderNames().map { root.appending(path: $0) }
-      .first { try fileNumber(of: $0) == place.folder }
+  /// The folder that each capture has now, by the capture's old ID. Follows folders that were renamed,
+  /// and leaves out captures whose folder is gone. A capture in `waiting` keeps its old folder, also when
+  /// that is gone, until another capture's folder takes the name. No two captures get the same folder.
+  func currentFolders(of captures: [Capture], waiting: Set<Capture.ID>) throws -> [Capture.ID: URL]
+  {
+    let numbered = try foldersByNumber()
+    var found: [Capture.ID: URL] = [:]
+    for capture in captures {
+      guard let number = capture.place?.folder, let folder = numbered[number] else { continue }
+      var moved = capture
+      moved.folder = folder
+      // Some drives give a deleted folder's number to a new one.
+      if moved.id == capture.id || (try? checkFolder(of: moved)) != nil {
+        found[capture.id] = folder
+      }
+    }
+    // A folder restored from a backup has another number.
+    let followed = Set(found.values.map(\.lastPathComponent))
+    for capture in captures where found[capture.id] == nil && !followed.contains(capture.id) {
+      if holds(capture, in: numbered.values) { found[capture.id] = capture.folder }
+    }
+
+    var folders = found.filter { !waiting.contains($0.key) }
+    var staying = waiting
+    // One that has to move can take the name of the next.
+    while let taken = folders.values.map(\.lastPathComponent)
+      .first(where: { staying.contains($0) && found[$0] != nil })
+    {
+      staying.remove(taken)
+      folders[taken] = found[taken]
+    }
+    // The rest have no folder to move to, and their text can be only in memory.
+    folders = folders.filter { !staying.contains($0.value.lastPathComponent) }
+    for capture in captures where staying.contains(capture.id) {
+      folders[capture.id] = capture.folder
+    }
+    return folders
+  }
+
+  private func holds(_ capture: Capture, in folders: some Sequence<URL>) -> Bool {
+    folders.contains { $0.lastPathComponent == capture.id }
+      && (try? checkFolder(of: capture)) != nil
+  }
+
+  private func foldersByNumber() throws -> [Int: URL] {
+    var folders: [Int: URL] = [:]
+    for name in try folderNames() {
+      let folder = root.appending(path: name)
+      if let number = try fileNumber(of: folder) { folders[number] = folder }
+    }
+    return folders
   }
 
   private func fileNumber(of folder: URL) throws -> Int? {
@@ -251,6 +302,7 @@ struct CaptureStore: Sendable {
 
   /// Copies a file into the capture's folder. `add` then puts it in the timeline.
   func copyFile(_ file: URL, into capture: Capture) async throws -> Entry.Content {
+    try checkFolder(of: capture)
     let copy = try copyWhole(file, into: subfolder(filesFolder(in: capture.folder)))
     let size = try copy.resourceValues(forKeys: [.fileSizeKey]).fileSize
     return .file(path: "files/\(copy.lastPathComponent)", size: size.map(Int64.init))
@@ -258,6 +310,7 @@ struct CaptureStore: Sendable {
 
   /// Copies an image into the capture's `screenshots/`. `add` then puts it in the timeline.
   func copyScreenshot(_ image: URL, into capture: Capture) throws -> Entry.Content {
+    try checkFolder(of: capture)
     let copy = try copyWhole(image, into: subfolder(capture.folder.appending(path: "screenshots")))
     return .screenshot(path: "screenshots/\(copy.lastPathComponent)")
   }
