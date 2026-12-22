@@ -46,7 +46,7 @@ struct ScreenshotViewer: View {
   var body: some View {
     VStack(spacing: 0) {
       HStack(spacing: 8) {
-        Text("Screenshot \(index + 1) of \(screenshots.count)").font(.titleText)
+        Text(Self.title(index: index, count: screenshots.count)).font(.titleText)
         Spacer()
         if screenshots.count > 1 {
           Button("Previous screenshot", systemImage: "chevron.left") { show(index - 1) }
@@ -149,7 +149,7 @@ struct ScreenshotViewer: View {
         .onGeometryChange(for: CGSize.self, of: \.size) { fittedSize = $0 }
         .scaleEffect(liveZoom)
         .offset(pan(by: drag, at: liveZoom))
-        .accessibilityLabel("Screenshot \(index + 1) of \(screenshots.count)")
+        .accessibilityLabel(Self.title(index: index, count: screenshots.count))
     case .unreadable:
       VStack(spacing: 8) {
         Text("This screenshot can't be shown").font(.titleText)
@@ -161,6 +161,11 @@ struct ScreenshotViewer: View {
     case .loading:
       ProgressView()
     }
+  }
+
+  /// The count is 0 while Stop saves the capture.
+  static func title(index: Int, count: Int) -> String {
+    count == 0 ? "Screenshot \(index + 1)" : "Screenshot \(index + 1) of \(count)"
   }
 
   private static let maxZoom: CGFloat = 8

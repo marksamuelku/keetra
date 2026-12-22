@@ -82,9 +82,13 @@ struct Notices {
   mutating func forgetDroppedCorrections() { droppedCorrections = [] }
 
   /// Puts the notice in front of any other. Does nothing more for a capture that already has one, so
-  /// one that was dismissed stays away.
+  /// one that was dismissed stays away, unless a swap of folder names is what fails now: only the notice
+  /// says how to end that.
   mutating func showUnsaved(_ id: Capture.ID, _ failure: CaptureModel.SaveFailure) {
     if let index = unsavedCaptures.firstIndex(where: { $0.id == id }) {
+      if failure == .otherCapture, unsavedCaptures[index].failure != failure {
+        unsavedCaptures[index].isDismissed = false
+      }
       unsavedCaptures[index].failure = failure
       return
     }

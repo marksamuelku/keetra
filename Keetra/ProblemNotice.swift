@@ -144,7 +144,10 @@ extension CaptureModel.Problem {
       rename the capture again.
       """
     case .cannotRename(.cannotWrite):
-      "Check that your disk has free space, then rename the capture again."
+      """
+      Check that your disk has free space, then rename the capture again. The name you typed is still \
+      there.
+      """
     case .cannotMoveToTrash(let reason): "\(reason) It is still in your list."
     case .permissionRefused(.screenRecording):
       """

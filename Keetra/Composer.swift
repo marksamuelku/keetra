@@ -5,7 +5,6 @@ struct Composer: View {
   /// Held by the parent, so text that isn't added yet survives the switch from recording to saved.
   @Binding var draft: String
   @Environment(GlobalHotkeys.self) private var hotkeys
-  @State private var isChoosingFiles = false
   @State private var isWritingWhileRecording = false
   @State private var selection: TextSelection?
   @FocusState private var isFieldFocused: Bool
@@ -20,7 +19,7 @@ struct Composer: View {
         .padding(.horizontal, 8)
       }
       if showsField { field }
-      if isRecording {
+      if model.isRecording {
         ViewThatFits(in: .horizontal) {
           HStack(spacing: 16) {
             RecordingControls(model: model)
@@ -54,19 +53,9 @@ struct Composer: View {
         hasFocus ? Color(nsColor: .keyboardFocusIndicatorColor) : Color.outline,
         lineWidth: hasFocus ? 3 : 1)
     }
-    .fileImporter(
-      isPresented: $isChoosingFiles, allowedContentTypes: [.item], allowsMultipleSelection: true
-    ) { result in
-      if case .success(let files) = result { Task { await model.addFiles(files) } }
-    }
-    .fileDialogConfirmationLabel("Add")
   }
 
-  private var isRecording: Bool {
-    if case .recording = model.phase { true } else { false }
-  }
-
-  private var showsField: Bool { !isRecording || isWritingWhileRecording }
+  private var showsField: Bool { !model.isRecording || isWritingWhileRecording }
 
   private var isDraftBlank: Bool {
     draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -74,7 +63,7 @@ struct Composer: View {
 
   private var actions: some View {
     HStack(spacing: 4) {
-      if isRecording {
+      if model.isRecording {
         Button("Star", systemImage: "star") { model.star() }
           .help(hotkeys.tooltip("Star this moment", for: .star))
       }
@@ -83,8 +72,16 @@ struct Composer: View {
       }
       .disabled(model.isTakingScreenshot)
       .help(hotkeys.tooltip("Take a screenshot", for: .screenshot))
-      Button("Add files", systemImage: "paperclip") { isChoosingFiles = true }
-      if isRecording { Button("Text", systemImage: "text.alignleft", action: write) }
+      Button("Add files", systemImage: "paperclip") {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = true
+        panel.prompt = "Add"
+        Task {
+          let files = await model.choose(in: panel)
+          if !files.isEmpty { await model.addFiles(files) }
+        }
+      }
+      if model.isRecording { Button("Text", systemImage: "text.alignleft", action: write) }
     }
     .buttonStyle(ControlButtonStyle(kind: .toolbar))
     .fixedSize()
@@ -121,10 +118,10 @@ struct Composer: View {
       .lineLimit(1...8)
       .focused($isFieldFocused)
       .onSubmit(addNote)
-      .onExitCommand(perform: isRecording ? { isWritingWhileRecording = false } : nil)
+      .onExitCommand(perform: model.isRecording ? { isWritingWhileRecording = false } : nil)
       // In recording, as high as Add note beside it.
-      .padding(.vertical, isRecording ? 7 : 4)
-      if isRecording { addButton }
+      .padding(.vertical, model.isRecording ? 7 : 4)
+      if model.isRecording { addButton }
     }
     .padding(.horizontal, 8)
   }

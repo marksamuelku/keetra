@@ -18,7 +18,7 @@ The sections below say what is planned; the ticket that builds a part moves it i
 
 | Part | Where | Owns |
 |---|---|---|
-| App | `Keetra/KeetraApp.swift`, `Keetra/MainView.swift` and the views it holds, `Keetra/QuitQuestion.swift` | The entry point, the two-pane window, and the question before a quit loses audio or text |
+| App | `Keetra/KeetraApp.swift`, `Keetra/MainView.swift` and the views it holds, `Keetra/FilePanel.swift`, `Keetra/QuitQuestion.swift`, `Keetra/AlertCancelButton.swift` | The entry point, the two-pane window, the file panels of Add files and Export folder, the question before a quit loses audio or text, and the Cancel button of the alerts that ask first |
 | Theme | `Keetra/Theme.swift`, `Keetra/Fonts/` | `DESIGN.md`'s colour and type tokens, button styles, and the bundled Geist Sans and Geist Mono, release 1.10.0 of `vercel/geist-font` (OFL) |
 | Capture model | `Keetra/CaptureModel.swift` | What the window shows: the recording's state, the list and the selection |
 | Notices | `Keetra/Notices.swift`, `Keetra/ProblemNotice.swift` | Which notice shows, which ones wait behind it and what dismissing removes, and the notice's text and buttons |
@@ -102,8 +102,8 @@ none, the captures folder isn't unreadable, and `welcomeCompleted` isn't set, on
 opens. The main window opens when it closes, and a recording goes on. Until then a quit that would lose
 a recording is asked about in the panel of `QuitQuestion.swift`, for a log out too. Quitting from the
 Welcome window doesn't complete it, because macOS can quit and reopen Keetra after a Screen Recording
-grant. When Help opened it, a quit confirmed in the main window's dialog does, because SwiftUI closes the
-windows first.
+grant. Nor does closing the main window, which closes the Welcome window and quits, or a quit confirmed in
+the main window's dialog while Help has the Welcome window open.
 
 **Recording.** Record starts the microphone, and creates the folder and `capture.json` once the first
 audio has arrived, so a quit before that leaves nothing. The microphone's buffers are converted to
@@ -177,7 +177,9 @@ the folder of a finished capture has that name, the waiting one moves to its own
 instead, and its pass runs again. When the folder that took the name belongs to another capture that
 also waits, both keep their old names until the folders are renamed back. Until the next Stop, nothing
 is written to a folder that now holds another capture, and a notice asks for the old names, also when
-that stops a final pass.
+that stops a final pass. The start in `capture.json` tells the captures apart. When it can't be read, Move
+to Trash and Export folder refuse a folder with another file number. A save goes on, because a folder
+restored from a backup has another number too.
 
 **Correcting.** Once the final pass is done, a person can change a transcript entry's text. The new
 text replaces that entry's text in `entries.json`, and `capture.md` is written again; the time stays.
@@ -200,7 +202,8 @@ another change is saved during the copy and makes it fail, the copy starts again
 
 **Renaming.** The name goes into `capture.json`, and `capture.md` is written again with the name as its
 title. The folder's own name, `entries.json` and `transcript.json` keep their content. The open name
-field is held in `CaptureModel`, like a correction, so a click elsewhere and a quit can save it.
+field is held in `CaptureModel`, like a correction, so a click elsewhere and a quit can save it. A name
+that can't be saved is kept in memory, and is in the field the next time it opens.
 
 **Deleting.** The capture's folder is moved to the Trash in one step, once no export or file copy runs,
 because a folder that moves would cut the copy off. Then its open correction is dropped without saving,
@@ -219,8 +222,10 @@ person cancels, the update waits and is installed after the next quit, and Keetr
 (`docs/decisions/0016-releases-follow-slashie.md`).
 
 **The quit question.** The main window asks through SwiftUI's own dialog. SwiftUI skips it while the
-window is on another Space, and there is none before a first launch's Welcome window has closed. Then the
-app delegate asks the same in a panel. When nothing is at risk any more, both close unanswered: a quit the
+window is on another Space, and there is none before a first launch's Welcome window has closed. Over the
+file panel of Add files or Export folder it can't open, so the window doesn't ask then. Each time, the
+app delegate asks the same in a panel, for a log out too unless Keetra is hidden. The file panels are AppKit's, not SwiftUI's `fileImporter`: that
+one closes when a recording starts or stops, and still counts as open. When nothing is at risk any more, both close unanswered: a quit the
 person asked for is cancelled, and a log out goes on.
 
 **Search.** Every time the list changes, the index is brought in line with it: only the captures

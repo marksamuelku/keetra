@@ -43,6 +43,6 @@ enum Permission {
   /// The Microphone list takes no dropped apps, so only Screen Recording gets the helper.
   @MainActor func openSettings() {
     NSWorkspace.shared.open(settingsURL)
-    if self == .screenRecording { PermissionHelper.show() }
+    if self == .screenRecording { PermissionHelper.show() } else { PermissionHelper.dismiss() }
   }
 }

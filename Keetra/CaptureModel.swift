@@ -142,6 +142,11 @@ final class CaptureModel {
   var nameDraft = ""
   /// What the name field opened with. The automatic heading can change while it is open.
   @ObservationIgnored private var openedName = ""
+  /// The names that couldn't be saved, for the next time the person opens the field.
+  @ObservationIgnored private var unsavedNames: [Capture.ID: String] = [:]
+  /// The quit dialog can't open over a file panel, and AppKit would ignore every later quit while the
+  /// first one waits for it. So the app delegate asks then.
+  var isFilePanelOpen = false
   /// The person chose to keep an unsaved correction after the quit dialog. SwiftUI closes the window
   /// after that dialog all the same, and by then the correction can be saved.
   @ObservationIgnored var isQuitCancelled = false
@@ -396,6 +401,9 @@ final class CaptureModel {
     // Before the selection, which saves the open correction when it changes.
     list(listed, newIDs: newIDs)
     renaming = renaming.flatMap { newIDs[$0] }
+    unsavedNames = unsavedNames.reduce(into: [:]) { names, name in
+      if let id = newIDs[name.key] { names[id] = name.value }
+    }
     if let open = selection, newIDs[open] != open { selection = newIDs[open] }
     for index in moved { checkDamage(of: pending[index].capture) }
   }
@@ -605,7 +613,12 @@ final class CaptureModel {
   }
 
   func addFiles(_ files: [URL]) async {
-    guard let capture = additionTarget else { return }
+    guard let capture = additionTarget else {
+      // The file panel stays open while a recording starts or Stop saves, and no capture is open then.
+      problem = .cannotAddFiles(
+        files.map { "“\($0.lastPathComponent)” couldn't be added, because no capture was open." })
+      return
+    }
     // The failures of a batch that ran alongside one still copying stay in the notice.
     if case .cannotAddFiles = notices.latest, isCopyingFiles {} else { problem = nil }
     finishTranscriptEdit()
@@ -744,18 +757,23 @@ final class CaptureModel {
   /// Opens the capture's heading for editing.
   func startRename(of capture: Capture) {
     finishRename()
-    nameDraft = capture.name ?? capture.excerpt.heading
-    openedName = nameDraft
+    openedName = capture.name ?? capture.excerpt.heading
+    nameDraft = unsavedNames[capture.id] ?? openedName
     renaming = capture.id
   }
 
-  func cancelRename() { renaming = nil }
+  func cancelRename() {
+    if let renaming { unsavedNames[renaming] = nil }
+    renaming = nil
+    // It says that the typed name is still there.
+    if unsavedNames.isEmpty, case .cannotRename = notices.latest { notices.latest = nil }
+  }
 
   /// Saves the open name. An empty one brings back the automatic heading. Does nothing for a heading
   /// left as it was: only a name the person typed is saved.
   func finishRename() {
     guard let id = renaming else { return }
-    renaming = nil
+    cancelRename()
     guard nameDraft != openedName, let index = captures.firstIndex(where: { $0.id == id })
     else { return }
     let name = Capture.name(from: nameDraft)
@@ -770,6 +788,7 @@ final class CaptureModel {
       if let waiting { pending[waiting].capture.name = name }
     } catch {
       logger.error("Couldn't rename a capture: \(error)")
+      unsavedNames[id] = nameDraft
       let isDamaged = !store.damagedFiles(in: captures[index].folder).isEmpty
       problem = .cannotRename(isDamaged ? .damagedFile : SaveFailure(error))
     }

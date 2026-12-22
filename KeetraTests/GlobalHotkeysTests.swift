@@ -33,9 +33,22 @@ struct GlobalHotkeysTests {
     #expect(relaunched.keys[.star] == nil)
   }
 
+  @Test(arguments: [
+    (kVK_Help, "\u{5}", "Help"), (110, "\u{10}", "Key 110"), (kVK_ANSI_T, "Б", "Б"),
+  ])
+  func aSavedKeyThatDrawsNothingGetsAName(keyCode: Int, saved: String, name: String) throws {
+    let keys = KeyCombination(keyCode: keyCode, modifiers: controlKey | optionKey, key: saved)
+    defaults.set(try JSONEncoder().encode(keys), forKey: "hotkey.record")
+
+    #expect(GlobalHotkeys(defaults: defaults).keys[.record]?.label == "⌃⌥\(name)")
+  }
+
   @Test func aClearedHotkeyIsNotWorking() {
     let hotkeys = GlobalHotkeys(defaults: defaults)
     defer { clear(hotkeys) }
+    // The Mac's own shortcuts can use the default ones.
+    #expect(hotkeys.set(first, for: .record) == nil)
+    #expect(hotkeys.set(second, for: .screenshot) == nil)
 
     #expect(hotkeys.set(nil, for: .star) == nil)
 

@@ -28,6 +28,11 @@ struct ScreenshotViewerTests {
     #expect(ScreenshotViewer.clampedPan(pan, picture: picture, area: area) == expected)
   }
 
+  @Test(arguments: [(3, "Screenshot 2 of 3"), (0, "Screenshot 2")])
+  func titleLeavesOutACountThatIsNotKnownYet(count: Int, title: String) {
+    #expect(ScreenshotViewer.title(index: 1, count: count) == title)
+  }
+
   /// The model has no such capture for a moment, while Stop saves it.
   @Test func opensWhileTheCaptureIsBeingSaved() async throws {
     let model = CaptureModel(

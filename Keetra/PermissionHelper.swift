@@ -54,7 +54,6 @@ final class PermissionHelper {
   private let title = NSTextField(labelWithString: "")
   private let subtitle = NSTextField(labelWithString: "")
   private let tile = DragTile()
-  private var settingsFrame = CGRect.null
   private var tasks: [Task<Void, Never>] = []
 
   private init() {
@@ -119,13 +118,10 @@ final class PermissionHelper {
 
     show(dragging: false)
     tile.onDragStart = { [unowned self] in show(dragging: true) }
-    // A drop the list took keeps the confirm copy up while macOS asks for Touch ID. Weak: the
-    // drag session outlives the helper when the timeout closes it mid-drag.
-    tile.onDragEnd = { [weak self] point, operation in
-      guard let self else { return }
-      tile.alphaValue = 1
-      if !settingsFrame.contains(point) || operation.isEmpty { show(dragging: false) }
-    }
+    // Also after a drop the list took: nothing tells Keetra when the person cancels macOS's Touch ID
+    // or password prompt, and the tile has to be dragged again then. Weak: the drag session outlives
+    // the helper when the timeout closes it mid-drag.
+    tile.onDragEnd = { [weak self] in self?.show(dragging: false) }
 
     tasks = [
       Task {
@@ -171,7 +167,6 @@ final class PermissionHelper {
       dim.orderOut(nil)
       return
     }
-    settingsFrame = window
     dim.setFrame(screen.frame, display: false)
     cutout.cutout = window.offsetBy(dx: -screen.frame.minX, dy: -screen.frame.minY)
     panel.setFrame(
@@ -236,7 +231,7 @@ private final class CutoutView: NSView {
 /// take from + too.
 private final class DragTile: NSStackView, NSDraggingSource {
   var onDragStart: () -> Void = {}
-  var onDragEnd: (NSPoint, NSDragOperation) -> Void = { _, _ in }
+  var onDragEnd: () -> Void = {}
   private let icon = NSImageView(image: NSWorkspace.shared.icon(forFile: Bundle.main.bundlePath))
 
   init() {
@@ -299,5 +294,5 @@ private final class DragTile: NSStackView, NSDraggingSource {
 
   func draggingSession(
     _ session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation
-  ) { onDragEnd(screenPoint, operation) }
+  ) { onDragEnd() }
 }

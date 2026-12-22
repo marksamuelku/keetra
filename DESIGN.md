@@ -236,7 +236,7 @@ Both show "Paper stack": a voice note with three level bars, on top of another p
 - **Capture menu:** right-clicking a row shows “Rename…” and “Move to Trash…”. Rename edits the heading in
   the row: Return or a click elsewhere saves, Escape cancels, and an empty name brings back the
   automatic heading. Move to Trash asks first, names the capture and says that its screenshots and
-  files go with it. The live row has no menu.
+  files go with it. Return and Escape cancel. The live row has no menu.
 - **Live row:** show “Recording”, a dot and elapsed time above the saved captures. Choosing it
   returns to the live timeline. A saved capture can still be viewed while recording. Additions
   continue to go to the recording. Replace the live row with the saved result when available.
@@ -307,14 +307,15 @@ Both show "Paper stack": a voice note with three level bars, on top of another p
     on disk is ready once Keetra has loaded it for the first time.
   - Try It: a row per hotkey with its keys in mono, and a circle that becomes a filled check mark once
     the hotkey has done something. A hotkey that is cleared or used elsewhere is left out. The last row
-    points at the HUD's line, with a small drawing of it. A box under the rows shows the latest words
+    points at the HUD's line, with a small drawing of it, and says to record there when the record hotkey
+    is left out. A box under the rows shows the latest words
     of the recording, and then of its final transcript. Under it, in `body-sm`: "What you paste into an
     agent goes to that agent's provider."
   - Before Try It, the HUD's Record is off until the model is ready, and its tooltip says so.
-- **Quit question:** the main window asks in a system dialog. While that window is on another Space, or
-  isn't open yet because the Welcome window of a first launch is, a
+- **Quit question:** the main window asks in a system dialog. While that window is on another Space, has a
+  file panel open, or isn't open yet because the Welcome window of a first launch is, a
   400 pt wide panel on `surface-card` asks the same, over full-screen apps too: the question in `title`,
-  what is lost in `body-sm`, then the quit button and "Cancel", which is the primary one. Escape cancels.
+  what is lost in `body-sm`, then the quit button and "Cancel", which is the primary one. Return and Escape cancel.
   When the last transcript finishes, the question closes by itself and Keetra stays open.
 - **Hotkey recorder:** a capsule with the `button-record` colours at the trailing end of the row.
   It shows the keys in system mono, or "Record hotkey" when there are none. A click turns it
@@ -322,7 +323,8 @@ Both show "Paper stack": a voice note with three level bars, on top of another p
   `primary` outline until the next keys, Escape or a click elsewhere. To its left, "Clear hotkey" and,
   once the keys differ from the default, "Put back" are icon buttons with tooltips. Refused keys give
   the reason in the row below, and the old hotkey stays.
-- **Default hotkeys:** record ⌃⌥T, region screenshot ⌃⌥S, star ⌃⌥B.
+- **Default hotkeys:** record ⌃⌥T, region screenshot ⌃⌥S, star ⌃⌥B. On another keyboard layout they
+  are the same keys, with the characters that layout has there.
 
 ## Do's and Don'ts
 

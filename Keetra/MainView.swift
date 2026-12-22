@@ -57,7 +57,7 @@ struct MainView: View {
     }
     .dismissalConfirmationDialog(
       model.quitQuestion,
-      shouldPresent: model.quitRisk != nil
+      shouldPresent: model.quitRisk != nil && !model.isFilePanelOpen
     ) {
       // Here too, because after this dialog SwiftUI quits without asking the app delegate.
       Button(model.quitButton) {

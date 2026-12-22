@@ -16,6 +16,8 @@ struct SpeechModelStatus: View {
           SpeechModelProgress(status: status)
         }
       }
+      // The capture list above gives up its height first. Otherwise a small window cuts this text off.
+      .fixedSize(horizontal: false, vertical: true)
       .pendingCard()
     }
   }

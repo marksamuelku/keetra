@@ -1532,6 +1532,21 @@ struct CaptureModelTests {
     #expect(model.selectedCapture?.entries == [final])
   }
 
+  @Test func aSwapAfterADismissedNoticeSaysWhyTheFinalPassFails() async throws {
+    let (finished, _) = try finishedCaptures()
+    let recognizer = FakeRecognizer(failingPasses: 1, holdsLiveText: true)
+    let model = model(recognizer, microphone: FakeMicrophone())
+    await model.load()
+    _ = try await recordCaptureThatStopCannotSave(with: model, recognizer)
+    #expect(model.problem == .cannotSave(.cannotWrite))
+    model.dismissProblem()
+    try swapFolders(of: try #require(model.selectedCapture), finished)
+
+    await model.retryTranscripts()
+
+    #expect(model.problem == .cannotSave(.otherCapture))
+  }
+
   @Test func everyDroppedCorrectionIsKeptAndHoldsBackAQuit() async throws {
     let (model, first) = try await modelWithTranscript()
     try await recordCapture(with: model)
@@ -1937,6 +1952,61 @@ struct CaptureModelTests {
     #expect(try Data(contentsOf: markdown) == before)
   }
 
+  @Test func aNameThatCannotBeSavedIsStillThereAtTheNextTry() async throws {
+    let model = try await modelWithOpenCapture()
+    #expect(model.addNote("Look at this."))
+    let capture = try #require(model.selectedCapture)
+    try setWritable(false, capture.folder)
+    model.startRename(of: capture)
+    model.nameDraft = "Checkout bug"
+    model.finishRename()
+    #expect(model.problem == .cannotRename(.cannotWrite))
+    try setWritable(true, capture.folder)
+
+    model.startRename(of: capture)
+    #expect(model.nameDraft == "Checkout bug")
+    model.finishRename()
+
+    #expect(model.selectedCapture?.name == "Checkout bug" && model.problem == nil)
+  }
+
+  @Test func aNameThatCouldNotBeSavedIsForgottenOnceItIsCancelled() async throws {
+    let model = try await modelWithOpenCapture()
+    #expect(model.addNote("Look at this."))
+    let capture = try #require(model.selectedCapture)
+    try setWritable(false, capture.folder)
+    model.startRename(of: capture)
+    model.nameDraft = "Checkout bug"
+    model.finishRename()
+    try setWritable(true, capture.folder)
+
+    model.startRename(of: capture)
+    model.cancelRename()
+    // It says that the typed name is still there.
+    #expect(model.problem == nil)
+
+    model.startRename(of: capture)
+    #expect(model.nameDraft == "Look at this")
+  }
+
+  @Test func aNameThatCouldNotBeSavedStaysWithItsCaptureInASwap() async throws {
+    let (first, second) = try finishedCaptures()
+    let model = model(FakeRecognizer(), microphone: FakeMicrophone())
+    await model.load()
+    try setWritable(false, first.folder)
+    model.startRename(of: first)
+    model.nameDraft = "Checkout bug"
+    model.finishRename()
+    try setWritable(true, first.folder)
+    try swapFolders(of: first, second)
+    try await recordCapture(with: model)
+
+    model.startRename(of: try #require(model.captures.first { $0.id == first.id }))
+    #expect(model.nameDraft == "Two")
+    model.startRename(of: try #require(model.captures.first { $0.id == second.id }))
+    #expect(model.nameDraft == "Checkout bug")
+  }
+
   @Test func aCaptureMovedToTheTrashLeavesTheListAndTheSearch() async throws {
     let model = try await modelWithOpenCapture()
     let capture = try #require(model.selectedCapture)
@@ -2247,6 +2317,25 @@ struct CaptureModelTests {
 
     #expect(hasStarted)
     await model.stop()
+    await recording.value
+  }
+
+  /// The file panel stays open when a recording starts.
+  @Test func aFileChosenWhileTheMicrophoneStartsIsNotDroppedSilently() async throws {
+    let (answers, answer) = AsyncStream<Bool>.makeStream()
+    let model = model(FakeRecognizer(), microphone: FakeMicrophone(answers: answers))
+    await model.load()
+    let recording = Task { await model.record() }
+    while model.phase != .starting { try await Task.sleep(for: .milliseconds(5)) }
+
+    await model.addFiles([URL(filePath: "/plan.txt"), URL(filePath: "/mock.png")])
+
+    if case .cannotAddFiles(let reasons) = model.problem {
+      #expect(reasons.count == 2 && reasons[0].contains("plan.txt"))
+    } else {
+      Issue.record("No problem is shown")
+    }
+    answer.yield(false)
     await recording.value
   }
 
