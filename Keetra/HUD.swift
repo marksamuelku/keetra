@@ -229,20 +229,27 @@ private struct ProblemLine: View {
       }
       .buttonStyle(ControlButtonStyle(kind: .primary))
       .help("Show what to do in the Keetra window")
-      Button(action: state.model.dismissProblem) {
-        Image(systemName: "xmark")
-          .accessibilityLabel("Dismiss")
-          .frame(width: 28, height: 28)
-          .contentShape(.rect)
+      // Dismissing deletes the text of a closed correction, and only the window can copy it.
+      if !isCorrectionDropped {
+        Button(action: state.model.dismissProblem) {
+          Image(systemName: "xmark")
+            .accessibilityLabel("Dismiss")
+            .frame(width: 28, height: 28)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.borderless)
+        .help("Dismiss")
       }
-      .buttonStyle(.borderless)
-      .help("Dismiss")
     }
     .padding(.leading, 16)
-    .padding(.trailing, 4)
+    .padding(.trailing, isCorrectionDropped ? 8 : 4)
     .padding(.vertical, 8)
     .background(Color.surfaceCard, in: .capsule)
     .capsuleBorder(.outlineStrong)
+  }
+
+  private var isCorrectionDropped: Bool {
+    if case .correctionDropped = problem { true } else { false }
   }
 }
 
