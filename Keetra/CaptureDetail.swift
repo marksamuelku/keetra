@@ -8,7 +8,8 @@ struct CaptureDetail: View {
   let isNarrow: Bool
   /// Here, because the full and the compact header share it.
   @State private var copied: String?
-  @State private var needsFullHeader = true
+  /// By the edge of the window, which cuts the heading, or the copy button beside it.
+  @State private var isHeaderCut = false
 
   var body: some View {
     let words = SearchWords(model.search.query)
@@ -16,18 +17,21 @@ struct CaptureDetail: View {
     ScrollViewReader { proxy in
       ScrollView {
         VStack(alignment: .leading, spacing: 0) {
-          header
-            .onGeometryChange(for: Bool.self) {
-              // Until the compact header covers what is left of it. Counted from under the scroll margin.
-              $0.frame(in: .scrollView).maxY > CompactHeader.height - Self.scrollMargin
-            } action: {
-              needsFullHeader = $0
-            }
-            .padding(.horizontal, isNarrow ? 16 : 34)
-            .padding(.top, 12)
-            .padding(.bottom, 24)
-          // The compact header has a line of its own, a little higher.
-          Rectangle().fill(Color.outline).frame(height: 1).opacity(showsCompactHeader ? 0 : 1)
+          Group {
+            header
+              .onGeometryChange(for: Bool.self) {
+                $0.frame(in: .global).minY < 0
+              } action: {
+                isHeaderCut = $0
+              }
+              .padding(.horizontal, isNarrow ? 16 : 34)
+              .padding(.top, 12)
+              .padding(.bottom, 24)
+            Rectangle().fill(Color.outline).frame(height: 1)
+          }
+          // It keeps its place, or the text would move.
+          .opacity(showsCompactHeader ? 0 : 1)
+          .accessibilityHidden(showsCompactHeader)
           timeline(marking: words)
             .padding(.horizontal, isNarrow ? 16 : 52)
             .padding(.vertical, 24)
@@ -68,9 +72,9 @@ struct CaptureDetail: View {
     }
   }
 
-  nonisolated private static let scrollMargin = CompactHeader.height + 12
+  private static let scrollMargin = CompactHeader.height + 12
 
-  private var showsCompactHeader: Bool { !isRecording && !needsFullHeader }
+  private var showsCompactHeader: Bool { !isRecording && isHeaderCut }
 
   private var header: some View {
     let layout =
@@ -100,7 +104,7 @@ struct CaptureDetail: View {
       .frame(maxWidth: .infinity, alignment: .leading)
       if !isRecording {
         CaptureActions(
-          model: model, capture: capture, copied: $copied, offersCopy: !showsCompactHeader)
+          model: model, capture: capture, copied: $copied, isHidden: showsCompactHeader)
       }
     }
   }
@@ -236,9 +240,9 @@ private struct DamageNotice: View {
   }
 }
 
-/// Stays above the timeline while the full header is scrolled away.
+/// Takes the full header's place once that is cut.
 private struct CompactHeader: View {
-  nonisolated static let height: CGFloat = 49
+  static let height: CGFloat = 49
 
   let model: CaptureModel
   let capture: Capture
@@ -253,7 +257,10 @@ private struct CompactHeader: View {
       : AnyLayout(HStackLayout(spacing: 12))
     HStack(spacing: 12) {
       layout {
-        Text(capture.excerpt.heading).font(.titleText).lineLimit(1)
+        Text(capture.excerpt.heading)
+          .font(.titleText)
+          .lineLimit(1)
+          .accessibilityAddTraits(.isHeader)
         if model.isOutsideSearch(capture) { OutsideSearchLabel() }
       }
       Spacer(minLength: 0)
@@ -279,8 +286,8 @@ private struct CaptureActions: View {
   let model: CaptureModel
   let capture: Capture
   @Binding var copied: String?
-  /// False while the compact header has the copy button.
-  let offersCopy: Bool
+  /// Or the Tab key would reach the buttons behind the compact header. The menu bar still can export.
+  let isHidden: Bool
   @State private var isExported = false
 
   var body: some View {
@@ -303,9 +310,8 @@ private struct CaptureActions: View {
       .buttonStyle(ControlButtonStyle(kind: .toolbar))
       .disabled(!canExport)
       copyButton
-        .disabled(!offersCopy)
-        .accessibilityHidden(!offersCopy)
     }
+    .disabled(isHidden)
     .fixedSize()
     .focusedSceneValue(
       \.openCapture,

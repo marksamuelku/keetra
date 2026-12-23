@@ -185,54 +185,41 @@ struct CaptureDetailTests {
     #expect(model.transcriptEdit?.time == 200)
   }
 
+  /// The full header starts 12 pt under the 32 pt high title bar, whatever its heading's height is.
   @MainActor
-  @Test func theCompactHeaderWaitsUntilItCoversTheRestOfTheFullOne() async throws {
-    let lines = (1...300).map {
-      Entry(time: TimeInterval($0), content: .transcript(text: "Hello."))
+  @Test(arguments: ["Hello.", "A sentence that needs more than one line when it is a heading."])
+  func theCompactHeaderComesOnceTheWindowCutsTheFullOne(first: String) async throws {
+    let lines = (1...30).map {
+      Entry(time: TimeInterval($0), content: .transcript(text: $0 == 1 ? first : "Hello."))
     }
     let (_, window, _) = try await openCapture(lines)
     defer { window.close() }
+    // As the app's window: the timeline goes on behind the title bar.
+    window.styleMask.insert(.fullSizeContentView)
     try await Task.sleep(for: .milliseconds(300))
     let view = try #require(window.contentView)
     let scrollView = try #require(view.firstScrollView)
     let top = scrollView.contentView.bounds.minY
 
-    // The full header is about 55 pt high and starts 12 pt from the top, and the compact one is 49 pt.
-    for (distance, isCompact) in [(12.0, false), (30, true), (12, false)] {
+    for (distance, isCompact) in [(42.0, false), (46, true), (42, false)] {
       scrollView.contentView.scroll(to: NSPoint(x: 0, y: top + distance))
       scrollView.reflectScrolledClipView(scrollView.contentView)
       for _ in 0..<100 where try hasCompactCopyButton(view) != isCompact {
         try await Task.sleep(for: .milliseconds(10))
       }
       #expect(try hasCompactCopyButton(view) == isCompact, "scrolled by \(distance) pt")
-    }
-  }
-
-  /// The full header's line is a little below the compact one's when that comes.
-  @MainActor
-  @Test func theCompactHeaderHasTheOnlyLine() async throws {
-    let lines = (1...300).map {
-      Entry(time: TimeInterval($0), content: .transcript(text: "Hello."))
-    }
-    let (_, window, _) = try await openCapture(lines)
-    defer { window.close() }
-    try await Task.sleep(for: .milliseconds(300))
-    let view = try #require(window.contentView)
-    let scrollView = try #require(view.firstScrollView)
-    let top = scrollView.contentView.bounds.minY
-
-    for (distance, isCompact) in [(12.0, false), (30, true)] {
-      scrollView.contentView.scroll(to: NSPoint(x: 0, y: top + distance))
-      scrollView.reflectScrolledClipView(scrollView.contentView)
-      for _ in 0..<100 where try hasCompactCopyButton(view) != isCompact {
-        try await Task.sleep(for: .milliseconds(10))
+      if isCompact {
+        // The space from the compact header to the entries, where a longer full header ends.
+        let bitmap = try bitmap(of: view)
+        let scale = CGFloat(bitmap.pixelsWide) / view.bounds.width
+        let colors = Set(
+          (82..<130).flatMap { y in
+            (0..<50).map { x in
+              bitmap.colorAt(x: Int(CGFloat(x) * scale), y: Int(CGFloat(y) * scale))
+            }
+          })
+        #expect(colors.count == 1, "the full header shows")
       }
-      // In the empty space at the leading edge, from below the compact header to the first entry.
-      let bitmap = try bitmap(of: view)
-      let scale = CGFloat(bitmap.pixelsWide) / view.bounds.width
-      let colors = Set(
-        (Int(50 * scale)..<Int(84 * scale)).map { bitmap.colorAt(x: Int(10 * scale), y: $0) })
-      #expect((colors.count == 1) == isCompact, "scrolled by \(distance) pt")
     }
   }
 
@@ -256,12 +243,12 @@ struct CaptureDetailTests {
   }
 
   /// Looks for the button's colour at its leading edge, before its icon. The rest of the row is grey, and
-  /// the full header's button is above that point once the timeline has scrolled by 12 pt.
+  /// the full header's button is above that point when this is asked.
   @MainActor
   private func hasCompactCopyButton(_ view: NSView) throws -> Bool {
     let bitmap = try bitmap(of: view)
     let scale = CGFloat(bitmap.pixelsWide) / view.bounds.width
-    let color = bitmap.colorAt(x: Int(404 * scale), y: Int(39 * scale))
+    let color = bitmap.colorAt(x: Int(404 * scale), y: Int((view.safeAreaInsets.top + 39) * scale))
     return try #require(color).saturationComponent > 0.3
   }
 
