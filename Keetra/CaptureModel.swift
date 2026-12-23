@@ -165,7 +165,8 @@ final class CaptureModel {
   private var pending: [PendingTranscript] = []
   @ObservationIgnored private var isWorkingThroughPending = false
   @ObservationIgnored private var following: Task<Void, Never>?
-  private var filesBeingAdded = 0
+  /// The capture that each batch of files is being added to.
+  private var addingFiles: [UUID: Capture.ID] = [:]
   private(set) var isTakingScreenshot = false
   /// The captures whose folders are being copied by an export.
   private(set) var exporting: Set<Capture.ID> = []
@@ -220,7 +221,7 @@ final class CaptureModel {
   var additionTarget: Capture? {
     recordingCapture ?? selectedCapture.flatMap { $0.damagedFiles.isEmpty ? $0 : nil }
   }
-  var isCopyingFiles: Bool { filesBeingAdded > 0 }
+  func isAddingFiles(to id: Capture.ID) -> Bool { addingFiles.values.contains(id) }
 
   /// Nil when nothing is pending.
   func transcriptStep(of capture: Capture) -> TranscriptStep? {
@@ -424,6 +425,7 @@ final class CaptureModel {
     drafts = drafts.reduce(into: [:]) { drafts, draft in
       if let id = newIDs[draft.key] { drafts[id] = draft.value }
     }
+    addingFiles = addingFiles.mapValues { newIDs[$0] ?? $0 }
     if let open = selection, newIDs[open] != open { selection = newIDs[open] }
     for index in moved { checkDamage(of: pending[index].capture) }
   }
@@ -653,13 +655,14 @@ final class CaptureModel {
       return
     }
     // The failures of a batch that ran alongside one still copying stay in the notice.
-    if case .cannotAddFiles = notices.latest, isCopyingFiles {} else { problem = nil }
+    if case .cannotAddFiles = notices.latest, !addingFiles.isEmpty {} else { problem = nil }
     finishTranscriptEdit()
     showRecording()
     // Read before copying, which can take a while.
     let time = timeOfNewEntry(in: capture)
-    filesBeingAdded += files.count
-    defer { filesBeingAdded -= files.count }
+    let batch = UUID()
+    addingFiles[batch] = capture.id
+    defer { addingFiles[batch] = nil }
     var failures: [String] = []
     for file in files {
       do {
@@ -842,7 +845,9 @@ final class CaptureModel {
     problem = nil
     // A folder that moves during a copy cuts that copy off.
     waitingForTrash.insert(id)
-    while !exporting.isEmpty || isCopyingFiles { try? await Task.sleep(for: .milliseconds(100)) }
+    while !exporting.isEmpty || isAddingFiles(to: id) {
+      try? await Task.sleep(for: .milliseconds(100))
+    }
     waitingForTrash.remove(id)
     guard var capture = captures.first(where: { $0.id == id }) else { return nil }
     capture.draft = drafts[id, default: ""]

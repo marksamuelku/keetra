@@ -11,7 +11,7 @@ struct Composer: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
-      if model.isCopyingFiles {
+      if let target = model.additionTarget, model.isAddingFiles(to: target.id) {
         HStack(spacing: 8) {
           ProgressView().controlSize(.small)
           Text("Copying files…").font(.bodySmall).foregroundStyle(Color.onSurfaceMuted)

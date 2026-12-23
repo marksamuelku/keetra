@@ -5,29 +5,50 @@ import SwiftUI
 struct CopyButton: View {
   let model: CaptureModel
   let capture: Capture
-  @Binding var isCopied: Bool
+  /// The Markdown the pasteboard took last. Nil 2 seconds later.
+  @Binding var copied: String?
 
   var body: some View {
     Button(isCopied ? "Copied" : title, systemImage: "doc.on.doc", action: copy)
       .buttonStyle(ControlButtonStyle(kind: .primary))
       .disabled(capture.entries.isEmpty)
-      // Or it would say that the final transcript is copied.
-      .onChange(of: title) { isCopied = false }
-      .task(id: isCopied) {
-        guard isCopied, (try? await Task.sleep(for: .seconds(2))) != nil else { return }
-        isCopied = false
+      // VoiceOver reads it as the button's hint.
+      .help(hint)
+      .task(id: copied) {
+        guard copied != nil, (try? await Task.sleep(for: .seconds(2))) != nil else { return }
+        copied = nil
       }
   }
 
+  /// False once a copy would hold something else than the last one.
+  var isCopied: Bool { copied.map { $0 == capture.markdown(root: capture.folder) } ?? false }
+
   var title: String {
-    model.transcriptStep(of: capture) == nil ? "Copy as Markdown" : "Copy text so far"
+    if model.isAddingFiles(to: capture.id) { return "Copy what's ready" }
+    return isTranscriptPending ? "Copy text so far" : "Copy as Markdown"
   }
+
+  /// What the copy doesn't have yet.
+  var hint: String {
+    switch (model.isAddingFiles(to: capture.id), isTranscriptPending) {
+    case (true, true):
+      "The files still being added and the final transcript aren't in the copy yet."
+    case (true, false): "The files still being added aren't in the copy yet."
+    case (false, true): "The final transcript isn't in the copy yet."
+    case (false, false): "Files and screenshots are pasted as paths on this Mac."
+    }
+  }
+
+  private var isTranscriptPending: Bool { model.transcriptStep(of: capture) != nil }
 
   func copy() {
     guard let markdown = model.markdown(of: capture) else { return }
     NSPasteboard.general.clearContents()
-    NSPasteboard.general.setString(markdown, forType: .string)
-    isCopied = true
+    guard NSPasteboard.general.setString(markdown, forType: .string) else {
+      NSSound.beep()
+      return
+    }
+    copied = markdown
     AccessibilityNotification.Announcement("Copied").post()
   }
 }

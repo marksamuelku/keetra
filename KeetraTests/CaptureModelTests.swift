@@ -57,11 +57,13 @@ struct CaptureModelTests {
       await model.addFiles((0..<500).map { URL(filePath: "/missing-\($0).txt") })
     }
     await model.addFiles([URL(filePath: "/unreadable.txt")])
-    try #require(model.isCopyingFiles)
+    let id = try #require(model.selection)
+    try #require(model.isAddingFiles(to: id))
 
     await model.addFiles([URL(filePath: "/third.txt")])
-    try #require(model.isCopyingFiles)
+    try #require(model.isAddingFiles(to: id))
     await long.value
+    #expect(!model.isAddingFiles(to: id))
 
     guard case .cannotAddFiles(let reasons) = model.problem else {
       Issue.record("No problem is shown")
@@ -503,13 +505,14 @@ struct CaptureModelTests {
     await model.load()
     let recording = Task { await model.record() }
     while model.quitRisk != .endOfRecording { try await Task.sleep(for: .milliseconds(5)) }
-    let entries = try #require(model.recordingCapture).folder.appending(path: "entries.json")
+    let recorded = try #require(model.recordingCapture)
+    let entries = recorded.folder.appending(path: "entries.json")
     let backup = try Data(contentsOf: entries)
     let file = URL.temporaryDirectory.appending(path: "\(UUID().uuidString).txt")
     try Data("one".utf8).write(to: file)
 
     let copying = Task { await model.addFiles([file]) }
-    while !model.isCopyingFiles { await Task.yield() }
+    while !model.isAddingFiles(to: recorded.id) { await Task.yield() }
     #expect(model.addNote("a"))
     try backup.write(to: entries)
     await copying.value
@@ -2075,11 +2078,11 @@ struct CaptureModelTests {
     for number in 0..<2000 { try Data().write(to: source.appending(path: "\(number)")) }
 
     async let adding: Void = model.addFiles([source])
-    while !model.isCopyingFiles { await Task.yield() }
+    while !model.isAddingFiles(to: capture.id) { await Task.yield() }
     model.startRename(of: capture)
     model.nameDraft = "Checkout bug"
     model.finishRename()
-    try #require(model.isCopyingFiles)
+    try #require(model.isAddingFiles(to: capture.id))
     await adding
 
     let saved = try #require(try await store.captures().first)

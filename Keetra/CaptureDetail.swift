@@ -208,12 +208,12 @@ private struct CaptureActions: View {
   let model: CaptureModel
   let capture: Capture
   @State private var isExported = false
-  @State private var isCopied = false
+  @State private var copied: String?
 
   var body: some View {
     let isExporting = model.exporting.contains(capture.id)
-    let canExport = !isExporting && !model.isCopyingFiles
-    let copyButton = CopyButton(model: model, capture: capture, isCopied: $isCopied)
+    let canExport = !isExporting && !model.isAddingFiles(to: capture.id)
+    let copyButton = CopyButton(model: model, capture: capture, copied: $copied)
     HStack(spacing: 8) {
       Button(action: export) {
         Label {
