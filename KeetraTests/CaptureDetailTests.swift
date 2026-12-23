@@ -160,7 +160,53 @@ struct CaptureDetailTests {
   }
 
   @MainActor
-  private func openCapture(_ lines: [Entry]) async throws -> (CaptureModel, NSWindow, Capture) {
+  @Test(arguments: [false, true])
+  func aSearchScrollsToTheFirstMatch(isOpenBefore: Bool) async throws {
+    let lines = (1...300).map {
+      Entry(
+        time: TimeInterval($0),
+        content: .transcript(text: [200, 250].contains($0) ? "A needle." : "Hello."))
+    }
+    let (model, window, _) = try await openCapture(lines, search: isOpenBefore ? "" : "needle")
+    defer { window.close() }
+    if isOpenBefore {
+      try await Task.sleep(for: .milliseconds(300))
+      model.search("needle")
+    }
+
+    // The line at the top. Before the scroll, the header is there and takes no click. A slow Mac draws
+    // the timeline first, so the scroll has no fixed time.
+    for _ in 0..<200 where model.transcriptEdit == nil {
+      try click(NSPoint(x: 200, y: window.contentLayoutRect.height - 10), in: window)
+      try await Task.sleep(for: .milliseconds(10))
+    }
+
+    #expect(model.transcriptEdit?.time == 200)
+  }
+
+  @MainActor
+  @Test func aSearchThatDoesNotFindTheOpenCaptureLeavesItInPlace() async throws {
+    let lines = (1...300).map {
+      Entry(time: TimeInterval($0), content: .transcript(text: $0 == 200 ? "A needle." : "Hello."))
+    }
+    let (model, window, _) = try await openCapture(lines)
+    defer { window.close() }
+    try await Task.sleep(for: .milliseconds(300))
+
+    model.search("needle zebra")
+
+    // The header stays at the top, and takes no click.
+    for _ in 0..<50 {
+      try click(NSPoint(x: 200, y: window.contentLayoutRect.height - 10), in: window)
+      try await Task.sleep(for: .milliseconds(10))
+    }
+    #expect(model.transcriptEdit == nil)
+  }
+
+  @MainActor
+  private func openCapture(
+    _ lines: [Entry], search query: String = ""
+  ) async throws -> (CaptureModel, NSWindow, Capture) {
     let store = CaptureStore(
       root: .temporaryDirectory.appending(path: "\(UUID().uuidString)/Captures"))
     _ = try store.saveTranscript(lines, to: store.create(startedAt: .now))
@@ -168,6 +214,7 @@ struct CaptureDetailTests {
       store: store, speech: SpeechModel(recognizer: FakeRecognizer(), idleTime: .seconds(60)),
       microphone: SystemMicrophone(), firstAudioLimit: .seconds(1))
     await model.load()
+    model.search(query)
     let capture = try #require(model.captures.first)
     let window = NSWindow(
       contentRect: NSRect(x: 0, y: 0, width: 600, height: 300), styleMask: [.titled],

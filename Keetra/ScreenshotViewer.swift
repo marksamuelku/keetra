@@ -134,10 +134,10 @@ struct ScreenshotViewer: View {
       guard screenshots.indices.contains(index) else { return }
       let file = screenshots[index]
       // AsyncImage never fails on a missing file: it shows its placeholder for good.
-      let data = await Task.detached { try? Data(contentsOf: file) }.value
+      let loaded = await Task.detached { UnreadableScreenshots.picture(at: file) }.value
       // A slow file must not replace the one the person moved on to.
       guard !Task.isCancelled else { return }
-      picture = data.flatMap(NSImage.init(data:)).map(Picture.loaded) ?? .unreadable
+      picture = loaded.map(Picture.loaded) ?? .unreadable
     }
     .accessibilityAddTraits(.isModal)
   }
@@ -246,7 +246,11 @@ struct ScreenshotThumbnail: View {
       return .handled
     }
     .accessibilityRepresentation {
-      Button("Open screenshot \(index + 1) of \(screenshots.count)", action: open)
+      let place = "\(index + 1) of \(screenshots.count)"
+      Button(
+        UnreadableScreenshots.shared.contains(screenshots[index])
+          ? "Screenshot \(place) can't be shown" : "Open screenshot \(place)",
+        action: open)
     }
   }
 

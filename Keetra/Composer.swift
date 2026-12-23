@@ -37,10 +37,8 @@ struct Composer: View {
         HStack(spacing: 8) {
           actions
           Spacer(minLength: 0)
-          if isDraftBlank { microphoneButton } else { addButton }
+          addButton
         }
-        // Add note is higher than the microphone, and the first typed letter puts it there.
-        .frame(height: 34)
       }
     }
     .padding(.horizontal, 8)
@@ -89,19 +87,6 @@ struct Composer: View {
     .fixedSize()
   }
 
-  private var microphoneButton: some View {
-    Button {
-      Task { await model.record() }
-    } label: {
-      Image(systemName: "mic")
-        .accessibilityLabel("Record a new capture")
-        .frame(width: 30, height: 30)
-    }
-    .buttonStyle(ControlButtonStyle(kind: .microphone))
-    .help("Record a new capture")
-    .disabled(model.phase != .idle)
-  }
-
   private var addButton: some View {
     Button("Add note", action: addNote)
       .buttonStyle(ControlButtonStyle(kind: .primary))
@@ -119,6 +104,7 @@ struct Composer: View {
       .font(.bodyText)
       .lineLimit(1...8)
       .focused($isFieldFocused)
+      .focusedValue(\.isTyping, true)
       .onSubmit(addNote)
       .onExitCommand(perform: model.isRecording ? { isWritingWhileRecording = false } : nil)
       // In recording, as high as Add note beside it.

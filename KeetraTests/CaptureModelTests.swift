@@ -1965,6 +1965,18 @@ struct CaptureModelTests {
     await correcting.value
   }
 
+  @Test func renameDuringARenameKeepsTheTypedName() async throws {
+    let (model, capture) = try await modelWithTranscript()
+    model.startRename(of: capture)
+    model.nameDraft = "Planning"
+
+    model.startRename(of: capture)
+
+    #expect(model.nameDraft == "Planning")
+    model.finishRename()
+    #expect(model.captures.first?.name == "Planning")
+  }
+
   @Test func aNameIsShownFoundAndCopiedUntilItIsEmptied() async throws {
     let model = try await modelWithOpenCapture()
     #expect(model.addNote("Look at this."))
@@ -2273,12 +2285,21 @@ struct CaptureModelTests {
     while try contents(of: directory).isEmpty {
       try await Task.sleep(for: .milliseconds(1))
     }
-    let trashed = try #require(await model.moveToTrash(capture.id))
+    #expect(model.exporting == [capture.id] && model.waitingForTrash.isEmpty)
+    #expect(await !model.export(capture, to: directory) && model.problem == nil)
+    let trashing = Task { await model.moveToTrash(capture.id) }
+    while model.waitingForTrash.isEmpty { await Task.yield() }
+    #expect(model.exporting == [capture.id] && model.waitingForTrash == [capture.id])
+    model.drafts[capture.id] = "Typed meanwhile."
+    let trashed = try #require(await trashing.value)
     defer { try? FileManager.default.removeItem(at: trashed) }
 
     #expect(await isExported)
+    #expect(model.exporting.isEmpty && model.waitingForTrash.isEmpty)
     #expect(try contents(of: directory.appending(path: "\(capture.id)/files")).count == 2000)
     #expect(try contents(of: store.root).isEmpty)
+    let draft = trashed.appending(path: ".note-draft.txt")
+    #expect(try String(contentsOf: draft, encoding: .utf8) == "Typed meanwhile.")
   }
 
   private let final = Entry(time: 1, content: .transcript(text: "Final."))

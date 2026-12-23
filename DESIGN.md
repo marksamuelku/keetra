@@ -133,10 +133,10 @@ The app icon keeps its existing colours. System controls and people’s screensh
 | `surface-sidebar` | Capture list and its footer |
 | `surface-card` | Timeline canvas, search field, sidebar Record button and opaque HUD |
 | `surface` | Composer, file chips, hover fills, inset controls and auxiliary panels |
-| `surface-note` | Typed notes and microphone well |
+| `surface-note` | Typed notes |
 | `on-surface`, `on-surface-muted` | Main text, then metadata, previews and prompts |
-| `primary`, `on-primary` | Filled primary action and its label. Also use primary for the mark, stars, “Ready” and “Granted” in the Welcome window, and the newest live chunk |
-| `primary-container`, `on-primary-container` | Selected row background and heading. Keep secondary text muted |
+| `primary`, `on-primary` | Filled primary action and its label. Also use primary for the mark, stars, “Ready” and “Granted” in the Welcome window, the line under words that a search found, and the newest live chunk |
+| `primary-container`, `on-primary-container` | Selected row background and heading, and the background of words that a search found. Keep secondary text muted |
 | `outline`, `outline-strong` | Hairline separators and stronger control boundaries |
 | `recording` | Record dot, live indicator, Stop square and input levels only |
 | `pending`, `pending-container`, `on-pending-container` | Indigo progress, notice background and notice text |
@@ -186,7 +186,7 @@ cast a shadow. The HUD is opaque and has no glass blur.
 
 Use `sm` for list thumbnails, `md` for fields, inline screenshots and file chips, `control` for
 buttons, rows and typed notes, and `lg` for the composer and panels. Reserve `full` for the HUD,
-its inset buttons, the recording bar’s Stop button, the microphone and the hotkey recorder.
+its inset buttons, the recording bar’s Stop button and the hotkey recorder.
 Use SF Symbols at regular or medium weight.
 
 ## Icon and mark
@@ -244,22 +244,34 @@ Both show "Paper stack": a voice note with three level bars, on top of another p
 - **Capture row:** a one-line heading, one line of preview when available, then start time,
   duration and a star if any entry is starred. Show the first screenshot at up to 44 pt wide on
   the right. Prefer about 79 pt per full row. Use a filled selection without a coloured left edge.
+  During a search, the preview is the text that matches, from a little before the words.
+  While Move to Trash waits for a copy or an export, a spinner and “Goes to Trash after the copy” take
+  the place of the time and duration.
 - **Capture heading:** the name the person gave the capture. Without one, use the first sentence of the
   first nonblank transcript entry or typed note in timeline order, and fall back to “Untitled capture”
   when there is no text. Use the remaining text for the preview, then the next nonblank text entry if
   needed. With a name, the preview starts at the first text. Collapse whitespace for display. The row
   and detail share this. Only a name the person typed is saved, searched, copied and exported.
-- **Capture menu:** right-clicking a row shows “Rename…” and “Move to Trash…”. Rename edits the heading in
-  the row: Return or a click elsewhere saves, Escape cancels, and an empty name brings back the
-  automatic heading. Move to Trash asks first, names the capture and says that its screenshots and
-  files go with it. Return and Escape cancel. The live row has no menu.
+- **Capture menu:** right-clicking a row shows “Rename…”, “Show in Finder” and “Move to Trash…”. Rename
+  edits the heading in the row: Return or a click elsewhere saves, Escape cancels, and an empty name
+  brings back the automatic heading. Move to Trash asks first, names the capture and says that its screenshots and
+  files go with it. Return and Escape cancel. The live row has only “Show in Finder”.
+- **Menu bar:** File has Record or Stop, “Export Folder…”, “Rename…” and “Move to Trash…” (⌘⌫). Edit has
+  “Copy as Markdown” (⇧⌘C), which changes its name with the button, and “Find” (⌘F), which goes to the
+  search field. They act on the open capture. Each is off when it can't act. All but Record and Stop are
+  off while another window is in front, the main window is closed or the screenshot viewer is open. In a
+  text field, ⌘⌫ deletes text. “Keetra Help” (⌘?) opens the website.
+- **Words found by a search:** `primary-container` behind them and a line in `primary` under them, in
+  transcript text, typed notes and file names. A file name that was found shows in full. The timeline
+  scrolls to the first entry with all the words, or else to the first with the most of those that the
+  name doesn't have. When only the name has them all, nothing scrolls and the row keeps its usual
+  preview. A capture that the search doesn't find stays where it is.
 - **Live row:** show “Recording”, a dot and elapsed time above the saved captures. Choosing it
   returns to the live timeline. A saved capture can still be viewed while recording. Additions
   continue to go to the recording. Replace the live row with the saved result when available.
 - **Composer, idle:** put “Type or paste a note” above Screenshot and Add files inside one panel.
-  The trailing microphone starts a new capture. With a nonblank draft it becomes Add note. The draft
-  belongs to its capture: another capture shows its own, and a draft is still there after the window
-  closes and after a quit.
+  Add note is at the trailing end, and off while the draft is blank. The draft belongs to its capture:
+  another capture shows its own, and a draft is still there after the window closes and after a quit.
 - **Composer, recording:** Stop, levels and elapsed time lead. Star, Screenshot, Add files and
   Text follow. Text opens the note field above the controls. Keep the draft through Stop.
 - **Damaged capture:** its row says "Damaged" with a warning triangle in place of the length. Opened,
@@ -277,15 +289,22 @@ Both show "Paper stack": a voice note with three level bars, on top of another p
   the download's progress. While macOS prepares the downloaded model: "Will transcribe once Parakeet
   is ready".
 - **Typed note:** a `surface-note` panel with a teal pencil symbol and “Typed note” above the
-  text. Use 12 pt vertical and 15 pt horizontal padding.
+  text. Use 12 pt vertical and 15 pt horizontal padding. The text can be selected.
 - **Transcript text:** click it to edit in place. Hover shows a `surface` fill, and editing shows the
-  system focus ring.
+  system focus ring. Right-clicking it shows “Copy”, and “Restore Raw Text” once it is corrected. Text that
+  can't be corrected can be selected instead.
 - **Screenshot:** put the preview in the content column beside “Screenshot” and the filename.
   Fit the image proportionally at up to 236 pt wide. Stack the caption below at narrow widths.
-  Only the time goes in the gutter.
+  Only the time goes in the gutter. When the file is missing or damaged, the tile has a warning triangle
+  and “This screenshot can't be shown”. The list's thumbnail has room only for the triangle, with the
+  words as its tooltip and accessibility label.
 - **Screenshot viewer:** click, Space or Return opens the focused preview. Preserve zoom, pan,
   navigation, unreadable images and Escape returning focus to the preview.
-- **File:** a chip with an icon, the file name in mono, and its size.
+- **File:** a chip with an icon, the file name in mono, and its size. A double-click, Space or Return
+  opens the file, and right-clicking shows “Show in Finder”. Both beep when the file is gone.
+- **Export folder:** while it runs, a spinner and “Exporting…”, and the button is off.
+- **Model status:** “Downloading Parakeet 42% of 464 MB”, then “Preparing Parakeet… This takes about 20
+  seconds.”, wherever the model's progress shows.
 - **Permission helper:** shown when Keetra sends the person to System Settings for Screen Recording,
   whose list takes a dropped app. The Microphone list takes none, so it has no helper.
   - A borderless panel, 352 pt wide, on `surface-card`, with a 1 pt `outline` border and `lg`

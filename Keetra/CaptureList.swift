@@ -36,6 +36,7 @@ struct CaptureList: View {
     // With the recording, whatever the search finds.
     let days = CaptureDay.grouping(
       model.listedCaptures + (model.recordingCapture.map { [$0] } ?? []))
+    let words = SearchWords(model.query)
     return List(selection: $model.selectedRow) {
       ForEach(days) { day in
         // Not a section's header: that one floats, with a line under it.
@@ -51,14 +52,22 @@ struct CaptureList: View {
           .id(day.id)
         ForEach(day.captures) { capture in
           CaptureRow(
-            model: model, capture: capture, isSelected: capture.id == model.selectedRow,
+            model: model, capture: capture, words: words,
+            isSelected: capture.id == model.selectedRow,
             isRecording: capture.id == model.recordingCapture?.id
           )
           .contextMenu {
-            if capture.id != model.recordingCapture?.id {
+            let isSaved = capture.id != model.recordingCapture?.id
+            if isSaved {
               Button("Rename…") { model.startRename(of: capture) }
                 .disabled(!capture.damagedFiles.isEmpty)
-              Button("Move to Trash…") { askToMoveToTrash(capture) }
+            }
+            Button("Show in Finder") {
+              if !NSWorkspace.shared.open(capture.folder) { NSSound.beep() }
+            }
+            if isSaved {
+              Button("Move to Trash…") { model.askToMoveToTrash(capture) }
+                .disabled(model.waitingForTrash.contains(capture.id))
             }
           }
         }
@@ -82,6 +91,10 @@ struct CaptureList: View {
         scroll.scrollTo(Self.noMatches, anchor: .top)
       }
     }
+    // The menu bar can rename a capture whose row is out of view, and the name field is in the row.
+    .onChange(of: model.renaming) {
+      if let renaming = model.renaming { scroll.scrollTo(renaming) }
+    }
   }
 
   private var recordButton: some View {
@@ -99,22 +112,6 @@ struct CaptureList: View {
     }
     .buttonStyle(ControlButtonStyle(kind: .secondary))
     .disabled(model.phase != .idle)
-  }
-
-  private func askToMoveToTrash(_ capture: Capture) {
-    let alert = NSAlert()
-    alert.messageText = "Move “\(capture.excerpt.heading)” to the Trash?"
-    alert.informativeText = "Its transcript, notes, screenshots and files go with it."
-    if model.transcriptStep(of: capture) != nil {
-      alert.informativeText += """
-         Its final transcript isn't done and won't be made. Keetra doesn't save audio, so the \
-        recording itself is lost.
-        """
-    }
-    alert.addCancelButton()
-    alert.addButton(withTitle: "Move to Trash").hasDestructiveAction = true
-    guard alert.runModal() == .alertSecondButtonReturn else { return }
-    Task { await model.moveToTrash(capture.id) }
   }
 
   private static let noMatches = "no matches"
@@ -145,6 +142,8 @@ private struct SearchField: View {
       .accessibilityLabel("Search captures")
       .font(.bodySmall)
       .focused($isFocused)
+      .focusedValue(\.isTyping, true)
+      .focusedSceneValue(\.searchField, $isFocused)
       .onKeyPress(.escape) {
         if text.isEmpty { return .ignored }
         text = ""
@@ -191,6 +190,7 @@ private struct SearchFailure: View {
 private struct CaptureRow: View {
   let model: CaptureModel
   let capture: Capture
+  let words: SearchWords
   let isSelected: Bool
   let isRecording: Bool
 
@@ -208,22 +208,31 @@ private struct CaptureRow: View {
         }
         .font(.titleText)
         .foregroundStyle(isSelected ? Color.onAccentContainer : Color.onSurface)
-        if let preview = excerpt.preview { Text(preview).font(.bodySmall) }
-        HStack(spacing: 8) {
-          Text(capture.startedAt, format: .dateTime.hour().minute())
-            .font(.labelText.monospacedDigit())
-          if isRecording {
-            RecordedTime(model: model)
-          } else if capture.damagedFiles.isEmpty {
-            Text(capture.duration?.timestamp ?? "Unknown length").font(.mono)
-          } else {
-            Label("Damaged", systemImage: "exclamationmark.triangle").font(.labelText)
+        if let preview = capture.preview(for: words) ?? excerpt.preview {
+          Text(preview).font(.bodySmall)
+        }
+        if model.waitingForTrash.contains(capture.id) {
+          HStack(spacing: 8) {
+            ProgressView().controlSize(.mini)
+            Text("Goes to Trash after the copy").font(.labelText)
           }
-          if capture.isStarred {
-            Image(systemName: "star.fill")
-              .font(.labelText)
-              .foregroundStyle(Color.accent)
-              .accessibilityLabel("Starred")
+        } else {
+          HStack(spacing: 8) {
+            Text(capture.startedAt, format: .dateTime.hour().minute())
+              .font(.labelText.monospacedDigit())
+            if isRecording {
+              RecordedTime(model: model)
+            } else if capture.damagedFiles.isEmpty {
+              Text(capture.duration?.timestamp ?? "Unknown length").font(.mono)
+            } else {
+              Label("Damaged", systemImage: "exclamationmark.triangle").font(.labelText)
+            }
+            if capture.isStarred {
+              Image(systemName: "star.fill")
+                .font(.labelText)
+                .foregroundStyle(Color.accent)
+                .accessibilityLabel("Starred")
+            }
           }
         }
       }
@@ -258,6 +267,7 @@ private struct NameField: View {
       .textFieldStyle(.plain)
       .accessibilityLabel("Name")
       .focused($isFocused)
+      .focusedValue(\.isTyping, true)
       .onSubmit(model.finishRename)
       .onExitCommand(perform: model.cancelRename)
       .onChange(of: isFocused) { if !isFocused { model.finishRename() } }

@@ -153,8 +153,9 @@ final class CaptureModel {
   @ObservationIgnored private var unsavedNames: [Capture.ID: String] = [:]
   /// The notes that aren't added yet, by the capture they were typed in. A quit saves them.
   var drafts: [Capture.ID: String] = [:]
-  /// Or Add files and Export folder could each open one, and the window shows them one at a time.
-  @ObservationIgnored var isFilePanelOpen = false
+  /// Or Add files and Export folder could each open one, and the window shows them one at a time. The
+  /// menu bar observes it, to turn its commands off meanwhile.
+  var isFilePanelOpen = false
   /// Whether the Welcome window is open on a screen before Try It.
   var isWelcomeBeforeTryIt = false
   let speech: SpeechModel
@@ -169,7 +170,10 @@ final class CaptureModel {
   @ObservationIgnored private var following: Task<Void, Never>?
   private var filesBeingAdded = 0
   private(set) var isTakingScreenshot = false
-  @ObservationIgnored private var runningExports = 0
+  /// The captures whose folders are being copied by an export.
+  private(set) var exporting: Set<Capture.ID> = []
+  /// The captures that move to the Trash once no copy runs.
+  private(set) var waitingForTrash: Set<Capture.ID> = []
   private var current: (capture: Capture, recorder: any Recording, place: CaptureStore.Place)?
   private let store: CaptureStore
   private let index: SearchIndex
@@ -756,15 +760,17 @@ final class CaptureModel {
       ? nil : .hotkeysTaken(byTheMac: byTheMac, byAnotherApp: byAnotherApp)
   }
 
+  /// Returns false without a notice while another export of the same capture runs.
   func export(_ capture: Capture, to directory: URL) async -> Bool {
+    guard !exporting.contains(capture.id) else { return false }
     problem = nil
     finishRename()
     guard finishTranscriptEdit() || transcriptEdit?.capture != capture.id else {
       notices.isCorrectionFirst = true
       return false
     }
-    runningExports += 1
-    defer { runningExports -= 1 }
+    exporting.insert(capture.id)
+    defer { exporting.remove(capture.id) }
     do {
       // Or the copy would miss live text that is on screen.
       if let waiting = pending.firstIndex(where: { $0.capture.id == capture.id && !$0.isSaved }) {
@@ -795,8 +801,9 @@ final class CaptureModel {
     }
   }
 
-  /// Opens the capture's heading for editing.
+  /// Opens the capture's heading for editing. Does nothing when it is open, so the typed name stays.
   func startRename(of capture: Capture) {
+    guard renaming != capture.id else { return }
     finishRename()
     openedName = capture.name ?? capture.excerpt.heading
     nameDraft = unsavedNames[capture.id] ?? openedName
@@ -841,7 +848,9 @@ final class CaptureModel {
   func moveToTrash(_ id: Capture.ID) async -> URL? {
     problem = nil
     // A folder that moves during a copy cuts that copy off.
-    while runningExports > 0 || isCopyingFiles { try? await Task.sleep(for: .milliseconds(100)) }
+    waitingForTrash.insert(id)
+    while !exporting.isEmpty || isCopyingFiles { try? await Task.sleep(for: .milliseconds(100)) }
+    waitingForTrash.remove(id)
     guard var capture = captures.first(where: { $0.id == id }) else { return nil }
     capture.draft = drafts[id, default: ""]
     let trashed: URL?
@@ -981,7 +990,7 @@ final class CaptureModel {
           defer { transcribing = nil }
           let words = try await recognizer.transcribe(samples)
           // Files that change during an export's copy can make it fail.
-          while runningExports > 0 { try await Task.sleep(for: .milliseconds(100)) }
+          while !exporting.isEmpty { try await Task.sleep(for: .milliseconds(100)) }
           return .transcript(from: words)
         }
         // Read again, for what was added during the pass. Nil once the capture is deleted.

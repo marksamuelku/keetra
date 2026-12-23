@@ -7,6 +7,8 @@ struct KeetraApp: App {
   @Environment(\.openWindow) private var openWindow
   @State private var welcomeStarts = 0
 
+  private static let website = URL(string: "https://marksamuelku.github.io/keetra/")!
+
   init() {
     Font.registerGeist()
   }
@@ -22,7 +24,10 @@ struct KeetraApp: App {
     .defaultSize(width: 1200, height: 800)
     .commands {
       CommandGroup(after: .appInfo) { CheckForUpdatesButton(updater: delegate.updates.updater) }
-      CommandGroup(after: .help) {
+      CaptureCommands(model: delegate.model)
+      // Not after it: the system's own item opens a help book, which Keetra doesn't have.
+      CommandGroup(replacing: .help) {
+        Link("Keetra Help", destination: KeetraApp.website).keyboardShortcut("?")
         Button("Welcome to Keetra") {
           welcomeStarts += 1
           openWindow(id: "welcome")

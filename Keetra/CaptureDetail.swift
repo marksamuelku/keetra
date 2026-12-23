@@ -8,6 +8,7 @@ struct CaptureDetail: View {
   let isNarrow: Bool
 
   var body: some View {
+    let words = SearchWords(model.query)
     ScrollViewReader { proxy in
       ScrollView {
         VStack(alignment: .leading, spacing: 0) {
@@ -16,7 +17,7 @@ struct CaptureDetail: View {
             .padding(.top, 12)
             .padding(.bottom, 24)
           Rectangle().fill(Color.outline).frame(height: 1)
-          timeline
+          timeline(marking: words)
             .padding(.horizontal, isNarrow ? 16 : 52)
             .padding(.vertical, 24)
         }
@@ -30,6 +31,16 @@ struct CaptureDetail: View {
         // Not to the last entry: that stops above the bottom padding, and live text then no longer
         // stays in view.
         proxy.scrollTo("timeline", anchor: .bottom)
+      }
+      // Also when the words change: the open capture can be the one that the search finds.
+      .onChange(of: words, initial: true) {
+        guard !isRecording, case .success(let found) = model.matches, found.contains(capture.id),
+          let match = capture.bestMatch(for: words)
+        else { return }
+        // In the next update, because a capture that has just opened has no layout yet.
+        DispatchQueue.main.async {
+          proxy.scrollTo(TimelineItem.ID.position(match), anchor: .top)
+        }
       }
     }
   }
@@ -61,7 +72,7 @@ struct CaptureDetail: View {
     }
   }
 
-  private var timeline: some View {
+  private func timeline(marking words: SearchWords) -> some View {
     VStack(alignment: .leading, spacing: 16) {
       if !capture.damagedFiles.isEmpty {
         DamageNotice(
@@ -78,8 +89,8 @@ struct CaptureDetail: View {
       let screenshots = capture.screenshots
       ForEach(TimelineItem.items(of: capture.entries)) { item in
         EntryRow(
-          model: model, capture: capture, entry: item.entry, screenshots: screenshots,
-          screenshotIndex: item.screenshotIndex,
+          model: model, capture: capture, entry: item.entry, words: words,
+          screenshots: screenshots, screenshotIndex: item.screenshotIndex,
           hasJustArrived: isRecording && item.index == newestTranscript, isNarrow: isNarrow)
       }
     }
@@ -196,35 +207,56 @@ private struct CaptureActions: View {
   let model: CaptureModel
   let capture: Capture
   @State private var isExported = false
+  @State private var isCopied = false
 
   var body: some View {
+    let isExporting = model.exporting.contains(capture.id)
+    let canExport = !isExporting && !model.isCopyingFiles
+    let copyButton = CopyButton(model: model, capture: capture, isCopied: $isCopied)
     HStack(spacing: 8) {
-      Button {
-        let panel = NSOpenPanel()
-        panel.canChooseFiles = false
-        panel.canChooseDirectories = true
-        panel.canCreateDirectories = true
-        panel.message = "Choose where to save a copy of this capture's folder."
-        panel.prompt = "Export"
-        Task {
-          guard let directory = await model.choose(in: panel).first,
-            await model.export(capture, to: directory)
-          else { return }
-          isExported = true
-          AccessibilityNotification.Announcement("Exported").post()
+      Button(action: export) {
+        Label {
+          Text(isExporting ? "Exporting…" : isExported ? "Exported" : "Export folder")
+        } icon: {
+          if isExporting {
+            ProgressView().controlSize(.small)
+          } else {
+            Image(systemName: "folder")
+          }
         }
-      } label: {
-        Label(isExported ? "Exported" : "Export folder", systemImage: "folder")
-          .foregroundStyle(Color.onSurfaceMuted)
+        .foregroundStyle(Color.onSurfaceMuted)
       }
       .buttonStyle(ControlButtonStyle(kind: .toolbar))
-      .disabled(model.isCopyingFiles)
-      CopyButton(model: model, capture: capture)
+      .disabled(!canExport)
+      copyButton
     }
     .fixedSize()
+    .focusedSceneValue(
+      \.openCapture,
+      OpenCapture(
+        capture: capture, copyTitle: copyButton.title,
+        copy: capture.entries.isEmpty ? nil : { copyButton.copy() },
+        export: canExport ? { export() } : nil)
+    )
     .task(id: isExported) {
       guard isExported, (try? await Task.sleep(for: .seconds(2))) != nil else { return }
       isExported = false
+    }
+  }
+
+  private func export() {
+    let panel = NSOpenPanel()
+    panel.canChooseFiles = false
+    panel.canChooseDirectories = true
+    panel.canCreateDirectories = true
+    panel.message = "Choose where to save a copy of this capture's folder."
+    panel.prompt = "Export"
+    Task {
+      guard let directory = await model.choose(in: panel).first,
+        await model.export(capture, to: directory)
+      else { return }
+      isExported = true
+      AccessibilityNotification.Announcement("Exported").post()
     }
   }
 }
@@ -235,20 +267,50 @@ struct Thumbnail: View {
   let radius: CGFloat
 
   var body: some View {
+    let isUnreadable = UnreadableScreenshots.shared.contains(image)
     FittedLayout(maxSize: maxSize) {
-      AsyncImage(url: image) { image in
-        ViewThatFits {
-          image
-          image.resizable().scaledToFit()
+      Group {
+        if isUnreadable {
+          unreadable
+        } else {
+          AsyncImage(url: image) { image in
+            ViewThatFits {
+              image
+              image.resizable().scaledToFit()
+            }
+          } placeholder: {
+            Color.surface.aspectRatio(4 / 3, contentMode: .fit)
+          }
         }
-      } placeholder: {
-        Color.surface.aspectRatio(4 / 3, contentMode: .fit)
       }
       .clipShape(.rect(cornerRadius: radius))
       .overlay { RoundedRectangle(cornerRadius: radius).strokeBorder(Color.outline) }
     }
-    .accessibilityHidden(true)
+    .help(isUnreadable ? Self.unreadableText : "")
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(Self.unreadableText)
+    .accessibilityHidden(!isUnreadable)
+    // AsyncImage never fails on a missing file: it shows its placeholder for good.
+    .task(id: image) { await UnreadableScreenshots.shared.check(image) }
   }
+
+  private var unreadable: some View {
+    Color.surface.aspectRatio(4 / 3, contentMode: .fit)
+      .overlay {
+        // The list's thumbnail has room only for the symbol.
+        ViewThatFits {
+          VStack(spacing: 8) {
+            Image(systemName: "exclamationmark.triangle")
+            Text(Self.unreadableText).font(.bodySmall)
+          }
+          .padding(8)
+          Image(systemName: "exclamationmark.triangle")
+        }
+        .foregroundStyle(Color.onSurfaceMuted)
+      }
+  }
+
+  private static let unreadableText = "This screenshot can't be shown"
 }
 
 /// As large as its view gets within the limits. A flexible frame doesn't shrink to its view, and in a
@@ -274,6 +336,7 @@ private struct EntryRow: View {
   let model: CaptureModel
   let capture: Capture
   let entry: Entry
+  let words: SearchWords
   let screenshots: [URL]
   let screenshotIndex: Int?
   let hasJustArrived: Bool
@@ -294,9 +357,12 @@ private struct EntryRow: View {
     case .transcript(let text):
       Group {
         if model.rawText(at: entry.time, in: capture) != nil {
-          TranscriptText(model: model, capture: capture, time: entry.time, text: text)
+          TranscriptText(
+            model: model, capture: capture, time: entry.time, text: text, words: words)
         } else {
-          Text(text).foregroundStyle(hasJustArrived ? Color.accent : Color.onSurface)
+          Text(words.marked(in: text))
+            .foregroundStyle(hasJustArrived ? Color.accent : Color.onSurface)
+            .textSelection(.enabled)
         }
       }
       .font(.bodyText)
@@ -307,7 +373,10 @@ private struct EntryRow: View {
         Label("Typed note", systemImage: "square.and.pencil")
           .font(.actionText)
           .foregroundStyle(Color.accent)
-        Text(text).font(.bodyText).lineSpacing(bodyLineSpacing)
+        Text(words.marked(in: text))
+          .font(.bodyText)
+          .lineSpacing(bodyLineSpacing)
+          .textSelection(.enabled)
       }
       .padding(.horizontal, 15)
       .padding(.vertical, 12)
@@ -315,8 +384,8 @@ private struct EntryRow: View {
       .background(Color.surfaceNote, in: .rect(cornerRadius: Radius.control))
     case .file(let path, let size):
       FileChip(
-        name: URL(filePath: path).lastPathComponent,
-        size: size?.formatted(.byteCount(style: .file)))
+        file: capture.folder.appending(path: path),
+        size: size?.formatted(.byteCount(style: .file)), words: words)
     case .screenshot(let path):
       screenshot(name: URL(filePath: path).lastPathComponent)
     case .star:
@@ -351,6 +420,7 @@ private struct TranscriptText: View {
   let capture: Capture
   let time: TimeInterval
   let text: String
+  let words: SearchWords
   @State private var editor = LineEditor()
   @State private var isHovered = false
   @FocusState private var isFocused: Bool
@@ -380,7 +450,7 @@ private struct TranscriptText: View {
         }
     } else {
       Button(action: edit) {
-        Text(text).foregroundStyle(Color.onSurface)
+        Text(words.marked(in: text)).foregroundStyle(Color.onSurface)
           .frame(maxWidth: .infinity, alignment: .leading)
           .background {
             if isHovered { Color.surface.clipShape(.rect(cornerRadius: Radius.small)).padding(-4) }
@@ -391,6 +461,10 @@ private struct TranscriptText: View {
       .onHover { isHovered = $0 }
       .accessibilityHint("Edits the text")
       .contextMenu {
+        Button("Copy") {
+          NSPasteboard.general.clearContents()
+          NSPasteboard.general.setString(text, forType: .string)
+        }
         if text != model.rawText(at: time, in: capture) {
           Button("Restore Raw Text") { model.restoreRawText(at: time, in: capture) }
         }
@@ -403,6 +477,7 @@ private struct TranscriptText: View {
       .textFieldStyle(.plain)
       .accessibilityLabel("Transcript text")
       .focused($isFocused)
+      .focusedValue(\.isTyping, true)
       .onSubmit(submit)
       // Return and the keypad's Enter. Left to AppKit, they select all of the text, and after a
       // failed save the next key would replace it.
@@ -500,14 +575,20 @@ private final class LineEditor {
 }
 
 private struct FileChip: View {
-  let name: String
+  let file: URL
   /// A folder has none.
   let size: String?
+  let words: SearchWords
 
   var body: some View {
+    let name = file.lastPathComponent
     Label {
       HStack(spacing: 8) {
-        Text(name).lineLimit(1).truncationMode(.middle).help(name)
+        Text(words.marked(in: name))
+          // A shortened name could hide the word that was found.
+          .lineLimit(words.count(in: name) > 0 ? nil : 1)
+          .truncationMode(.middle)
+          .help(name)
         if let size { Text(size).foregroundStyle(Color.onSurfaceMuted).fixedSize() }
       }
       .font(.mono)
@@ -518,5 +599,28 @@ private struct FileChip: View {
     .padding(.vertical, 8)
     .background(Color.surface, in: .rect(cornerRadius: Radius.medium))
     .overlay { RoundedRectangle(cornerRadius: Radius.medium).strokeBorder(Color.outline) }
+    .contentShape([.interaction, .focusEffect], .rect(cornerRadius: Radius.medium))
+    .focusable()
+    .onTapGesture(count: 2, perform: open)
+    .onKeyPress(keys: [.space, .return]) { _ in
+      open()
+      return .handled
+    }
+    .contextMenu {
+      Button("Show in Finder") {
+        if !NSWorkspace.shared.selectFile(file.path, inFileViewerRootedAtPath: "") {
+          NSSound.beep()
+        }
+      }
+    }
+    .accessibilityElement(children: .combine)
+    .accessibilityAddTraits(.isButton)
+    .accessibilityHint("Opens the file")
+    .accessibilityAction(.default, open)
+  }
+
+  /// Beeps when the file was moved or deleted in Finder.
+  private func open() {
+    if !NSWorkspace.shared.open(file) { NSSound.beep() }
   }
 }

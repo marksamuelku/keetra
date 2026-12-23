@@ -97,13 +97,11 @@ struct ControlButtonStyle: ButtonStyle {
     /// A capsule on the recording bar.
     case inset
     case hotkeyRecorder
-    case microphone
 
     fileprivate var foreground: Color {
       switch self {
       case .primary: .onAccent
       case .secondary, .toolbar, .inset, .hotkeyRecorder: .onSurface
-      case .microphone: .accent
       }
     }
 
@@ -113,14 +111,13 @@ struct ControlButtonStyle: ButtonStyle {
       case .secondary, .hotkeyRecorder: .surfaceCard
       case .toolbar: .clear
       case .inset: .surface
-      case .microphone: .surfaceNote
       }
     }
 
     fileprivate var border: Color {
       switch self {
       case .primary, .toolbar: .clear
-      case .secondary, .inset, .microphone: .outline
+      case .secondary, .inset: .outline
       case .hotkeyRecorder: .outlineStrong
       }
     }
@@ -128,7 +125,7 @@ struct ControlButtonStyle: ButtonStyle {
     fileprivate var radius: CGFloat {
       switch self {
       case .primary, .secondary, .toolbar: Radius.control
-      case .inset, .hotkeyRecorder, .microphone: Radius.full
+      case .inset, .hotkeyRecorder: Radius.full
       }
     }
 
@@ -138,7 +135,6 @@ struct ControlButtonStyle: ButtonStyle {
       case .secondary: CGSize(width: 15, height: 10)
       case .toolbar: CGSize(width: 8, height: 7)
       case .inset, .hotkeyRecorder: CGSize(width: 12, height: 7)
-      case .microphone: .zero
       }
     }
   }
