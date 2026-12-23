@@ -229,10 +229,18 @@ struct CaptureDetailTests {
     try await Task.sleep(for: .milliseconds(300))
     let view = try #require(window.contentView)
     let scrollView = try #require(view.firstScrollView)
+    let document = try #require(scrollView.documentView)
+    func textEnd() -> Double { document.convert(document.bounds, to: view).maxY }
+    let textEndAtRest = textEnd()
 
     for (distance, isCompact) in [(42.0, false), (46, true), (42, false)] {
       scrollView.scroll(to: distance - scrollView.contentInsets.top)
       try await expectCompactHeader(isCompact, over: scrollView, "scrolled by \(distance) pt")
+      // The timeline's margin comes and goes with the compact header, but the text stays.
+      for _ in 0..<100 where textEnd() != textEndAtRest - distance {
+        try await Task.sleep(for: .milliseconds(10))
+      }
+      #expect(textEnd() == textEndAtRest - distance)
       if isCompact {
         // The space from the compact header to the entries, where a longer full header ends.
         let bitmap = try bitmap(of: view)
@@ -387,7 +395,7 @@ struct CaptureDetailTests {
     }
     let timeline = try #require(window.contentView?.firstScrollView)
     try await expectCompactHeader(true, over: timeline, "the search has scrolled")
-    // The compact header's margin moves the text once more before the window draws.
+    // The timeline's margin can move the text once more before the window draws.
     try await Task.sleep(for: .milliseconds(100))
   }
 

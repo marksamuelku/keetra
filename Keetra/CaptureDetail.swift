@@ -10,6 +10,7 @@ struct CaptureDetail: View {
   @State private var copied: String?
   /// By the top edge of the window, or the lower edge of a notice above the timeline.
   @State private var isHeaderCut = false
+  @State private var isScrollingToMatch = false
   /// What the timeline last scrolled for. A search that failed finds the same words again once it works,
   /// and the person can have scrolled on since.
   @State private var scrolledWords: SearchWords?
@@ -38,7 +39,7 @@ struct CaptureDetail: View {
         .id("timeline")
         // Takes back the margin below, so the text doesn't move when that comes and goes. The full header
         // is then outside the scroll view's document, where a click can't reach it, so both are there
-        // only while the compact header is.
+        // only while the compact header is, and during a scroll that may bring it.
         .padding(.top, -scrollMargin)
       }
       .onScrollGeometryChange(for: Bool.self) { [scrollMargin] in
@@ -46,7 +47,7 @@ struct CaptureDetail: View {
       } action: {
         isHeaderCut = $1
       }
-      // What the keyboard scrolls to stops below the compact header.
+      // What a search or the keyboard scrolls to stops below the compact header.
       .contentMargins(.top, scrollMargin, for: .scrollContent)
       // Keeps the newest text in view, unless the person has scrolled up to read.
       .defaultScrollAnchor(isRecording ? .bottom : nil, for: .initialOffset)
@@ -62,10 +63,11 @@ struct CaptureDetail: View {
           !model.isOutsideSearch(capture), let match = capture.bestMatch(for: foundWords)
         else { return }
         scrolledWords = foundWords
-        let id = TimelineItem.ID.position(match)
+        isScrollingToMatch = true
         // In the next update, because a capture that has just opened has no layout yet.
         DispatchQueue.main.async {
-          proxy.scrollTo(ScrollStop(entry: id), anchor: .top)
+          proxy.scrollTo(TimelineItem.ID.position(match), anchor: .top)
+          DispatchQueue.main.async { isScrollingToMatch = false }
         }
       }
       // Typed again, the same words are a new search.
@@ -84,7 +86,9 @@ struct CaptureDetail: View {
   private static let headerTop: CGFloat = 12
   private static let compactMargin = CompactHeader.height + 12
 
-  private var scrollMargin: CGFloat { showsCompactHeader ? Self.compactMargin : 0 }
+  private var scrollMargin: CGFloat {
+    showsCompactHeader || isScrollingToMatch ? Self.compactMargin : 0
+  }
 
   private var showsCompactHeader: Bool { !isRecording && isHeaderCut }
 
@@ -145,14 +149,7 @@ struct CaptureDetail: View {
         EntryRow(
           model: model, capture: capture, entry: item.entry, words: words,
           screenshots: screenshots, screenshotIndex: item.screenshotIndex,
-          hasJustArrived: isRecording && item.index == newestTranscript, isNarrow: isNarrow
-        )
-        .background(alignment: .top) {
-          Color.clear
-            .frame(height: Self.compactMargin - scrollMargin)
-            .alignmentGuide(.top) { $0[.bottom] }
-            .id(ScrollStop(entry: item.id))
-        }
+          hasJustArrived: isRecording && item.index == newestTranscript, isNarrow: isNarrow)
       }
     }
   }
@@ -175,11 +172,6 @@ struct CaptureDetail: View {
 
   private var newestTranscript: Int? { capture.entries.lastIndex(where: \.isTranscript) }
   private var isRecording: Bool { model.recordingCapture?.id == capture.id }
-}
-
-/// Above an entry, the room for a compact header that comes only once the timeline has scrolled there.
-private struct ScrollStop: Hashable {
-  let entry: TimelineItem.ID
 }
 
 struct TimelineItem: Identifiable {
