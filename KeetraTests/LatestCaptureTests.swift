@@ -122,6 +122,23 @@ struct LatestCaptureTests {
       empty.obstacle(to: .copyLatest, hotkeys: hotkeys) == "There are no captures to copy")
   }
 
+  @Test func aCaptureThatCannotBeReadIsNotCalledEmpty() async throws {
+    let capture = try finishedCapture("The checkout fails.", secondsAgo: 30)
+    try Data("cut short".utf8).write(to: capture.folder.appending(path: "entries.json"))
+    let damaged = model()
+    await damaged.load()
+    #expect(
+      damaged.obstacle(to: .copyLatest, hotkeys: hotkeys)
+        == "Your latest capture is damaged, so it can't be copied")
+
+    try FileManager.default.removeItem(at: store.root)
+    try Data().write(to: store.root)
+    let unreadable = model()
+    await unreadable.load()
+    #expect(
+      unreadable.obstacle(to: .copyLatest, hotkeys: hotkeys) == "Keetra can't read your captures")
+  }
+
   @Test func aPasteboardThatRefusesIsNotCalledCopied() async throws {
     _ = try finishedCapture("The checkout fails.", secondsAgo: 30)
     let model = model()

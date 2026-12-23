@@ -7,11 +7,16 @@ extension CaptureModel {
 
   /// Why a copy of the latest capture would hold nothing. Nil when it holds something.
   var emptyCopyReason: String? {
-    guard let capture = latestCapture else { return "There are no captures to copy" }
+    guard let capture = latestCapture else {
+      return isListUnreadable ? "Keetra can't read your captures" : "There are no captures to copy"
+    }
     if transcriptStep(of: capture) != nil, !capture.entries.contains(where: \.isText) {
       return "Your recording has no text to copy yet"
     }
-    return capture.entries.isEmpty ? "Your latest capture has nothing to copy yet" : nil
+    guard capture.entries.isEmpty else { return nil }
+    return capture.damagedFiles.isEmpty
+      ? "Your latest capture has nothing to copy yet"
+      : "Your latest capture is damaged, so it can't be copied"
   }
 
   /// Copies what the latest capture's copy button would copy, once `obstacle` finds none. `take` puts the
