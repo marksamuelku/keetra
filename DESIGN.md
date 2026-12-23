@@ -171,13 +171,14 @@ graphics against their actual backgrounds. Keep the macOS keyboard focus indicat
   heading above the date, time and known duration. Export folder is secondary. Copy as Markdown
   is the filled primary action. Stack actions below the heading when needed. A live capture
   shows “Recording” and its start time in place of the saved heading and actions.
-- When a saved capture scrolls so far that the window's top edge cuts its header, one compact row
-  takes the header's place above the timeline: the heading on one line in `title`, and the copy
-  button. So the name and one whole copy button are in view at every scroll position. What is left
-  of the full header is then hidden, also from VoiceOver and the Tab key, and leaves its space
-  empty, so the text doesn't move. The row is 49 pt high on `surface-card`, with a hairline under
-  it, and lies over the timeline. Export folder stays in the full header and the File menu. What a
-  search scrolls to stops 12 pt below the row. A live recording never shows the row.
+- When a saved capture scrolls so far that the window's top edge, or the lower edge of a notice
+  above the timeline, cuts its header, one compact row takes the header's place at the top of the
+  timeline: the heading on one line in `title`, and the copy button. So the name and one whole copy
+  button are in view at every scroll position. What is left of the full header is then hidden, also
+  from VoiceOver and the Tab key, and leaves its space empty, so the text doesn't move. The row is
+  49 pt high on `surface-card`, with a hairline under it, and lies over the timeline. Export folder
+  stays in the full header and the File menu. What a search scrolls to stops 12 pt below the row. A
+  live recording never shows the row.
 - Separate the heading from the entries with a hairline. At default size, inset entries 52 pt,
   leave 16 pt between them and reserve 64 pt on the left for timestamps. Cap transcript lines
   at 636 pt. Let hour-long timestamps fit. Reduce insets to 16 pt in a narrow pane.

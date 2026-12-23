@@ -202,12 +202,8 @@ struct CaptureDetailTests {
     let top = scrollView.contentView.bounds.minY
 
     for (distance, isCompact) in [(42.0, false), (46, true), (42, false)] {
-      scrollView.contentView.scroll(to: NSPoint(x: 0, y: top + distance))
-      scrollView.reflectScrolledClipView(scrollView.contentView)
-      for _ in 0..<100 where try hasCompactCopyButton(view) != isCompact {
-        try await Task.sleep(for: .milliseconds(10))
-      }
-      #expect(try hasCompactCopyButton(view) == isCompact, "scrolled by \(distance) pt")
+      scrollView.scroll(to: top + distance)
+      try await expectCompactHeader(isCompact, over: scrollView, "scrolled by \(distance) pt")
       if isCompact {
         // The space from the compact header to the entries, where a longer full header ends.
         let bitmap = try bitmap(of: view)
@@ -221,6 +217,46 @@ struct CaptureDetailTests {
         #expect(colors.count == 1, "the full header shows")
       }
     }
+  }
+
+  /// The notice is above the timeline, so its lower edge cuts the header, and not the window's edge.
+  @MainActor
+  @Test func theCompactHeaderComesOnceANoticeCutsTheFullOne() async throws {
+    let (model, window, capture) = try await openCapture(
+      (1...60).map { Entry(time: TimeInterval($0), content: .transcript(text: "Hello.")) })
+    defer { window.close() }
+    window.styleMask.insert(.fullSizeContentView)
+    window.setContentSize(NSSize(width: 600, height: 700))
+    model.selection = capture.id
+    let view = NSHostingView(
+      rootView: CapturePane(model: model).environment(GlobalHotkeys()))
+    window.contentView = view
+    try await Task.sleep(for: .milliseconds(300))
+    let scrollView = try #require(view.firstScrollView)
+    func waitForLayout(after change: () -> Void) async throws {
+      let frame = scrollView.convert(scrollView.bounds, to: view)
+      change()
+      for _ in 0..<200 where scrollView.convert(scrollView.bounds, to: view) == frame {
+        try await Task.sleep(for: .milliseconds(10))
+      }
+    }
+    let (record, star) = (Hotkey.record.defaultKeys, Hotkey.star.defaultKeys)
+
+    scrollView.scroll(to: 120 - scrollView.contentInsets.top)
+    try await expectCompactHeader(true, over: scrollView, "no notice")
+    try await waitForLayout { model.showTakenHotkeys(byTheMac: [], byAnotherApp: [record]) }
+    try await expectCompactHeader(true, over: scrollView, "a notice appears")
+    try await waitForLayout { model.showTakenHotkeys(byTheMac: [star], byAnotherApp: [record]) }
+    try await expectCompactHeader(true, over: scrollView, "the notice grows")
+    // The full header starts 12 pt under the notice.
+    for (distance, isCompact) in [(10.0, false), (14, true), (10, false), (20, true)] {
+      scrollView.scroll(to: distance - scrollView.contentInsets.top)
+      try await expectCompactHeader(
+        isCompact, over: scrollView, "a notice, scrolled by \(distance) pt")
+    }
+    // The window's edge doesn't cut the header yet at 20 pt.
+    try await waitForLayout { model.dismissProblem() }
+    try await expectCompactHeader(false, over: scrollView, "the notice is dismissed")
   }
 
   /// The scroll stops with the end of the full header still in view.
@@ -239,16 +275,28 @@ struct CaptureDetailTests {
       try await Task.sleep(for: .milliseconds(10))
     }
     #expect(model.transcriptEdit?.time == 1)
-    #expect(try hasCompactCopyButton(#require(window.contentView)))
+    #expect(try hasCompactCopyButton(over: #require(window.contentView?.firstScrollView)))
+  }
+
+  @MainActor
+  private func expectCompactHeader(
+    _ isCompact: Bool, over timeline: NSScrollView, _ step: Comment
+  ) async throws {
+    for _ in 0..<100 where try hasCompactCopyButton(over: timeline) != isCompact {
+      try await Task.sleep(for: .milliseconds(10))
+    }
+    #expect(try hasCompactCopyButton(over: timeline) == isCompact, step)
   }
 
   /// Looks for the button's colour at its leading edge, before its icon. The rest of the row is grey, and
   /// the full header's button is above that point when this is asked.
   @MainActor
-  private func hasCompactCopyButton(_ view: NSView) throws -> Bool {
+  private func hasCompactCopyButton(over timeline: NSScrollView) throws -> Bool {
+    let view = try #require(timeline.window?.contentView)
     let bitmap = try bitmap(of: view)
     let scale = CGFloat(bitmap.pixelsWide) / view.bounds.width
-    let color = bitmap.colorAt(x: Int(404 * scale), y: Int((view.safeAreaInsets.top + 39) * scale))
+    let top = max(view.safeAreaInsets.top, timeline.convert(timeline.bounds, to: view).minY)
+    let color = bitmap.colorAt(x: Int(404 * scale), y: Int((top + 39) * scale))
     return try #require(color).saturationComponent > 0.3
   }
 
@@ -353,5 +401,12 @@ struct CaptureDetailTests {
 extension NSView {
   fileprivate var firstScrollView: NSScrollView? {
     self as? NSScrollView ?? subviews.lazy.compactMap(\.firstScrollView).first
+  }
+}
+
+extension NSScrollView {
+  fileprivate func scroll(to y: CGFloat) {
+    contentView.scroll(to: NSPoint(x: 0, y: y))
+    reflectScrolledClipView(contentView)
   }
 }

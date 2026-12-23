@@ -8,7 +8,7 @@ struct CaptureDetail: View {
   let isNarrow: Bool
   /// Here, because the full and the compact header share it.
   @State private var copied: String?
-  /// By the edge of the window, which cuts the heading, or the copy button beside it.
+  /// By the top edge of the window, or the lower edge of a notice above the timeline.
   @State private var isHeaderCut = false
 
   var body: some View {
@@ -19,13 +19,8 @@ struct CaptureDetail: View {
         VStack(alignment: .leading, spacing: 0) {
           Group {
             header
-              .onGeometryChange(for: Bool.self) {
-                $0.frame(in: .global).minY < 0
-              } action: {
-                isHeaderCut = $0
-              }
               .padding(.horizontal, isNarrow ? 16 : 34)
-              .padding(.top, 12)
+              .padding(.top, Self.headerTop)
               .padding(.bottom, 24)
             Rectangle().fill(Color.outline).frame(height: 1)
           }
@@ -40,6 +35,11 @@ struct CaptureDetail: View {
         .id("timeline")
         // Takes back the margin below at the top of the timeline, where the full header is.
         .padding(.top, -Self.scrollMargin)
+      }
+      .onScrollGeometryChange(for: Bool.self) {
+        $0.contentOffset.y > Self.headerTop - Self.scrollMargin
+      } action: {
+        isHeaderCut = $1
       }
       // What a search or the keyboard scrolls to stops below the compact header.
       .contentMargins(.top, Self.scrollMargin, for: .scrollContent)
@@ -72,6 +72,7 @@ struct CaptureDetail: View {
     }
   }
 
+  private static let headerTop: CGFloat = 12
   private static let scrollMargin = CompactHeader.height + 12
 
   private var showsCompactHeader: Bool { !isRecording && isHeaderCut }
