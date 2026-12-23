@@ -57,11 +57,13 @@ struct CaptureModelTests {
       await model.addFiles((0..<500).map { URL(filePath: "/missing-\($0).txt") })
     }
     await model.addFiles([URL(filePath: "/unreadable.txt")])
-    try #require(model.isCopyingFiles)
+    let id = try #require(model.selection)
+    try #require(model.isAddingFiles(to: id))
 
     await model.addFiles([URL(filePath: "/third.txt")])
-    try #require(model.isCopyingFiles)
+    try #require(model.isAddingFiles(to: id))
     await long.value
+    #expect(!model.isAddingFiles(to: id))
 
     guard case .cannotAddFiles(let reasons) = model.problem else {
       Issue.record("No problem is shown")
@@ -503,13 +505,14 @@ struct CaptureModelTests {
     await model.load()
     let recording = Task { await model.record() }
     while model.quitRisk != .endOfRecording { try await Task.sleep(for: .milliseconds(5)) }
-    let entries = try #require(model.recordingCapture).folder.appending(path: "entries.json")
+    let recorded = try #require(model.recordingCapture)
+    let entries = recorded.folder.appending(path: "entries.json")
     let backup = try Data(contentsOf: entries)
     let file = URL.temporaryDirectory.appending(path: "\(UUID().uuidString).txt")
     try Data("one".utf8).write(to: file)
 
     let copying = Task { await model.addFiles([file]) }
-    while !model.isCopyingFiles { await Task.yield() }
+    while !model.isAddingFiles(to: recorded.id) { await Task.yield() }
     #expect(model.addNote("a"))
     try backup.write(to: entries)
     await copying.value
@@ -1153,18 +1156,18 @@ struct CaptureModelTests {
   }
 
   @Test(arguments: [
-    (isDownloaded: false, isBeforeTryIt: true, offers: false),
+    (isDownloaded: false, isBeforeParakeet: true, offers: false),
     (false, false, true),
     (true, true, true),
   ])
-  func theHUDOffersNoRecordingBeforeTryItWithoutAModel(
-    isDownloaded: Bool, isBeforeTryIt: Bool, offers: Bool
+  func theHUDOffersNoRecordingBeforeGetParakeetWithoutAModel(
+    isDownloaded: Bool, isBeforeParakeet: Bool, offers: Bool
   ) async {
     let model = model(FakeRecognizer(isDownloaded: isDownloaded, failingLoads: 1))
     #expect(!model.hudOffersRecording)
     await model.load()
 
-    model.isWelcomeBeforeTryIt = isBeforeTryIt
+    model.isWelcomeBeforeParakeet = isBeforeParakeet
     #expect(model.hudOffersRecording == offers)
   }
 
@@ -1216,16 +1219,18 @@ struct CaptureModelTests {
 
   @Test func searchFindsACorrectedLineOnlyByItsNewText() async throws {
     let (model, capture) = try await modelWithTranscript()
-    model.search("final")
+    await model.search.answer(to: "final")
     #expect(model.listedCaptures.map(\.id) == [capture.id])
 
     correct(capture, in: model)
     #expect(model.finishTranscriptEdit())
+    await model.search.settle()
     #expect(model.hasNoMatches)
-    model.search("fixed")
+    await model.search.answer(to: "fixed")
     #expect(model.listedCaptures.map(\.id) == [capture.id])
 
     model.restoreRawText(at: 1, in: try #require(model.captures.first))
+    await model.search.settle()
     #expect(model.hasNoMatches)
   }
 
@@ -1989,7 +1994,7 @@ struct CaptureModelTests {
 
     #expect(model.renaming == nil && model.selectedCapture?.excerpt.heading == "Checkout bug")
     #expect(model.markdown(of: capture)?.hasPrefix("# Checkout bug\n") == true)
-    model.search("checkout")
+    await model.search.answer(to: "checkout")
     #expect(model.listedCaptures.map(\.id) == [capture.id])
     #expect(try await store.captures().map(\.name) == ["Checkout bug"])
 
@@ -2073,11 +2078,11 @@ struct CaptureModelTests {
     for number in 0..<2000 { try Data().write(to: source.appending(path: "\(number)")) }
 
     async let adding: Void = model.addFiles([source])
-    while !model.isCopyingFiles { await Task.yield() }
+    while !model.isAddingFiles(to: capture.id) { await Task.yield() }
     model.startRename(of: capture)
     model.nameDraft = "Checkout bug"
     model.finishRename()
-    try #require(model.isCopyingFiles)
+    try #require(model.isAddingFiles(to: capture.id))
     await adding
 
     let saved = try #require(try await store.captures().first)
@@ -2164,11 +2169,12 @@ struct CaptureModelTests {
     let model = try await modelWithOpenCapture()
     let capture = try #require(model.selectedCapture)
     #expect(model.addNote("needle"))
-    model.search("needle")
+    await model.search.answer(to: "needle")
     try #require(model.listedCaptures.count == 1)
 
     let trashed = try #require(await model.moveToTrash(capture.id))
     defer { try? FileManager.default.removeItem(at: trashed) }
+    await model.search.settle()
 
     #expect(try contents(of: trashed) == ["capture.json", "capture.md", "entries.json"])
     #expect(try contents(of: store.root).isEmpty)
@@ -2346,26 +2352,39 @@ struct CaptureModelTests {
   @Test func aNewNoteCanBeFoundAtOnceAndClearingShowsEveryCapture() async throws {
     let other = try store.create(startedAt: .now)
     let model = try await modelWithOpenCapture()
-    model.search("lunch")
+    await model.search.answer(to: "lunch")
     #expect(model.listedCaptures.isEmpty)
 
     #expect(model.addNote("Lunch at noon"))
+    await model.search.settle()
 
     #expect(model.listedCaptures.map(\.id) == [model.selection])
-    model.search("")
+    await model.search.answer(to: "")
     #expect(Set(model.listedCaptures.map(\.id)) == [other.id, model.selection])
   }
 
   @Test func aSearchWithoutCapturesHasNoMatchesOnceTheListIsRead() async {
     let model = model(FakeRecognizer())
-    model.search("lunch")
+    await model.search.answer(to: "lunch")
     #expect(!model.hasNoMatches)
 
     await model.load()
+    await model.search.settle()
 
     #expect(model.hasNoMatches)
-    model.search("")
+    await model.search.answer(to: "")
     #expect(!model.hasNoMatches)
+  }
+
+  @Test func aCaptureThatTheSearchHasNotLookedAtIsNotOutsideIt() async throws {
+    let old = try store.create(startedAt: .now)
+    let model = model(FakeRecognizer())
+    await model.load()
+    await model.search.answer(to: "lunch")
+    let new = try store.create(startedAt: .now + 60)
+
+    #expect(model.isOutsideSearch(old))
+    #expect(!model.isOutsideSearch(new))
   }
 
   @Test func aSearchInAnUnreadableListDoesNotClaimNoMatches() async throws {
@@ -2375,25 +2394,26 @@ struct CaptureModelTests {
     let model = model(FakeRecognizer())
     await model.load()
 
-    model.search("lunch")
+    await model.search.answer(to: "lunch")
 
-    #expect(try model.matches?.get() == [])
+    #expect(model.search.matches?.ids == [])
     #expect(!model.hasNoMatches)
   }
 
   @Test func aRecordingIsFoundAfterStopByItsFinalTranscript() async throws {
     let model = model(FakeRecognizer(), microphone: FakeMicrophone())
     await model.load()
-    model.search("final")
+    await model.search.answer(to: "final")
     let recording = Task { await model.record() }
     while model.recordingCapture?.entries != [live] { try await Task.sleep(for: .milliseconds(5)) }
     #expect(model.listedCaptures.isEmpty)
 
     await model.stop()
     await recording.value
+    await model.search.settle()
 
     #expect(model.listedCaptures.map(\.entries) == [[final]])
-    model.search("live")
+    await model.search.answer(to: "live")
     #expect(model.listedCaptures.isEmpty)
   }
 
@@ -2432,16 +2452,16 @@ struct CaptureModelTests {
     await model.load()
     await model.record()
 
-    model.search("lunch")
+    await model.search.answer(to: "lunch")
 
-    #expect(throws: SearchIndex.SQLiteError.self) { try model.matches?.get() }
+    #expect(model.search.trouble == .notWorking && model.search.matches == nil)
     #expect(model.listedCaptures.count == 1)
     #expect(model.problem == .permissionRefused(.microphone))
 
     try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: parent)
-    model.search("lunch a")
+    await model.search.answer(to: "lunch a")
 
-    #expect(try model.matches?.get() == [])
+    #expect(model.search.matches?.ids == [] && model.search.trouble == nil)
     #expect(model.problem == .permissionRefused(.microphone))
   }
 
@@ -2469,15 +2489,14 @@ struct CaptureModelTests {
     let (answers, answer) = AsyncStream<Bool>.makeStream()
     let model = model(FakeRecognizer(), microphone: FakeMicrophone(answers: answers))
     await model.load()
-    var hasStarted = false
-    let recording = Task { await model.record { hasStarted = true } }
+    let recording = Task { await model.record() }
     while model.phase != .starting { try await Task.sleep(for: .milliseconds(5)) }
-    #expect(!hasStarted)
+    #expect(model.recordingCapture == nil)
 
     answer.yield(true)
     while !model.isRecording { try await Task.sleep(for: .milliseconds(5)) }
 
-    #expect(hasStarted)
+    #expect(model.recordingCapture != nil)
     await model.stop()
     await recording.value
   }
@@ -2505,11 +2524,10 @@ struct CaptureModelTests {
   func aRecordingThatFailsDoesNotStart(microphone: any Microphone) async {
     let model = model(FakeRecognizer(), microphone: microphone)
     await model.load()
-    var hasStarted = false
 
-    await model.record { hasStarted = true }
+    await model.record()
 
-    #expect(!hasStarted)
+    #expect(model.phase == .idle && model.captures.isEmpty && model.feedback == nil)
   }
 
   @Test func aStarIsAddedOnlyWhileRecording() async throws {

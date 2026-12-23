@@ -169,8 +169,16 @@ graphics against their actual backgrounds. Keep the macOS keyboard focus indicat
   download, with “Try again”. With neither, the foot and its divider go away.
 - In the detail pane, inset the header and composer by about 34 pt. A saved capture shows its
   heading above the date, time and known duration. Export folder is secondary. Copy as Markdown
-  is the filled primary action, and reads “Copy text so far” until the final transcript is done. Stack actions below the heading when needed. A live capture
+  is the filled primary action. Stack actions below the heading when needed. A live capture
   shows “Recording” and its start time in place of the saved heading and actions.
+- When a saved capture scrolls so far that the window's top edge, or the lower edge of a notice
+  above the timeline, cuts its header, one compact row takes the header's place at the top of the
+  timeline: the heading on one line in `title`, and the copy button. So the name and one whole copy
+  button are in view at every scroll position. What is left of the full header is then hidden, also
+  from VoiceOver and the Tab key, and leaves its space empty, so the text doesn't move. The row is
+  49 pt high on `surface-card`, with a hairline under it, and lies over the timeline. Export folder
+  stays in the full header and the File menu. What a search scrolls to stops 12 pt below the row. A
+  live recording never shows the row.
 - Separate the heading from the entries with a hairline. At default size, inset entries 52 pt,
   leave 16 pt between them and reserve 64 pt on the left for timestamps. Cap transcript lines
   at 636 pt. Let hour-long timestamps fit. Reduce insets to 16 pt in a narrow pane.
@@ -231,11 +239,11 @@ Both show "Paper stack": a voice note with three level bars, on top of another p
     characters of the heading. A hotkey that can't act says why, such as "Start recording to star a
     moment".
   - The microphone starting: a spinner and "Starting the microphone…".
-  - After Stop: a spinner and the pending banner's text, with "Copy text so far" once there is text. Then
-    a check mark and "Your transcript is ready", with "Copy as Markdown", which reads "Copied" for 2
-    seconds. Without speech, an info symbol and "Keetra heard no words in this recording". After a
-    failure, a warning triangle, and "Show" opens the capture. It closes on the X, when a recording
-    starts, or 10 seconds after the transcript is done, counted from when the pointer leaves it.
+  - After Stop: a spinner and the pending banner's text, with the copy button once there is text. Then a
+    check mark and "Your transcript is ready", with the copy button. Without speech, an info symbol
+    and "Keetra heard no words in this recording". After a failure, a warning triangle, and "Show"
+    opens the capture. It closes on the X, when a recording starts, or 10 seconds after the transcript
+    is done, counted from when the pointer leaves it.
   - A problem: a warning triangle, an `outline-strong` border, and "Show", until it is dismissed.
 - **Silent microphone:** "No sound from “MacBook Pro Microphone”" with "Open Sound Settings" as its
   `button-primary`, in the window and on the HUD. It goes away once sound arrives.
@@ -247,6 +255,17 @@ Both show "Paper stack": a voice note with three level bars, on top of another p
   During a search, the preview is the text that matches, from a little before the words.
   While Move to Trash waits for a copy or an export, a spinner and “Goes to Trash after the copy” take
   the place of the time and duration.
+- **Copy button:** the same in the header, the compact row, the Edit menu and the HUD's message. It says
+  what a copy holds now, for its own capture only:
+  - “Copy what's ready” while files are being added, also when the final transcript isn't done.
+  - “Copy text so far” when only the final transcript isn't done.
+  - “Copy as Markdown” when nothing is missing.
+
+  Its tooltip and accessibility hint name what is missing: the files still being added, the final
+  transcript, or both. With nothing missing they say “Files and screenshots are pasted as paths on this
+  Mac.” It reads “Copied” for 2 seconds, only when the clipboard took the text, and stops at once when
+  a copy would now hold something else. It keeps its width meanwhile, as Export folder does, so the
+  heading beside it doesn't wrap anew and the timeline stays still.
 - **Capture heading:** the name the person gave the capture. Without one, use the first sentence of the
   first nonblank transcript entry or typed note in timeline order, and fall back to “Untitled capture”
   when there is no text. Use the remaining text for the preview, then the next nonblank text entry if
@@ -265,15 +284,25 @@ Both show "Paper stack": a voice note with three level bars, on top of another p
   transcript text, typed notes and file names. A file name that was found shows in full. The timeline
   scrolls to the first entry with all the words, or else to the first with the most of those that the
   name doesn't have. When only the name has them all, nothing scrolls and the row keeps its usual
-  preview. A capture that the search doesn't find stays where it is.
+  preview. A capture that the search doesn't find stays open where it is, with its draft, and says
+  “Outside search results” in `label`, muted: 4 pt under the full header's buttons, where it takes no
+  room from the heading and the text doesn't move, and beside the compact row's heading. In a narrow
+  pane's compact row it goes under the heading.
 - **Live row:** show “Recording”, a dot and elapsed time above the saved captures. Choosing it
   returns to the live timeline. A saved capture can still be viewed while recording. Additions
   continue to go to the recording. Replace the live row with the saved result when available.
 - **Composer, idle:** put “Type or paste a note” above Screenshot and Add files inside one panel.
   Add note is at the trailing end, and off while the draft is blank. The draft belongs to its capture:
   another capture shows its own, and a draft is still there after the window closes and after a quit.
+  While the open capture's draft isn't blank, “Draft · Add note to include it in Markdown” shows beside
+  Add note, or above the buttons when it doesn't fit. Keetra never adds a draft by itself.
 - **Composer, recording:** Stop, levels and elapsed time lead. Star, Screenshot, Add files and
   Text follow. Text opens the note field above the controls. Keep the draft through Stop.
+- **Composer, another capture open while recording:** a line at the top says “Adding to the live
+  recording”, with a “Return to recording” button. The note field's prompt is then “Note for the live
+  recording”, and VoiceOver hears “for the live recording” with the field, Star, Screenshot and Add files.
+  The line goes away once the recording itself is open. Stop stays in view at the minimum window size,
+  also with an eight-line draft.
 - **Damaged capture:** its row says "Damaged" with a warning triangle in place of the length. Opened,
   a bordered `lg` card on `surface` above the timeline says which file can't be read and what to do,
   with "Show in Finder". There is no composer, and the transcript text can't be edited.
@@ -283,8 +312,15 @@ Both show "Paper stack": a voice note with three level bars, on top of another p
   the notice "Your correction wasn't saved" says where it was. Its `button-primary`, "Copy Your Text",
   copies what the person typed and then reads "Copied". On the HUD this notice has only "Show" and no
   X, because dismissing it deletes the text.
-- **Search failure:** under the search field, a warning triangle, "Search isn't working" and what to do.
-  The list then isn't filtered. The message goes away once a search works.
+- **Search trouble:** under the search field. The message goes away once a search works.
+  - While Keetra tries a busy index again: a spinner and "Search is busy. Trying again…". The list keeps
+    the last result.
+  - After the last try: a warning triangle, "Search is busy" and "Another copy of Keetra may be using it.
+    Quit that copy, then search again." The list then isn't filtered.
+  - Any other failure: a warning triangle, "Search isn't working" and "Check that your disk has free
+    space, then search again." The list then isn't filtered.
+- **Search, between a key and its result:** the list keeps the last result, so it never flashes empty or
+  unfiltered.
 - **Pending banner:** above the timeline, "Will transcribe once Parakeet finishes downloading", with
   the download's progress. While macOS prepares the downloaded model: "Will transcribe once Parakeet
   is ready".
@@ -332,7 +368,9 @@ Both show "Paper stack": a voice note with three level bars, on top of another p
   - The header has the window's title in `title`, one 7 pt dot per screen, the current one in
     `on-surface` and the others in `outline-strong`, and a borderless "Skip" at the trailing end.
   - The footer is 64 pt high, with Back in `button-record`, except on the first screen, and one
-    `button-primary` per screen: "Get Started", "Continue", "Continue", "Done". ↩ presses it.
+    `button-primary` per screen: "Get Started", "Continue", "Continue", "Done". ↩ presses it. Get Parakeet
+    also has "Open Keetra while downloading" between them, in `button-record`, until the model is ready.
+    It closes the window as Skip does. After a failure it reads "Open Keetra".
   - A screen has a `headline-lg` title and one line under it. Rows sit in a 520 pt wide `lg` box on
     `surface` with an `outline` border. A row has a name and at most one short line.
   - Welcome: the Keetra mark at 90 pt in `primary`, and a small example of a finished capture in an
@@ -342,14 +380,18 @@ Both show "Paper stack": a voice note with three level bars, on top of another p
   - Get Parakeet: "Parakeet turns your voice into text, on this Mac. English only." Under it, the
     download's progress, then macOS preparing the model, then a row with "Ready" and a check mark. A
     failure says what to do and has "Try again". Continue is off until the model is ready. A model already
-    on disk is ready once Keetra has loaded it for the first time.
-  - Try It: a row per hotkey with its keys in mono, and a circle that becomes a filled check mark once
-    the hotkey has done something. A hotkey that is cleared or used elsewhere is left out. The last row
-    points at the HUD's line, with a small drawing of it, and says to record there when the record hotkey
-    is left out. A box under the rows shows the latest words
-    of the recording, and then of its final transcript. Under it, in `body-sm`: "What you paste into an
-    agent goes to that agent's provider."
-  - Before Try It, the HUD's Record is off until the model is ready, and its tooltip says so.
+    on disk is ready once Keetra has loaded it for the first time. Under the box, in `body-sm`, until the
+    model is ready: "You can record now. Keep Keetra open until your transcript is ready." After a failure:
+    "You can still record. Keep Keetra open: recordings wait until Parakeet has downloaded."
+  - Try It: one task as its title, "Record, stop, then copy as Markdown", and under it "Try it from any
+    app. Screenshots and stars are optional." A row per hotkey has its keys in mono, and a circle that
+    becomes a filled check mark once the hotkey has done something. The record row also gets it when a
+    recording starts from the HUD or the menu. A hotkey that is cleared or used elsewhere is left out.
+    The last row points at the HUD's line, with a small drawing of it, and says to record there when
+    the record hotkey is left out. A box under the rows shows the latest words of the recording, and
+    then of its final transcript. Under it, in `body-sm`: "What you paste into an agent goes to that
+    agent's provider."
+  - Before Get Parakeet, the HUD's Record is off until the model is ready, and its tooltip says so.
 - **Quit question:** a 400 pt wide panel on `surface-card`, with or without a main window, and over
   full-screen apps too: the question in `title`, what is lost in `body-sm`, then the quit button and "Cancel", which is the primary one. Return and Escape cancel.
   When the last transcript finishes, the question closes by itself and Keetra stays open.

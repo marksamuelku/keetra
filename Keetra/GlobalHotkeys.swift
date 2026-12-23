@@ -23,7 +23,8 @@ final class GlobalHotkeys {
   private(set) var usedByTheMac: [Hotkey] = []
   /// They are tried again until they are free.
   private(set) var usedByAnotherApp: [Hotkey] = []
-  /// The hotkeys whose press did something since the Welcome window last started.
+  /// The hotkeys whose press did something since the Welcome window last started. Record is one of them
+  /// after any recording has started, also from the HUD or the menu.
   var used: Set<Hotkey> = []
   /// While it is set, it gets the keys of a pressed hotkey, and the hotkey does nothing else.
   @ObservationIgnored var recorder: ((KeyCombination) -> Void)?

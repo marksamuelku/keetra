@@ -30,8 +30,8 @@ The v1 scope. Nothing here is built yet unless `ARCHITECTURE.md` lists it.
 
 - Welcome a new person once, in a window with four screens: what they get, the Microphone and Screen
   Recording permissions, both optional, the speech model's download, and the hotkeys and the HUD to
-  try once the model is ready. The main window opens after it. Every screen can be skipped.
-  Help › Welcome to Keetra opens it again.
+  try once the model is ready. The main window opens after it. Every screen can be skipped, and the
+  download's screen opens Keetra to record while it runs. Help › Welcome to Keetra opens it again.
 - Show the speech model's status in the list only while it downloads or is prepared, or when that
   failed.
 - Start and stop a capture from any app with a global hotkey, or from the HUD: a thin line at the edge
@@ -40,7 +40,9 @@ The v1 scope. Nothing here is built yet unless `ARCHITECTURE.md` lists it.
 - Answer in the HUD, so a person never has to open Keetra: that the microphone is starting or recording,
   that a star or a screenshot was added and to which capture, and why a hotkey did nothing. After Stop
   it follows the final transcript and then offers to copy the capture. Keetra never copies by itself.
-- Copy a capture before its final transcript is done. The button then says "Copy text so far".
+- Copy a capture before its final transcript is done, or while files are still being added to it. The
+  button then says "Copy text so far" or "Copy what's ready", and its tooltip names what is missing. What
+  happens to one capture never changes the button of another.
 - Say so when the microphone sends only silence for the first 10 seconds of a recording, name it, and
   open Sound settings. The recording goes on. A finished capture without speech says what to check.
 - Keep running when the main window is closed, with the hotkeys, the HUD and a recording. The Dock icon
@@ -54,7 +56,8 @@ The v1 scope. Nothing here is built yet unless `ARCHITECTURE.md` lists it.
 - Record before the speech model has finished downloading: the audio waits in memory, and the
   transcript is filled in once the model is ready. Quitting before that loses the audio.
 - Take region screenshots, drop in files, and type or paste notes during or after a recording. A note
-  that isn't added yet stays with the capture it was typed in, also after a quit.
+  that isn't added yet stays with the capture it was typed in, also after a quit. The panel says that such
+  a draft isn't in the Markdown.
 - Star a moment to mark it as important.
 - See everything in one timeline, in time order.
 - Recognise a capture in the list by its first sentence and a line of what follows. Both are only for
@@ -63,19 +66,22 @@ The v1 scope. Nothing here is built yet unless `ARCHITECTURE.md` lists it.
   search finds it, and copies and exports have it as their title. An empty name brings the first sentence
   back.
 - Open an earlier capture during a recording, and go back to the recording from its row at the top of
-  the list. Notes, files, screenshots and stars still go to the recording.
+  the list or beside the note field. Notes, files, screenshots and stars still go to the recording, and
+  the note field's panel says so.
 - Open on the newest capture.
 - Show a capture with a damaged file in the list, say what is wrong with it, and change nothing
   in it.
 - Delete a capture from its row's menu or the File menu. After a confirmation its whole folder goes to the
   macOS Trash. Nothing is erased directly, and the capture being recorded can't be deleted.
 - Search past captures from the list. A row found by its text shows that text. Opening it scrolls to the
-  entry that matches best and marks the words.
+  entry that matches best and marks the words. The capture that was open stays open when the search doesn't
+  find it, and says so. While another copy of Keetra holds the search index, typing goes on and Keetra
+  tries again a few times before it says what to do.
 - Correct transcript text in place. The raw transcript is kept.
 - Copy part of a capture: select text in a note, or in transcript text that can't be corrected yet, or
   right-click transcript text.
 - Open a screenshot at full size and zoom in. Open an added file, or show it in Finder.
-- Copy a capture as Markdown, export its folder, or show the folder in Finder.
+- Copy a capture as Markdown from anywhere in its timeline, export its folder, or show the folder in Finder.
 - Reach the main actions from the menu bar: record and stop, find (⌘F), copy as Markdown (⇧⌘C), export, rename
   and move to the Trash (⌘⌫). Keetra Help (⌘?) opens the website in the browser.
 - Change settings in a Settings window (Keetra › Settings…, ⌘,): launch Keetra at login, and change,

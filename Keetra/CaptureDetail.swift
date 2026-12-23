@@ -6,24 +6,46 @@ struct CaptureDetail: View {
 
   /// The pane is too narrow for the full insets, and for things beside each other.
   let isNarrow: Bool
+  /// Here, because the full and the compact header share it.
+  @State private var copied: String?
+  /// By the top edge of the window, or the lower edge of a notice above the timeline.
+  @State private var isHeaderCut = false
+  /// What the timeline last scrolled for. A search that failed finds the same words again once it works,
+  /// and the person can have scrolled on since.
+  @State private var scrolledWords: SearchWords?
 
   var body: some View {
-    let words = SearchWords(model.query)
+    let words = SearchWords(model.search.query)
+    let foundWords = model.search.matches.map { SearchWords($0.query) }
     ScrollViewReader { proxy in
       ScrollView {
         VStack(alignment: .leading, spacing: 0) {
-          header
-            .padding(.horizontal, isNarrow ? 16 : 34)
-            .padding(.top, 12)
-            .padding(.bottom, 24)
-          Rectangle().fill(Color.outline).frame(height: 1)
+          Group {
+            header
+              .padding(.horizontal, isNarrow ? 16 : 34)
+              .padding(.top, Self.headerTop)
+              .padding(.bottom, 24)
+            Rectangle().fill(Color.outline).frame(height: 1)
+          }
+          // It keeps its place, or the text would move.
+          .opacity(showsCompactHeader ? 0 : 1)
+          .accessibilityHidden(showsCompactHeader)
           timeline(marking: words)
             .padding(.horizontal, isNarrow ? 16 : 52)
             .padding(.vertical, 24)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .id("timeline")
+        // Takes back the margin below at the top of the timeline, where the full header is.
+        .padding(.top, -Self.scrollMargin)
       }
+      .onScrollGeometryChange(for: Bool.self) {
+        $0.contentOffset.y > Self.headerTop - Self.scrollMargin
+      } action: {
+        isHeaderCut = $1
+      }
+      // What a search or the keyboard scrolls to stops below the compact header.
+      .contentMargins(.top, Self.scrollMargin, for: .scrollContent)
       // Keeps the newest text in view, unless the person has scrolled up to read.
       .defaultScrollAnchor(isRecording ? .bottom : nil, for: .initialOffset)
       .defaultScrollAnchor(isRecording ? .bottom : nil, for: .sizeChanges)
@@ -32,18 +54,34 @@ struct CaptureDetail: View {
         // stays in view.
         proxy.scrollTo("timeline", anchor: .bottom)
       }
-      // Also when the words change: the open capture can be the one that the search finds.
-      .onChange(of: words, initial: true) {
-        guard !isRecording, case .success(let found) = model.matches, found.contains(capture.id),
-          let match = capture.bestMatch(for: words)
+      // Also when another search ends: the open capture can be the one that it finds.
+      .onChange(of: foundWords, initial: true) {
+        guard !isRecording, let foundWords, foundWords != scrolledWords,
+          !model.isOutsideSearch(capture), let match = capture.bestMatch(for: foundWords)
         else { return }
+        scrolledWords = foundWords
         // In the next update, because a capture that has just opened has no layout yet.
         DispatchQueue.main.async {
           proxy.scrollTo(TimelineItem.ID.position(match), anchor: .top)
         }
       }
+      // Typed again, the same words are a new search.
+      .onChange(of: words) { scrolledWords = nil }
+      // Or the row would cover the scroll bar's top.
+      .contentMargins(.top, showsCompactHeader ? CompactHeader.height : 0, for: .scrollIndicators)
+      // Over the timeline: a row that takes room would move the text when it comes and goes.
+      .overlay(alignment: .top) {
+        if showsCompactHeader {
+          CompactHeader(model: model, capture: capture, isNarrow: isNarrow, copied: $copied)
+        }
+      }
     }
   }
+
+  private static let headerTop: CGFloat = 12
+  private static let scrollMargin = CompactHeader.height + 12
+
+  private var showsCompactHeader: Bool { !isRecording && isHeaderCut }
 
   private var header: some View {
     let layout =
@@ -52,9 +90,9 @@ struct CaptureDetail: View {
       : AnyLayout(HStackLayout(alignment: .top, spacing: 16))
     return layout {
       VStack(alignment: .leading, spacing: 4) {
-        // A text without punctuation is one sentence, however long it is.
         Text(isRecording ? "Recording" : capture.excerpt.heading)
           .font(.headlineLarge)
+          // A text without punctuation is one sentence, however long it is.
           .lineLimit(2)
           .accessibilityAddTraits(.isHeader)
         HStack(spacing: 10) {
@@ -68,7 +106,18 @@ struct CaptureDetail: View {
         .foregroundStyle(Color.onSurfaceMuted)
       }
       .frame(maxWidth: .infinity, alignment: .leading)
-      if !isRecording { CaptureActions(model: model, capture: capture) }
+      if !isRecording {
+        CaptureActions(
+          model: model, capture: capture, copied: $copied, isHidden: showsCompactHeader
+        )
+        // Takes no room, or the timeline would move when it comes and goes.
+        .overlay(alignment: isNarrow ? .bottomLeading : .bottomTrailing) {
+          if model.isOutsideSearch(capture) {
+            OutsideSearchLabel()
+              .visualEffect { label, proxy in label.offset(y: proxy.size.height + 4) }
+          }
+        }
+      }
     }
   }
 
@@ -203,26 +252,70 @@ private struct DamageNotice: View {
   }
 }
 
+/// Takes the full header's place once that is cut.
+private struct CompactHeader: View {
+  static let height: CGFloat = 49
+
+  let model: CaptureModel
+  let capture: Capture
+  let isNarrow: Bool
+  @Binding var copied: String?
+
+  var body: some View {
+    // Beside a narrow pane's heading, the label would leave it three letters.
+    let layout =
+      isNarrow
+      ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
+      : AnyLayout(HStackLayout(spacing: 12))
+    HStack(spacing: 12) {
+      layout {
+        Text(capture.excerpt.heading)
+          .font(.titleText)
+          .lineLimit(1)
+          .accessibilityAddTraits(.isHeader)
+        if model.isOutsideSearch(capture) { OutsideSearchLabel() }
+      }
+      Spacer(minLength: 0)
+      CopyButton(model: model, capture: capture, copied: $copied).fixedSize()
+    }
+    .padding(.horizontal, isNarrow ? 16 : 34)
+    .frame(height: Self.height)
+    .background(Color.surfaceCard)
+    .overlay(alignment: .bottom) { Rectangle().fill(Color.outline).frame(height: 1) }
+  }
+}
+
+private struct OutsideSearchLabel: View {
+  var body: some View {
+    Text("Outside search results")
+      .font(.labelText)
+      .foregroundStyle(Color.onSurfaceMuted)
+      .fixedSize()
+  }
+}
+
 private struct CaptureActions: View {
   let model: CaptureModel
   let capture: Capture
+  @Binding var copied: String?
+  /// Or the Tab key would reach the buttons behind the compact header. The menu bar still can export.
+  let isHidden: Bool
   @State private var isExported = false
-  @State private var isCopied = false
 
   var body: some View {
     let isExporting = model.exporting.contains(capture.id)
-    let canExport = !isExporting && !model.isCopyingFiles
-    let copyButton = CopyButton(model: model, capture: capture, isCopied: $isCopied)
+    let canExport = !isExporting && !model.isAddingFiles(to: capture.id)
+    let copyButton = CopyButton(model: model, capture: capture, copied: $copied)
     HStack(spacing: 8) {
       Button(action: export) {
         Label {
-          Text(isExporting ? "Exporting…" : isExported ? "Exported" : "Export folder")
+          SteadyText(
+            text: isExporting ? "Exporting…" : isExported ? "Exported" : "Export folder",
+            widest: "Export folder")
         } icon: {
-          if isExporting {
-            ProgressView().controlSize(.small)
-          } else {
-            Image(systemName: "folder")
-          }
+          Image(systemName: "folder")
+            .opacity(isExporting ? 0 : 1)
+            .overlay { if isExporting { ProgressView().controlSize(.small) } }
         }
         .foregroundStyle(Color.onSurfaceMuted)
       }
@@ -230,6 +323,7 @@ private struct CaptureActions: View {
       .disabled(!canExport)
       copyButton
     }
+    .disabled(isHidden)
     .fixedSize()
     .focusedSceneValue(
       \.openCapture,

@@ -167,8 +167,11 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
         // Screen Recording grant.
         if closing.isWelcomeWindow, !self.isQuitting {
           UserDefaults.standard.set(true, forKey: WelcomeView.completedKey)
-          // On a first launch it was the only window.
-          if !NSApp.windows.contains(where: \.isMainKeetraWindow) { self.openMainWindow?() }
+          // On a first launch it was the only window. `windows` can still have a closed one.
+          let isMainOpen = NSApp.windows.contains {
+            $0.isMainKeetraWindow && ($0.isVisible || $0.isMiniaturized)
+          }
+          if !isMainOpen { self.openMainWindow?() }
         }
       }
     }
@@ -184,10 +187,8 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
         return
       }
       switch hotkey {
-      case .record where model.isRecording:
-        hotkeys.used.insert(hotkey)
-        Task { await model.stop() }
-      case .record: Task { await model.record { hotkeys.used.insert(hotkey) } }
+      case .record:
+        Task { if model.isRecording { await model.stop() } else { await model.record() } }
       case .screenshot:
         Task { if await model.takeScreenshot() { hotkeys.used.insert(hotkey) } }
       case .star:

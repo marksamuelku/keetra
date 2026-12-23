@@ -116,12 +116,9 @@ final class CaptureModel {
   }
   var hasDroppedCorrection: Bool { notices.hasDroppedCorrection }
   private(set) var captures: [Capture] = [] {
-    didSet { indexCaptures() }
+    didSet { search.update(captures) }
   }
-  private(set) var query = ""
-  /// Nil while nothing is searched. A failure isn't a `Problem`, because another notice would hide it
-  /// and the list would look like the result.
-  private(set) var matches: Result<Set<Capture.ID>, any Error>?
+  let search: CaptureSearch
   /// Outlives the notice, so a dismissed one doesn't make the captures look gone.
   private(set) var isListUnreadable = false
   /// The newest level is last.
@@ -156,8 +153,9 @@ final class CaptureModel {
   /// Or Add files and Export folder could each open one, and the window shows them one at a time. The
   /// menu bar observes it, to turn its commands off meanwhile.
   var isFilePanelOpen = false
-  /// Whether the Welcome window is open on a screen before Try It.
-  var isWelcomeBeforeTryIt = false
+  /// Whether the Welcome window is open on a screen before Get Parakeet, which says that the person can
+  /// record while the model downloads.
+  var isWelcomeBeforeParakeet = false
   let speech: SpeechModel
 
   /// The live chunks of the current recording.
@@ -168,7 +166,8 @@ final class CaptureModel {
   private var pending: [PendingTranscript] = []
   @ObservationIgnored private var isWorkingThroughPending = false
   @ObservationIgnored private var following: Task<Void, Never>?
-  private var filesBeingAdded = 0
+  /// The capture that each batch of files is being added to.
+  private var addingFiles: [UUID: Capture.ID] = [:]
   private(set) var isTakingScreenshot = false
   /// The captures whose folders are being copied by an export.
   private(set) var exporting: Set<Capture.ID> = []
@@ -176,7 +175,6 @@ final class CaptureModel {
   private(set) var waitingForTrash: Set<Capture.ID> = []
   private var current: (capture: Capture, recorder: any Recording, place: CaptureStore.Place)?
   private let store: CaptureStore
-  private let index: SearchIndex
   private let microphone: any Microphone
   private let firstAudioLimit: Duration
   private let logger = Logger(subsystem: "dev.marksamuelku.Keetra", category: "recording")
@@ -187,19 +185,22 @@ final class CaptureModel {
   ) {
     self.store = store
     self.speech = speech
-    index = SearchIndex(
+    search = CaptureSearch(
       file: store.root.deletingLastPathComponent().appending(path: "Search.sqlite"))
     self.microphone = microphone
     self.firstAudioLimit = firstAudioLimit
   }
 
   var listedCaptures: [Capture] {
-    guard case .success(let ids) = matches else { return captures }
-    return captures.filter { ids.contains($0.id) }
+    captures.filter { !isOutsideSearch($0) }
   }
   /// False while the captures aren't read, when nobody can say that none match.
   var hasNoMatches: Bool {
-    matches != nil && listedCaptures.isEmpty && phase != .loading && !isListUnreadable
+    search.matches != nil && listedCaptures.isEmpty && phase != .loading && !isListUnreadable
+  }
+  func isOutsideSearch(_ capture: Capture) -> Bool {
+    guard let matches = search.matches else { return false }
+    return matches.searched.contains(capture.id) && !matches.ids.contains(capture.id)
   }
   /// The capture that the last Stop ended, until the person dismisses it or records again. Nil once its
   /// folder is gone.
@@ -222,7 +223,7 @@ final class CaptureModel {
   var additionTarget: Capture? {
     recordingCapture ?? selectedCapture.flatMap { $0.damagedFiles.isEmpty ? $0 : nil }
   }
-  var isCopyingFiles: Bool { filesBeingAdded > 0 }
+  func isAddingFiles(to id: Capture.ID) -> Bool { addingFiles.values.contains(id) }
 
   /// Nil when nothing is pending.
   func transcriptStep(of capture: Capture) -> TranscriptStep? {
@@ -253,10 +254,10 @@ final class CaptureModel {
   /// Whether a quit during a recording also loses the audio of recordings before it.
   var quitLosesEarlierRecordings: Bool { isRecording && !pending.isEmpty }
 
-  /// Whether the HUD's Record works. Before the Welcome window has reached Try It, a new person isn't
-  /// asked for a recording that can't be transcribed yet.
+  /// Whether the HUD's Record works. Before the Welcome window has reached Get Parakeet, a new person
+  /// isn't asked for a recording that can't be transcribed yet.
   var hudOffersRecording: Bool {
-    phase == .idle && (speech.status.isUsable || !isWelcomeBeforeTryIt)
+    phase == .idle && (speech.status.isUsable || !isWelcomeBeforeParakeet)
   }
 
   /// Called once, at launch.
@@ -270,8 +271,8 @@ final class CaptureModel {
     await store.removeCutOffCopies()
   }
 
-  /// Returns once the recording has ended. `onStart` runs when the first audio has arrived.
-  func record(onStart: () -> Void = {}) async {
+  /// Returns once the recording has ended.
+  func record() async {
     guard phase == .idle else { return }
     phase = .starting
     stoppedID = nil
@@ -306,7 +307,6 @@ final class CaptureModel {
       hasSavedChunks = false
       phase = .recording
       feedback = Feedback(kind: .recording)
-      onStart()
       following = Task { await followSpeech(in: capture.id, audio: recorder.audio) }
       // The recording loads the model, which captures from a failed load still wait for.
       Task { await transcribePending() }
@@ -426,6 +426,7 @@ final class CaptureModel {
     drafts = drafts.reduce(into: [:]) { drafts, draft in
       if let id = newIDs[draft.key] { drafts[id] = draft.value }
     }
+    addingFiles = addingFiles.mapValues { newIDs[$0] ?? $0 }
     if let open = selection, newIDs[open] != open { selection = newIDs[open] }
     for index in moved { checkDamage(of: pending[index].capture) }
   }
@@ -506,11 +507,6 @@ final class CaptureModel {
     if case .permissionRefused(let permission) = notices.latest, isGranted(permission) {
       notices.latest = nil
     }
-  }
-
-  func search(_ text: String) {
-    query = text
-    findMatches()
   }
 
   /// Returns false when the note couldn't be saved, so the person's text isn't cleared.
@@ -660,13 +656,14 @@ final class CaptureModel {
       return
     }
     // The failures of a batch that ran alongside one still copying stay in the notice.
-    if case .cannotAddFiles = notices.latest, isCopyingFiles {} else { problem = nil }
+    if case .cannotAddFiles = notices.latest, !addingFiles.isEmpty {} else { problem = nil }
     finishTranscriptEdit()
     showRecording()
     // Read before copying, which can take a while.
     let time = timeOfNewEntry(in: capture)
-    filesBeingAdded += files.count
-    defer { filesBeingAdded -= files.count }
+    let batch = UUID()
+    addingFiles[batch] = capture.id
+    defer { addingFiles[batch] = nil }
     var failures: [String] = []
     for file in files {
       do {
@@ -849,7 +846,9 @@ final class CaptureModel {
     problem = nil
     // A folder that moves during a copy cuts that copy off.
     waitingForTrash.insert(id)
-    while !exporting.isEmpty || isCopyingFiles { try? await Task.sleep(for: .milliseconds(100)) }
+    while !exporting.isEmpty || isAddingFiles(to: id) {
+      try? await Task.sleep(for: .milliseconds(100))
+    }
     waitingForTrash.remove(id)
     guard var capture = captures.first(where: { $0.id == id }) else { return nil }
     capture.draft = drafts[id, default: ""]
@@ -1110,28 +1109,6 @@ final class CaptureModel {
       logger.error("Recording was interrupted: \(error)")
       problem = .recordingInterrupted
       await stop()
-    }
-  }
-
-  private func indexCaptures() {
-    do {
-      try index.update(captures)
-    } catch {
-      // Searching now would fail the same way, after another wait for a locked file. The next search
-      // tries again.
-      logger.error("Couldn't update the search index: \(error)")
-      if matches != nil { matches = .failure(error) }
-      return
-    }
-    findMatches()
-  }
-
-  private func findMatches() {
-    do {
-      matches = try index.search(query).map { .success($0) }
-    } catch {
-      logger.error("Couldn't search: \(error)")
-      matches = .failure(error)
     }
   }
 

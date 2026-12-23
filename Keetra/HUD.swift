@@ -271,7 +271,7 @@ private struct FeedbackLine: View {
 private struct StatusLine: View {
   let status: String
   let state: HUDState
-  @State private var isCopied = false
+  @State private var copied: String?
 
   var body: some View {
     let model = state.model
@@ -303,7 +303,7 @@ private struct StatusLine: View {
           .help("Show how to try again in the Keetra window")
         }
         if !capture.entries.isEmpty {
-          CopyButton(model: model, capture: capture, isCopied: $isCopied)
+          CopyButton(model: model, capture: capture, copied: $copied)
         }
         DismissButton(action: model.dismissStoppedCapture)
       }

@@ -20,15 +20,15 @@ struct SearchWordsTests {
     ("cafe", "cafe\u{301}s", ["cafe\u{301}"]),
     ("회의록", "회의록.pdf".decomposedStringWithCanonicalMapping, ["회의록"]),
   ])
-  func findsWhatTheIndexFinds(query: String, text: String, found: [String]) throws {
+  func findsWhatTheIndexFinds(query: String, text: String, found: [String]) async throws {
     let words = SearchWords(query)
     #expect(words.ranges(in: text).map { String(text[$0]) } == found)
     #expect(words.marked(in: text).runs.count { $0.swiftUI.backgroundColor != nil } == found.count)
 
     let index = SearchIndex(
       file: .temporaryDirectory.appending(path: "\(UUID().uuidString).sqlite"))
-    try index.update([capture(.note(text: text))])
-    #expect(try index.search(query)?.isEmpty == found.isEmpty)
+    try await index.update([capture(.note(text: text))])
+    #expect(try await index.search(query)?.isEmpty == found.isEmpty)
   }
 
   @Test(arguments: ["", " ", "…"])
