@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import Testing
 
 @testable import Keetra
@@ -70,6 +71,21 @@ struct CopyButtonTests {
 
     let after = try #require(model.capture(id))
     #expect(!button(for: after, in: model, copied: copied).isCopied)
+  }
+
+  /// Or the heading beside it could wrap anew, and move the timeline.
+  @Test func copiedLeavesTheButtonAsWideAsItWas() async throws {
+    let id = try store.create(startedAt: .now).id
+    let model = model(FakeRecognizer())
+    await model.load()
+    #expect(model.addNote("One."))
+    let capture = try #require(model.capture(id))
+    let copied = button(for: capture, in: model, copied: model.markdown(of: capture))
+    try #require(copied.isCopied)
+
+    let width = NSHostingView(rootView: button(for: capture, in: model)).fittingSize.width
+    #expect(width > 100)
+    #expect(NSHostingView(rootView: copied).fittingSize.width == width)
   }
 
   private func button(

@@ -26,7 +26,8 @@ struct CaptureDetail: View {
             .padding(.horizontal, isNarrow ? 16 : 34)
             .padding(.top, 12)
             .padding(.bottom, 24)
-          Rectangle().fill(Color.outline).frame(height: 1)
+          // The compact header has a line of its own, a little higher.
+          Rectangle().fill(Color.outline).frame(height: 1).opacity(showsCompactHeader ? 0 : 1)
           timeline(marking: words)
             .padding(.horizontal, isNarrow ? 16 : 52)
             .padding(.vertical, 24)
@@ -289,13 +290,13 @@ private struct CaptureActions: View {
     HStack(spacing: 8) {
       Button(action: export) {
         Label {
-          Text(isExporting ? "Exporting…" : isExported ? "Exported" : "Export folder")
+          SteadyText(
+            text: isExporting ? "Exporting…" : isExported ? "Exported" : "Export folder",
+            widest: "Export folder")
         } icon: {
-          if isExporting {
-            ProgressView().controlSize(.small)
-          } else {
-            Image(systemName: "folder")
-          }
+          Image(systemName: "folder")
+            .opacity(isExporting ? 0 : 1)
+            .overlay { if isExporting { ProgressView().controlSize(.small) } }
         }
         .foregroundStyle(Color.onSurfaceMuted)
       }

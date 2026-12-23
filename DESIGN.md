@@ -174,7 +174,8 @@ graphics against their actual backgrounds. Keep the macOS keyboard focus indicat
 - When a saved capture's header scrolls away, one compact row takes its place above the timeline, as
   soon as the row covers what is left of the header: the heading on one line in `title`, and the copy
   button. So a search that stops at the first entry shows it too. It is 49 pt high on `surface-card`,
-  with a hairline under it, and lies over the timeline, so the text doesn't move. Export folder stays in
+  with a hairline under it in place of the full header's, and lies over the timeline, so the text doesn't
+  move. Export folder stays in
   the full header and the File menu. Only one copy button can be seen, focused and read by VoiceOver at a
   time. What a search scrolls to stops 12 pt below the row.
 - Separate the heading from the entries with a hairline. At default size, inset entries 52 pt,
@@ -262,7 +263,8 @@ Both show "Paper stack": a voice note with three level bars, on top of another p
   Its tooltip and accessibility hint name what is missing: the files still being added, the final
   transcript, or both. With nothing missing they say “Files and screenshots are pasted as paths on this
   Mac.” It reads “Copied” for 2 seconds, only when the clipboard took the text, and stops at once when
-  a copy would now hold something else.
+  a copy would now hold something else. It keeps its width meanwhile, as Export folder does, so the
+  heading beside it doesn't wrap anew and the timeline stays still.
 - **Capture heading:** the name the person gave the capture. Without one, use the first sentence of the
   first nonblank transcript entry or typed note in timeline order, and fall back to “Untitled capture”
   when there is no text. Use the remaining text for the preview, then the next nonblank text entry if

@@ -9,15 +9,21 @@ struct CopyButton: View {
   @Binding var copied: String?
 
   var body: some View {
-    Button(isCopied ? "Copied" : title, systemImage: "doc.on.doc", action: copy)
-      .buttonStyle(ControlButtonStyle(kind: .primary))
-      .disabled(capture.entries.isEmpty)
-      // VoiceOver reads it as the button's hint.
-      .help(hint)
-      .task(id: copied) {
-        guard copied != nil, (try? await Task.sleep(for: .seconds(2))) != nil else { return }
-        copied = nil
+    Button(action: copy) {
+      Label {
+        SteadyText(text: isCopied ? "Copied" : title, widest: title)
+      } icon: {
+        Image(systemName: "doc.on.doc")
       }
+    }
+    .buttonStyle(ControlButtonStyle(kind: .primary))
+    .disabled(capture.entries.isEmpty)
+    // VoiceOver reads it as the button's hint.
+    .help(hint)
+    .task(id: copied) {
+      guard copied != nil, (try? await Task.sleep(for: .seconds(2))) != nil else { return }
+      copied = nil
+    }
   }
 
   /// False once a copy would hold something else than the last one.
@@ -50,5 +56,16 @@ struct CopyButton: View {
     }
     copied = markdown
     AccessibilityNotification.Announcement("Copied").post()
+  }
+}
+
+/// The text of a button that changes for a moment. A button that gets narrower gives the heading beside it
+/// more room, and a heading that then needs one line less moves the timeline.
+struct SteadyText: View {
+  let text: String
+  let widest: String
+
+  var body: some View {
+    Text(widest).hidden().overlay(alignment: .leading) { Text(text).fixedSize() }
   }
 }

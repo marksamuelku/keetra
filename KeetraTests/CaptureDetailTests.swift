@@ -208,6 +208,34 @@ struct CaptureDetailTests {
     }
   }
 
+  /// The full header's line is a little below the compact one's when that comes.
+  @MainActor
+  @Test func theCompactHeaderHasTheOnlyLine() async throws {
+    let lines = (1...300).map {
+      Entry(time: TimeInterval($0), content: .transcript(text: "Hello."))
+    }
+    let (_, window, _) = try await openCapture(lines)
+    defer { window.close() }
+    try await Task.sleep(for: .milliseconds(300))
+    let view = try #require(window.contentView)
+    let scrollView = try #require(view.firstScrollView)
+    let top = scrollView.contentView.bounds.minY
+
+    for (distance, isCompact) in [(12.0, false), (30, true)] {
+      scrollView.contentView.scroll(to: NSPoint(x: 0, y: top + distance))
+      scrollView.reflectScrolledClipView(scrollView.contentView)
+      for _ in 0..<100 where try hasCompactCopyButton(view) != isCompact {
+        try await Task.sleep(for: .milliseconds(10))
+      }
+      // In the empty space at the leading edge, from below the compact header to the first entry.
+      let bitmap = try bitmap(of: view)
+      let scale = CGFloat(bitmap.pixelsWide) / view.bounds.width
+      let colors = Set(
+        (Int(50 * scale)..<Int(84 * scale)).map { bitmap.colorAt(x: Int(10 * scale), y: $0) })
+      #expect((colors.count == 1) == isCompact, "scrolled by \(distance) pt")
+    }
+  }
+
   /// The scroll stops with the end of the full header still in view.
   @MainActor
   @Test(arguments: ["A needle.", "A needle in a sentence that needs two lines as a heading."])
@@ -231,11 +259,17 @@ struct CaptureDetailTests {
   /// the full header's button is above that point once the timeline has scrolled by 12 pt.
   @MainActor
   private func hasCompactCopyButton(_ view: NSView) throws -> Bool {
-    let bitmap = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
-    view.cacheDisplay(in: view.bounds, to: bitmap)
+    let bitmap = try bitmap(of: view)
     let scale = CGFloat(bitmap.pixelsWide) / view.bounds.width
     let color = bitmap.colorAt(x: Int(404 * scale), y: Int(39 * scale))
     return try #require(color).saturationComponent > 0.3
+  }
+
+  @MainActor
+  private func bitmap(of view: NSView) throws -> NSBitmapImageRep {
+    let bitmap = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+    view.cacheDisplay(in: view.bounds, to: bitmap)
+    return bitmap
   }
 
   @MainActor
