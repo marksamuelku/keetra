@@ -8,7 +8,7 @@ struct CaptureDetail: View {
   let isNarrow: Bool
   /// Here, because the full and the compact header share it.
   @State private var copied: String?
-  @State private var isHeaderInView = true
+  @State private var needsFullHeader = true
 
   var body: some View {
     let words = SearchWords(model.search.query)
@@ -18,10 +18,10 @@ struct CaptureDetail: View {
         VStack(alignment: .leading, spacing: 0) {
           header
             .onGeometryChange(for: Bool.self) {
-              // Counted from under the scroll margin.
-              $0.frame(in: .scrollView).maxY > -Self.scrollMargin
+              // Until the compact header covers what is left of it. Counted from under the scroll margin.
+              $0.frame(in: .scrollView).maxY > CompactHeader.height - Self.scrollMargin
             } action: {
-              isHeaderInView = $0
+              needsFullHeader = $0
             }
             .padding(.horizontal, isNarrow ? 16 : 34)
             .padding(.top, 12)
@@ -69,7 +69,7 @@ struct CaptureDetail: View {
 
   nonisolated private static let scrollMargin = CompactHeader.height + 12
 
-  private var showsCompactHeader: Bool { !isRecording && !isHeaderInView }
+  private var showsCompactHeader: Bool { !isRecording && !needsFullHeader }
 
   private var header: some View {
     let layout =
@@ -235,10 +235,8 @@ private struct DamageNotice: View {
   }
 }
 
-/// Stays above the timeline while the full header is out of view.
+/// Stays above the timeline while the full header is scrolled away.
 private struct CompactHeader: View {
-  /// No more than the space between the full header and the first entry, or it would cover text as soon
-  /// as it shows.
   nonisolated static let height: CGFloat = 49
 
   let model: CaptureModel

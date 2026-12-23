@@ -186,7 +186,7 @@ struct CaptureDetailTests {
   }
 
   @MainActor
-  @Test func theCompactHeaderWaitsUntilTheFullOneIsOutOfView() async throws {
+  @Test func theCompactHeaderWaitsUntilItCoversTheRestOfTheFullOne() async throws {
     let lines = (1...300).map {
       Entry(time: TimeInterval($0), content: .transcript(text: "Hello."))
     }
@@ -197,8 +197,8 @@ struct CaptureDetailTests {
     let scrollView = try #require(view.firstScrollView)
     let top = scrollView.contentView.bounds.minY
 
-    // The full header is about 55 pt high and starts 12 pt from the top.
-    for (distance, isCompact) in [(40.0, false), (90, true), (40, false)] {
+    // The full header is about 55 pt high and starts 12 pt from the top, and the compact one is 49 pt.
+    for (distance, isCompact) in [(12.0, false), (30, true), (12, false)] {
       scrollView.contentView.scroll(to: NSPoint(x: 0, y: top + distance))
       scrollView.reflectScrolledClipView(scrollView.contentView)
       for _ in 0..<100 where try hasCompactCopyButton(view) != isCompact {
@@ -208,13 +208,33 @@ struct CaptureDetailTests {
     }
   }
 
-  /// Looks for the button's colour at its leading edge, before its icon. The rest of the row is grey.
+  /// The scroll stops with the end of the full header still in view.
+  @MainActor
+  @Test(arguments: ["A needle.", "A needle in a sentence that needs two lines as a heading."])
+  func aSearchForTheFirstEntryShowsTheCompactHeader(first: String) async throws {
+    let lines = (1...300).map {
+      Entry(time: TimeInterval($0), content: .transcript(text: $0 == 1 ? first : "Hello."))
+    }
+    let (model, window, _) = try await openCapture(lines, search: "needle")
+    defer { window.close() }
+
+    // The line is there only after the scroll.
+    for _ in 0..<200 where model.transcriptEdit == nil {
+      try click(NSPoint(x: 200, y: window.contentLayoutRect.height - 77), in: window)
+      try await Task.sleep(for: .milliseconds(10))
+    }
+    #expect(model.transcriptEdit?.time == 1)
+    #expect(try hasCompactCopyButton(#require(window.contentView)))
+  }
+
+  /// Looks for the button's colour at its leading edge, before its icon. The rest of the row is grey, and
+  /// the full header's button is above that point once the timeline has scrolled by 12 pt.
   @MainActor
   private func hasCompactCopyButton(_ view: NSView) throws -> Bool {
     let bitmap = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
     view.cacheDisplay(in: view.bounds, to: bitmap)
     let scale = CGFloat(bitmap.pixelsWide) / view.bounds.width
-    let color = bitmap.colorAt(x: Int(404 * scale), y: Int(25 * scale))
+    let color = bitmap.colorAt(x: Int(404 * scale), y: Int(39 * scale))
     return try #require(color).saturationComponent > 0.3
   }
 

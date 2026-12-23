@@ -171,8 +171,9 @@ graphics against their actual backgrounds. Keep the macOS keyboard focus indicat
   heading above the date, time and known duration. Export folder is secondary. Copy as Markdown
   is the filled primary action. Stack actions below the heading when needed. A live capture
   shows “Recording” and its start time in place of the saved heading and actions.
-- When a saved capture's header has scrolled out of view, one compact row takes its place above the
-  timeline: the heading on one line in `title`, and the copy button. It is 49 pt high on `surface-card`,
+- When a saved capture's header scrolls away, one compact row takes its place above the timeline, as
+  soon as the row covers what is left of the header: the heading on one line in `title`, and the copy
+  button. So a search that stops at the first entry shows it too. It is 49 pt high on `surface-card`,
   with a hairline under it, and lies over the timeline, so the text doesn't move. Export folder stays in
   the full header and the File menu. Only one copy button can be seen, focused and read by VoiceOver at a
   time. What a search scrolls to stops 12 pt below the row.
