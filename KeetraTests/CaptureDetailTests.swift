@@ -174,14 +174,48 @@ struct CaptureDetailTests {
       model.search.find("needle")
     }
 
-    // The line at the top. Before the scroll, the header is there and takes no click. A slow Mac draws
-    // the timeline first, so the scroll has no fixed time.
+    // The bottom of the line that starts 12 pt below the compact header, which is 49 pt high. A line is
+    // 19 pt high, so one that is partly covered ends above the click. Before the scroll, the full header
+    // is there and takes no click. A slow Mac draws the timeline first, so the scroll has no fixed time.
     for _ in 0..<200 where model.transcriptEdit == nil {
-      try click(NSPoint(x: 200, y: window.contentLayoutRect.height - 10), in: window)
+      try click(NSPoint(x: 200, y: window.contentLayoutRect.height - 77), in: window)
       try await Task.sleep(for: .milliseconds(10))
     }
 
     #expect(model.transcriptEdit?.time == 200)
+  }
+
+  @MainActor
+  @Test func theCompactHeaderWaitsUntilTheFullOneIsOutOfView() async throws {
+    let lines = (1...300).map {
+      Entry(time: TimeInterval($0), content: .transcript(text: "Hello."))
+    }
+    let (_, window, _) = try await openCapture(lines)
+    defer { window.close() }
+    try await Task.sleep(for: .milliseconds(300))
+    let view = try #require(window.contentView)
+    let scrollView = try #require(view.firstScrollView)
+    let top = scrollView.contentView.bounds.minY
+
+    // The full header is about 55 pt high and starts 12 pt from the top.
+    for (distance, isCompact) in [(40.0, false), (90, true), (40, false)] {
+      scrollView.contentView.scroll(to: NSPoint(x: 0, y: top + distance))
+      scrollView.reflectScrolledClipView(scrollView.contentView)
+      for _ in 0..<100 where try hasCompactCopyButton(view) != isCompact {
+        try await Task.sleep(for: .milliseconds(10))
+      }
+      #expect(try hasCompactCopyButton(view) == isCompact, "scrolled by \(distance) pt")
+    }
+  }
+
+  /// Looks for the button's colour at its leading edge, before its icon. The rest of the row is grey.
+  @MainActor
+  private func hasCompactCopyButton(_ view: NSView) throws -> Bool {
+    let bitmap = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+    view.cacheDisplay(in: view.bounds, to: bitmap)
+    let scale = CGFloat(bitmap.pixelsWide) / view.bounds.width
+    let color = bitmap.colorAt(x: Int(404 * scale), y: Int(25 * scale))
+    return try #require(color).saturationComponent > 0.3
   }
 
   @MainActor
@@ -272,5 +306,11 @@ struct CaptureDetailTests {
           timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
           context: nil, characters: key, charactersIgnoringModifiers: key, isARepeat: false,
           keyCode: keyCode)))
+  }
+}
+
+extension NSView {
+  fileprivate var firstScrollView: NSScrollView? {
+    self as? NSScrollView ?? subviews.lazy.compactMap(\.firstScrollView).first
   }
 }
