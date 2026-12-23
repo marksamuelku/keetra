@@ -50,9 +50,25 @@ struct SearchWords: Equatable {
     return marked
   }
 
+  /// False when the text surely lacks the word. `range(of:)` is slow, and most entries of a long capture
+  /// lack the words. ASCII has no accents, so there the bytes tell.
+  private static func canHold(_ word: String, in text: String) -> Bool {
+    // The counts are equal only for ASCII.
+    guard text.utf8.count == text.utf16.count, word.utf8.count == word.utf16.count else {
+      return true
+    }
+    var text = text.lowercased()
+    var word = word.lowercased()
+    return text.withUTF8 { text in
+      word.withUTF8 { memmem(text.baseAddress, text.count, $0.baseAddress, $0.count) != nil }
+    }
+  }
+
   private static func range(
     of phrase: [String], in text: String, from start: String.Index
   ) -> Range<String.Index>? {
+    // Once for each text, and not again for its next match.
+    if start == text.startIndex, !canHold(phrase[0], in: text) { return nil }
     let options: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive]
     var start = start
     while let first = text.range(of: phrase[0], options: options, range: start..<text.endIndex) {
