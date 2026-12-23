@@ -10,6 +10,9 @@ struct CaptureDetail: View {
   @State private var copied: String?
   /// By the top edge of the window, or the lower edge of a notice above the timeline.
   @State private var isHeaderCut = false
+  /// What the timeline last scrolled for. A search that failed finds the same words again once it works,
+  /// and the person can have scrolled on since.
+  @State private var scrolledWords: SearchWords?
 
   var body: some View {
     let words = SearchWords(model.search.query)
@@ -53,14 +56,17 @@ struct CaptureDetail: View {
       }
       // Also when another search ends: the open capture can be the one that it finds.
       .onChange(of: foundWords, initial: true) {
-        guard !isRecording, let foundWords, !model.isOutsideSearch(capture),
-          let match = capture.bestMatch(for: foundWords)
+        guard !isRecording, let foundWords, foundWords != scrolledWords,
+          !model.isOutsideSearch(capture), let match = capture.bestMatch(for: foundWords)
         else { return }
+        scrolledWords = foundWords
         // In the next update, because a capture that has just opened has no layout yet.
         DispatchQueue.main.async {
           proxy.scrollTo(TimelineItem.ID.position(match), anchor: .top)
         }
       }
+      // Typed again, the same words are a new search.
+      .onChange(of: words) { scrolledWords = nil }
       // Or the row would cover the scroll bar's top.
       .contentMargins(.top, showsCompactHeader ? CompactHeader.height : 0, for: .scrollIndicators)
       // Over the timeline: a row that takes room would move the text when it comes and goes.
@@ -84,14 +90,11 @@ struct CaptureDetail: View {
       : AnyLayout(HStackLayout(alignment: .top, spacing: 16))
     return layout {
       VStack(alignment: .leading, spacing: 4) {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
-          Text(isRecording ? "Recording" : capture.excerpt.heading)
-            .font(.headlineLarge)
-            // A text without punctuation is one sentence, however long it is.
-            .lineLimit(2)
-            .accessibilityAddTraits(.isHeader)
-          if !isRecording, model.isOutsideSearch(capture) { OutsideSearchLabel() }
-        }
+        Text(isRecording ? "Recording" : capture.excerpt.heading)
+          .font(.headlineLarge)
+          // A text without punctuation is one sentence, however long it is.
+          .lineLimit(2)
+          .accessibilityAddTraits(.isHeader)
         HStack(spacing: 10) {
           Text(capture.startedAt, format: .dateTime.weekday(.wide).month().day().hour().minute())
             .font(.bodySmall)
@@ -105,7 +108,15 @@ struct CaptureDetail: View {
       .frame(maxWidth: .infinity, alignment: .leading)
       if !isRecording {
         CaptureActions(
-          model: model, capture: capture, copied: $copied, isHidden: showsCompactHeader)
+          model: model, capture: capture, copied: $copied, isHidden: showsCompactHeader
+        )
+        // Takes no room, or the timeline would move when it comes and goes.
+        .overlay(alignment: isNarrow ? .bottomLeading : .bottomTrailing) {
+          if model.isOutsideSearch(capture) {
+            OutsideSearchLabel()
+              .visualEffect { label, proxy in label.offset(y: proxy.size.height + 4) }
+          }
+        }
       }
     }
   }

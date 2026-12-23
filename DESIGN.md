@@ -284,9 +284,10 @@ Both show "Paper stack": a voice note with three level bars, on top of another p
   transcript text, typed notes and file names. A file name that was found shows in full. The timeline
   scrolls to the first entry with all the words, or else to the first with the most of those that the
   name doesn't have. When only the name has them all, nothing scrolls and the row keeps its usual
-  preview. A capture that the search doesn't find stays open where it is, with its draft, and “Outside
-  search results” in `label`, muted, beside its heading. In a narrow pane's compact row it goes under
-  the heading.
+  preview. A capture that the search doesn't find stays open where it is, with its draft, and says
+  “Outside search results” in `label`, muted: 4 pt under the full header's buttons, where it takes no
+  room from the heading and the text doesn't move, and beside the compact row's heading. In a narrow
+  pane's compact row it goes under the heading.
 - **Live row:** show “Recording”, a dot and elapsed time above the saved captures. Choosing it
   returns to the live timeline. A saved capture can still be viewed while recording. Additions
   continue to go to the recording. Replace the live row with the saved result when available.

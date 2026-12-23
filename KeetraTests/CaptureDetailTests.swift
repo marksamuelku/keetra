@@ -279,6 +279,78 @@ struct CaptureDetailTests {
   }
 
   @MainActor
+  @Test func aSearchThatWorksAgainLeavesTheTimelineWhereThePersonScrolled() async throws {
+    let (model, window, capture) = try await openCapture(
+      (1...300).map {
+        Entry(
+          time: TimeInterval($0), content: .transcript(text: $0 == 200 ? "A needle." : "Hello."))
+      })
+    defer { window.close() }
+    try await Task.sleep(for: .milliseconds(300))
+    let clip = try #require(window.contentView?.firstScrollView).contentView
+    func search(_ query: String) async throws {
+      await model.search.answer(to: query)
+      try await Task.sleep(for: .milliseconds(300))
+    }
+    try await search("needle")
+    let match = clip.bounds.minY
+    clip.enclosingScrollView?.scroll(to: 500)
+    // A folder in the index's place, so it can't be opened.
+    let index = capture.folder.appending(path: "../../Search.sqlite").standardizedFileURL
+    try FileManager.default.removeItem(at: index)
+    try FileManager.default.createDirectory(
+      at: index.appending(path: "in the way"), withIntermediateDirectories: true)
+    try await search("needle")
+    try #require(model.search.matches == nil)
+
+    try FileManager.default.removeItem(at: index)
+    try await search("needle")
+
+    try #require(model.search.matches?.ids.count == 1)
+    #expect(clip.bounds.minY == 500)
+    // Typed again, the same words are a new search.
+    try await search("")
+    try await search("needle")
+    #expect(clip.bounds.minY == match)
+  }
+
+  /// The label beside the heading would make it wrap, and the text below would move.
+  @MainActor
+  @Test(arguments: [
+    (600.0, false, "Checkout notes.", 46), (400, true, "Checkout notes of today.", 115),
+  ])
+  func theOutsideSearchLabelMovesAndCoversNothing(
+    width: Double, isNarrow: Bool, first: String, buttonsEnd: Int
+  ) async throws {
+    let (model, window, capture) = try await openCapture([
+      Entry(time: 1, content: .transcript(text: first))
+    ])
+    defer { window.close() }
+    window.setContentSize(NSSize(width: width, height: 300))
+    let view = NSHostingView(
+      rootView: CaptureDetail(model: model, capture: capture, isNarrow: isNarrow))
+    window.contentView = view
+    try await Task.sleep(for: .milliseconds(300))
+    let before = try bitmap(of: view)
+
+    await model.search.answer(to: "zebra")
+    try await Task.sleep(for: .milliseconds(300))
+
+    let after = try bitmap(of: view)
+    let scale = CGFloat(after.pixelsWide) / view.bounds.width
+    let changedRows = (0..<300).filter { y in
+      (0..<Int(width)).contains { x in
+        let (x, y) = (Int(CGFloat(x) * scale), Int(CGFloat(y) * scale))
+        return before.colorAt(x: x, y: y) != after.colorAt(x: x, y: y)
+      }
+    }
+    // Only the label's own, between the buttons and the line under the header.
+    let first = try #require(changedRows.first)
+    let last = try #require(changedRows.last)
+    #expect(first >= buttonsEnd && last < buttonsEnd + 24)
+  }
+
+  @MainActor
   private func expectCompactHeader(
     _ isCompact: Bool, over timeline: NSScrollView, _ step: Comment
   ) async throws {
