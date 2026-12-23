@@ -55,11 +55,12 @@ struct SearchWordsTests {
     ("checkout plan bug", 2),
     ("the total", 1),
     ("plan", 3),
+    ("plan bug", 3),
   ])
   func wordsInTheNameDoNotLeadToAnEntry(query: String, match: Int?) {
     var capture = capture(
       .note(text: "And then the weather."), .note(text: "The total is zero."),
-      .note(text: "A bug."), .note(text: "Plan B"))
+      .note(text: "A bug."), .note(text: "Plan B has a bug too."))
     capture.name = "The checkout plan"
 
     #expect(capture.bestMatch(for: SearchWords(query)) == match)

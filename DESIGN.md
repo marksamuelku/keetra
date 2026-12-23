@@ -263,9 +263,9 @@ Both show "Paper stack": a voice note with three level bars, on top of another p
   text field, ⌘⌫ deletes text. “Keetra Help” (⌘?) opens the website.
 - **Words found by a search:** `primary-container` behind them and a line in `primary` under them, in
   transcript text, typed notes and file names. A file name that was found shows in full. The timeline
-  scrolls to the first entry with the most of the words that the name doesn't have. When the name has
-  them all, only an entry that has them all too is scrolled to and shown as the preview. A capture that
-  the search doesn't find stays where it is.
+  scrolls to the first entry with all the words, or else to the first with the most of those that the
+  name doesn't have. When only the name has them all, nothing scrolls and the row keeps its usual
+  preview. A capture that the search doesn't find stays where it is.
 - **Live row:** show “Recording”, a dot and elapsed time above the saved captures. Choosing it
   returns to the live timeline. A saved capture can still be viewed while recording. Additions
   continue to go to the recording. Replace the live row with the saved result when available.

@@ -80,15 +80,15 @@ extension Character {
 }
 
 extension Capture {
-  /// The index of the first entry that holds the most of the words. Not of the first with any: a short
-  /// word such as "the" is in nearly every entry. Words in the name count only for an entry that holds
-  /// them all, when there are no others.
+  /// The index of the first entry that holds all the words, or else the most of those that the name
+  /// lacks. Not of the first with any: a short word such as "the" is in nearly every entry.
   func bestMatch(for words: SearchWords) -> Int? {
-    let name = name ?? ""
-    let others = words.missing(from: name)
-    let wanted = others.isEmpty ? words : others
-    let counts = entries.map { entry in entry.searchableText.map(wanted.count) ?? 0 }
-    guard let most = counts.max(), most > 0, most >= wanted.count(in: name) else { return nil }
+    guard !words.isEmpty else { return nil }
+    let all = entries.firstIndex { $0.searchableText.map(words.missing)?.isEmpty == true }
+    if let all { return all }
+    let others = words.missing(from: name ?? "")
+    let counts = entries.map { entry in entry.searchableText.map(others.count) ?? 0 }
+    guard let most = counts.max(), most > 0 else { return nil }
     return counts.firstIndex(of: most)
   }
 
