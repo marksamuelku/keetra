@@ -50,6 +50,22 @@ struct SearchWordsTests {
   }
 
   @Test(arguments: [
+    ("the checkout", nil),
+    ("the checkout bug", 2),
+    ("checkout plan bug", 2),
+    ("the total", 1),
+    ("plan", 3),
+  ])
+  func wordsInTheNameDoNotLeadToAnEntry(query: String, match: Int?) {
+    var capture = capture(
+      .note(text: "And then the weather."), .note(text: "The total is zero."),
+      .note(text: "A bug."), .note(text: "Plan B"))
+    capture.name = "The checkout plan"
+
+    #expect(capture.bestMatch(for: SearchWords(query)) == match)
+  }
+
+  @Test(arguments: [
     ("short", "A short\nnote.", "A short note."),
     (
       "checkout", "When I press pay, the total on the checkout is zero.",

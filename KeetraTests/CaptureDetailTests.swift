@@ -185,6 +185,25 @@ struct CaptureDetailTests {
   }
 
   @MainActor
+  @Test func aSearchThatDoesNotFindTheOpenCaptureLeavesItInPlace() async throws {
+    let lines = (1...300).map {
+      Entry(time: TimeInterval($0), content: .transcript(text: $0 == 200 ? "A needle." : "Hello."))
+    }
+    let (model, window, _) = try await openCapture(lines)
+    defer { window.close() }
+    try await Task.sleep(for: .milliseconds(300))
+
+    model.search("needle zebra")
+
+    // The header stays at the top, and takes no click.
+    for _ in 0..<50 {
+      try click(NSPoint(x: 200, y: window.contentLayoutRect.height - 10), in: window)
+      try await Task.sleep(for: .milliseconds(10))
+    }
+    #expect(model.transcriptEdit == nil)
+  }
+
+  @MainActor
   private func openCapture(
     _ lines: [Entry], search query: String = ""
   ) async throws -> (CaptureModel, NSWindow, Capture) {

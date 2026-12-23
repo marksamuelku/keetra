@@ -34,7 +34,9 @@ struct CaptureDetail: View {
       }
       // Also when the words change: the open capture can be the one that the search finds.
       .onChange(of: words, initial: true) {
-        guard !isRecording, let match = capture.bestMatch(for: words) else { return }
+        guard !isRecording, case .success(let found) = model.matches, found.contains(capture.id),
+          let match = capture.bestMatch(for: words)
+        else { return }
         // In the next update, because a capture that has just opened has no layout yet.
         DispatchQueue.main.async {
           proxy.scrollTo(TimelineItem.ID.position(match), anchor: .top)

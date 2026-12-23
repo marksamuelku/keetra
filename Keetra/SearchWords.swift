@@ -5,7 +5,9 @@ import SwiftUI
 struct SearchWords: Equatable {
   /// One per word typed. The parts of one, such as the three of "plan-v2.txt", follow each other in the
   /// text, with any punctuation between them.
-  private let phrases: [[String]]
+  private var phrases: [[String]]
+
+  var isEmpty: Bool { phrases.isEmpty }
 
   init(_ query: String) {
     phrases = query.split(whereSeparator: \.isWhitespace)
@@ -28,6 +30,13 @@ struct SearchWords: Equatable {
   /// How many of the words the text holds.
   func count(in text: String) -> Int {
     phrases.count { Self.range(of: $0, in: text, from: text.startIndex) != nil }
+  }
+
+  /// The words that the text doesn't hold.
+  func missing(from text: String) -> SearchWords {
+    var missing = self
+    missing.phrases.removeAll { Self.range(of: $0, in: text, from: text.startIndex) != nil }
+    return missing
   }
 
   /// The text with the words marked, as the timeline shows it.
@@ -72,10 +81,14 @@ extension Character {
 
 extension Capture {
   /// The index of the first entry that holds the most of the words. Not of the first with any: a short
-  /// word such as "the" is in nearly every entry.
+  /// word such as "the" is in nearly every entry. Words in the name count only for an entry that holds
+  /// them all, when there are no others.
   func bestMatch(for words: SearchWords) -> Int? {
-    let counts = entries.map { entry in entry.searchableText.map(words.count) ?? 0 }
-    guard let most = counts.max(), most > 0 else { return nil }
+    let name = name ?? ""
+    let others = words.missing(from: name)
+    let wanted = others.isEmpty ? words : others
+    let counts = entries.map { entry in entry.searchableText.map(wanted.count) ?? 0 }
+    guard let most = counts.max(), most > 0, most >= wanted.count(in: name) else { return nil }
     return counts.firstIndex(of: most)
   }
 
