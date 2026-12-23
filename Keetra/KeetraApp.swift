@@ -159,6 +159,8 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
       MainActor.assumeIsolated {
         guard let self, let closing else { return }
         if closing.isMainKeetraWindow {
+          self.model.isWindowClosed = true
+          self.model.openScreenshot = nil
           // Their fields go with the window, so no click elsewhere can end them.
           self.model.finishRename()
           self.model.finishTranscriptEdit()

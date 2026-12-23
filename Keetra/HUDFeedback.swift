@@ -66,7 +66,8 @@ extension CaptureModel {
       case .record: phase == .idle || isRecording
       case .copyLatest: phase == .idle && emptyCopyReason == nil
       case .screenshot: additionTarget != nil
-      case .screenshotInNewCapture: phase == .idle
+      // Or the files chosen in the panel would go to the new capture.
+      case .screenshotInNewCapture: phase == .idle && !isFilePanelOpen
       case .star: isRecording
       }
     if canAct { return nil }
@@ -78,7 +79,9 @@ extension CaptureModel {
       switch hotkey {
       case .record: return nil
       case .copyLatest: return isRecording ? "Stop the recording to copy it" : emptyCopyReason
-      case .screenshotInNewCapture: return "Stop the recording to start a new capture"
+      case .screenshotInNewCapture:
+        return
+          "\(isRecording ? "Stop the recording" : "Close the file panel") to start a new capture"
       case .star: return "Start recording to star a moment"
       case .screenshot:
         if selectedCapture != nil {

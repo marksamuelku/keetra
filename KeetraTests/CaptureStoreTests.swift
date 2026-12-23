@@ -55,9 +55,12 @@ struct CaptureStoreTests {
     #expect(!listed.hasRecording && listed.name == "Checkout bug")
   }
 
-  @Test(arguments: [nil, "plan.txt", "files/plan.txt", "entries.json"])
+  @Test(arguments: [nil, "plan.txt", "files/plan.txt", "entries.json", "capture.md"])
   func anEmptyCaptureIsRemovedUnlessItsFolderHoldsSomething(file: String?) throws {
     let capture = try store.create(startedAt: startedAt, hasRecording: false)
+    // Leaves a `capture.md` without entries.
+    try store.rename(capture, to: "Checkout bug")
+    try store.rename(capture, to: nil)
     try FileManager.default.createDirectory(
       at: capture.folder.appending(path: "files"), withIntermediateDirectories: false)
     if file == "entries.json" {

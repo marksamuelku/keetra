@@ -2401,6 +2401,69 @@ struct CaptureModelTests {
     #expect(model.capture(new)?.entries.count == 1)
   }
 
+  @Test(arguments: [true, false])
+  func anUntouchedNewCaptureGoesOnceItsNameFieldCloses(isCancelled: Bool) async throws {
+    let other = try store.create(startedAt: .now.addingTimeInterval(-60))
+    let model = model(FakeRecognizer())
+    await model.load()
+    model.startNewCapture()
+    let new = try #require(model.selectedCapture)
+    model.startRename(of: new)
+
+    model.selection = other.id
+    if isCancelled { model.cancelRename() } else { model.finishRename() }
+
+    #expect(model.captures.map(\.id) == [other.id])
+    #expect(!FileManager.default.fileExists(atPath: new.folder.path))
+  }
+
+  enum Place: CaseIterable { case open, left, inAClosedWindow }
+
+  @Test(arguments: Place.allCases)
+  func aNewCaptureWhoseOnlyFileFailsGoesUnlessItIsOpen(place: Place) async throws {
+    let other = try store.create(startedAt: .now.addingTimeInterval(-60))
+    let model = model(FakeRecognizer())
+    await model.load()
+    model.startNewCapture()
+    let new = try #require(model.selectedCapture)
+    let adding = Task {
+      await model.addFiles((0..<500).map { URL(filePath: "/missing-\($0).txt") })
+    }
+    while !model.isAddingFiles(to: new.id) { await Task.yield() }
+
+    switch place {
+    case .open: break
+    case .left: model.selection = other.id
+    case .inAClosedWindow:
+      model.isWindowClosed = true
+      model.discardEmptyCaptures()
+    }
+    #expect(model.capture(new.id) != nil)
+    await adding.value
+
+    #expect((model.capture(new.id) != nil) == (place == .open))
+    #expect(FileManager.default.fileExists(atPath: new.folder.path) == (place == .open))
+  }
+
+  @Test func noNewCaptureIsMadeBehindWhatCoversTheWindow() async throws {
+    let capture = try store.create(startedAt: .now)
+    let model = model(FakeRecognizer())
+    await model.load()
+
+    model.openScreenshot = ScreenshotViewer.Opening(capture: capture.id, index: 0)
+    model.startNewCapture()
+    #expect(model.captures.count == 1)
+
+    model.openScreenshot = nil
+    model.isFilePanelOpen = true
+    model.startNewCapture()
+    #expect(model.captures.count == 1)
+
+    model.isFilePanelOpen = false
+    model.startNewCapture()
+    #expect(model.captures.count == 2)
+  }
+
   @Test func anUntouchedNewCaptureIsUsedAgain() async throws {
     let model = model(FakeRecognizer())
     await model.load()
@@ -2410,6 +2473,10 @@ struct CaptureModelTests {
 
     model.startNewCapture()
     #expect(model.selection == first && model.captures.count == 1 && model.isNoteFieldWanted)
+
+    model.startRename(of: try #require(model.selectedCapture))
+    model.startNewCapture()
+    #expect(model.selection == first && model.captures.count == 1 && model.renaming == nil)
 
     #expect(model.addNote("a"))
     model.startNewCapture()

@@ -158,6 +158,10 @@ final class CaptureModel {
   /// Or Add files and Export folder could each open one, and the window shows them one at a time. The
   /// menu bar observes it, to turn its commands off meanwhile.
   var isFilePanelOpen = false
+  /// What the screenshot viewer shows over the main window. The menu bar observes it too.
+  var openScreenshot: ScreenshotViewer.Opening?
+  /// While the main window is closed, no capture is open, although `selection` keeps the one it shows next.
+  var isWindowClosed = false
   /// Set for a new capture until the composer has put the cursor in its note field, which can be later:
   /// the window may still have to open.
   var isNoteFieldWanted = false
@@ -279,11 +283,15 @@ final class CaptureModel {
     await store.removeCutOffCopies()
   }
 
+  /// Not behind what covers the main window. The files of an open panel would go to the new capture.
+  var canStartNewCapture: Bool { phase == .idle && !isFilePanelOpen && openScreenshot == nil }
+
   /// Opens a new capture without a recording, with the cursor in the note field. When nothing was put into
   /// the open one yet, that one stays.
   func startNewCapture() {
-    guard phase == .idle else { return }
+    guard canStartNewCapture else { return }
     clearProblem()
+    finishRename()
     if selectedCapture.map(isEmpty) != true {
       do {
         selection = try makeCapture(startedAt: .now).id
@@ -309,6 +317,11 @@ final class CaptureModel {
       && capture.damagedFiles.isEmpty && drafts[capture.id, default: ""].isBlank
       && renaming != capture.id && unsavedNames[capture.id] == nil
       && !isAddingFiles(to: capture.id) && !isTakingScreenshot
+  }
+
+  /// For when something ends that kept a capture which the person has left since.
+  private func discardLeftCaptures() {
+    discardEmptyCaptures(keeping: isWindowClosed ? nil : selection)
   }
 
   /// Removes the captures that nothing was put into, from the list and the disk, but not `open`.
@@ -720,7 +733,10 @@ final class CaptureModel {
     let time = timeOfNewEntry(in: capture)
     let batch = UUID()
     addingFiles[batch] = capture.id
-    defer { addingFiles[batch] = nil }
+    defer {
+      addingFiles[batch] = nil
+      discardLeftCaptures()
+    }
     var failures: [String] = []
     for file in files {
       do {
@@ -762,7 +778,7 @@ final class CaptureModel {
       made = capture.id
       return capture
     }
-    if isAdded { selection = made } else { discardEmptyCaptures(keeping: selection) }
+    if isAdded { selection = made }
     return isAdded
   }
 
@@ -777,7 +793,10 @@ final class CaptureModel {
     }
     showRecording()
     isTakingScreenshot = true
-    defer { isTakingScreenshot = false }
+    defer {
+      isTakingScreenshot = false
+      discardLeftCaptures()
+    }
     // Its own folder, so the copy in the capture is named "Screenshot.png".
     let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: folder) }
@@ -885,6 +904,11 @@ final class CaptureModel {
   }
 
   func cancelRename() {
+    closeNameField()
+    discardLeftCaptures()
+  }
+
+  private func closeNameField() {
     if let renaming { unsavedNames[renaming] = nil }
     renaming = nil
     // It says that the typed name is still there.
@@ -895,7 +919,8 @@ final class CaptureModel {
   /// left as it was: only a name the person typed is saved.
   func finishRename() {
     guard let id = renaming else { return }
-    cancelRename()
+    closeNameField()
+    defer { discardLeftCaptures() }
     guard nameDraft != openedName, let index = captures.firstIndex(where: { $0.id == id })
     else { return }
     let name = Capture.name(from: nameDraft)

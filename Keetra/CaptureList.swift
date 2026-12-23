@@ -15,7 +15,7 @@ struct CaptureList: View {
           Image(systemName: "plus").accessibilityLabel("New capture")
         }
         .buttonStyle(IconButtonStyle())
-        .disabled(model.phase != .idle)
+        .disabled(!model.canStartNewCapture)
         .help("New capture (⌘N)")
       }
       .padding(.horizontal, 20)

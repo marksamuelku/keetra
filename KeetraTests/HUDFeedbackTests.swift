@@ -23,6 +23,11 @@ struct HUDFeedbackTests {
       model.obstacle(to: .screenshot, hotkeys: hotkeys)
         == "Open a capture or start recording to add a screenshot, or press ⌃⌥N for a new capture")
     #expect(model.obstacle(to: .screenshotInNewCapture, hotkeys: hotkeys) == nil)
+
+    model.isFilePanelOpen = true
+    #expect(
+      model.obstacle(to: .screenshotInNewCapture, hotkeys: hotkeys)
+        == "Close the file panel to start a new capture")
     #expect(model.obstacle(to: .star, hotkeys: hotkeys) == "Start recording to star a moment")
 
     let recording = Task { await model.record() }

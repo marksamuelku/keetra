@@ -43,9 +43,8 @@ private struct FileCommands: View {
       openWindow(id: "main")
     }
     .keyboardShortcut("n")
-    // On without the main window, which it opens, but not behind what covers that window. The files of an
-    // open panel would go to the new capture.
-    .disabled(model.phase != .idle || model.isFilePanelOpen || takesCommands == false)
+    // On without the main window, which it opens.
+    .disabled(!model.canStartNewCapture)
     Button(model.isRecording ? "Stop" : "Record") {
       Task { if model.isRecording { await model.stop() } else { await model.record() } }
     }

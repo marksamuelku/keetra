@@ -55,7 +55,8 @@ struct CaptureStore: Sendable {
   }
 
   /// Deletes the folder of a capture that nothing was put into. Returns false, and deletes nothing, when
-  /// the folder holds something after all, such as a file the person put there in Finder.
+  /// the folder holds something after all, such as a file the person put there in Finder, or text that
+  /// another app wrote into `capture.md`.
   func removeEmpty(_ capture: Capture) throws -> Bool {
     try checkSameFolder(of: capture)
     let own: Set = [
@@ -64,7 +65,10 @@ struct CaptureStore: Sendable {
       ".DS_Store",
     ]
     let items = try FileManager.default.subpathsOfDirectory(atPath: capture.folder.path)
-    guard own.isSuperset(of: items), try entries(in: capture.folder).isEmpty else { return false }
+    guard own.isSuperset(of: items), try entries(in: capture.folder).isEmpty,
+      try !items.contains("capture.md")
+        || Data(contentsOf: markdownFile(in: capture.folder)) == Data(capture.markdown().utf8)
+    else { return false }
     try FileManager.default.removeItem(at: capture.folder)
     return true
   }
