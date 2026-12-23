@@ -60,7 +60,7 @@ struct CaptureList: View {
             let isSaved = capture.id != model.recordingCapture?.id
             if isSaved {
               Button("Rename…") { model.startRename(of: capture) }
-                .disabled(!model.canRename(capture))
+                .disabled(!capture.damagedFiles.isEmpty)
             }
             Button("Show in Finder") {
               if !NSWorkspace.shared.open(capture.folder) { NSSound.beep() }
