@@ -11,7 +11,8 @@ user-facing behaviour, user types or scope. Big features get their own spec in d
 Giving an AI coding agent good context is slow: people type long prompts, juggle loose screenshots
 and voice memos, or use cloud apps that upload their screen and voice. Keetra is a macOS app that
 records your voice, transcribes it on the Mac, and puts it in one timeline with your screenshots,
-files and typed notes, ready to paste into Claude Code or Cursor as Markdown.
+files and typed notes, ready to paste into Claude Code or Cursor as Markdown. It also works without
+talking.
 
 It is a capture-and-handoff tool, not a meeting note-taker. It is free and open source (MIT).
 
@@ -37,9 +38,15 @@ The v1 scope. Nothing here is built yet unless `ARCHITECTURE.md` lists it.
 - Start and stop a capture from any app with a global hotkey, or from the HUD: a thin line at the edge
   of the screen that opens into a few buttons under the pointer. It can be dragged to any edge, stays
   there, and turns raspberry while recording.
+- Copy the latest capture from any app with a global hotkey, ready to paste, whichever capture is open. It
+  copies the text so far before the final transcript is done, and never an older capture in its place.
+- Make a capture without recording, for notes, files and screenshots: from the File menu (⌘N) or the list,
+  or with a global hotkey that takes a screenshot from any app into a new capture. It has no length and no
+  timestamps. One that nothing was put into goes away by itself.
 - Answer in the HUD, so a person never has to open Keetra: that the microphone is starting or recording,
-  that a star or a screenshot was added and to which capture, and why a hotkey did nothing. After Stop
-  it follows the final transcript and then offers to copy the capture. Keetra never copies by itself.
+  that a star or a screenshot was added and to which capture, what was copied, and why a hotkey did
+  nothing. After Stop it follows the final transcript and then offers to copy the capture. Keetra never
+  copies by itself.
 - Copy a capture before its final transcript is done, or while files are still being added to it. The
   button then says "Copy text so far" or "Copy what's ready", and its tooltip names what is missing. What
   happens to one capture never changes the button of another.
@@ -59,7 +66,7 @@ The v1 scope. Nothing here is built yet unless `ARCHITECTURE.md` lists it.
   that isn't added yet stays with the capture it was typed in, also after a quit. The panel says that such
   a draft isn't in the Markdown.
 - Star a moment to mark it as important.
-- See everything in one timeline, in time order.
+- See everything in one timeline, in time order, or without a recording in the order it was added.
 - Recognise a capture in the list by its first sentence and a line of what follows. Both are only for
   display: they aren't saved as a title, and copies and exports don't have them.
 - Rename a capture from its row's menu or the File menu. The name takes the place of the first sentence,
@@ -72,7 +79,7 @@ The v1 scope. Nothing here is built yet unless `ARCHITECTURE.md` lists it.
 - Show a capture with a damaged file in the list, say what is wrong with it, and change nothing
   in it.
 - Delete a capture from its row's menu or the File menu. After a confirmation its whole folder goes to the
-  macOS Trash. Nothing is erased directly, and the capture being recorded can't be deleted.
+  macOS Trash. Nothing in a capture is erased directly, and the capture being recorded can't be deleted.
 - Search past captures from the list. A row found by its text shows that text. Opening it scrolls to the
   entry that matches best and marks the words. The capture that was open stays open when the search doesn't
   find it, and says so. While another copy of Keetra holds the search index, typing goes on and Keetra
@@ -82,8 +89,8 @@ The v1 scope. Nothing here is built yet unless `ARCHITECTURE.md` lists it.
   right-click transcript text.
 - Open a screenshot at full size and zoom in. Open an added file, or show it in Finder.
 - Copy a capture as Markdown from anywhere in its timeline, export its folder, or show the folder in Finder.
-- Reach the main actions from the menu bar: record and stop, find (⌘F), copy as Markdown (⇧⌘C), export, rename
-  and move to the Trash (⌘⌫). Keetra Help (⌘?) opens the website in the browser.
+- Reach the main actions from the menu bar: new capture (⌘N), record and stop, find (⌘F), copy as Markdown
+  (⇧⌘C), export, rename and move to the Trash (⌘⌫). Keetra Help (⌘?) opens the website in the browser.
 - Change settings in a Settings window (Keetra › Settings…, ⌘,): launch Keetra at login, and change,
   clear or put back each global hotkey, and choose whether to check for updates automatically.
 - Update itself from GitHub Releases, when the person agrees. Keetra › Check for Updates… checks at once.
