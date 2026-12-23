@@ -17,13 +17,15 @@ check the disk, which had nothing to do with it.
 thread, and Swift's shared threads are too few to block one.
 
 `CaptureSearch`, on the main actor, holds the query, the latest answer and one running task. A new key or a
-changed list doesn't start a second task. It marks the running one's answer stale, and that task drops the
-answer and runs again. So work never piles up behind a lock, and a late answer to an older query is never
-shown.
+changed list doesn't start a second task: the running one goes again after its answer. So work never piles
+up behind a lock. A late answer to an older query is never shown. An answer that only misses the latest
+list is shown, because files being added change the list again and again, and the search would wait for the
+last one. It names the captures it covers, so a newer capture doesn't count as one that doesn't match.
 
 A busy index is tried 4 times, 250 ms apart, each waiting up to 1 second. The person sees that Keetra is
 trying again, and after the last try that another copy may be using the index. The file is kept, as `0014`
-says. A new key or a changed list starts the tries again.
+says. A new key starts the tries again. A changed list goes into the next try, and starts them again after
+the last one.
 
 Rejected:
 

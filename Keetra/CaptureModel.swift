@@ -199,7 +199,8 @@ final class CaptureModel {
     search.matches != nil && listedCaptures.isEmpty && phase != .loading && !isListUnreadable
   }
   func isOutsideSearch(_ capture: Capture) -> Bool {
-    search.matches.map { !$0.ids.contains(capture.id) } ?? false
+    guard let matches = search.matches else { return false }
+    return matches.searched.contains(capture.id) && !matches.ids.contains(capture.id)
   }
   /// The capture that the last Stop ended, until the person dismisses it or records again. Nil once its
   /// folder is gone.

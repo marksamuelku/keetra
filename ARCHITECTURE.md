@@ -252,8 +252,10 @@ that one closes when a recording starts or stops, and still counts as open.
 
 **Search.** `CaptureSearch` runs one task at a time against the index, off the main thread
 (`docs/decisions/0022-search-off-the-main-thread.md`). Each run brings the index in line with the list,
-writing only the captures whose text changed, and then runs the query. A key typed or a list changed
-meanwhile makes that answer stale: it is dropped, and the task runs again with the latest of both. A busy
+writing only the captures whose text changed, and then runs the query. After a key typed or a list changed
+meanwhile, the task runs again with the latest of both. The answer to an older query is dropped. One that
+only misses the latest list is shown, because files being added change the list again and again. Each
+answer names the captures it covers, and a newer one counts as found until the next answer. A busy
 index is tried 4 times, each waiting up to 1 second for the lock. Until an answer comes, the list, its
 previews and the scroll keep to the last query that was answered. SQLite checks the whole file when
 it opens. A damaged one is deleted, made again and filled from the list in memory, but not one that a

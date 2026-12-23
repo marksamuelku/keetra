@@ -2376,6 +2376,17 @@ struct CaptureModelTests {
     #expect(!model.hasNoMatches)
   }
 
+  @Test func aCaptureThatTheSearchHasNotLookedAtIsNotOutsideIt() async throws {
+    let old = try store.create(startedAt: .now)
+    let model = model(FakeRecognizer())
+    await model.load()
+    await model.search.answer(to: "lunch")
+    let new = try store.create(startedAt: .now + 60)
+
+    #expect(model.isOutsideSearch(old))
+    #expect(!model.isOutsideSearch(new))
+  }
+
   @Test func aSearchInAnUnreadableListDoesNotClaimNoMatches() async throws {
     try FileManager.default.createDirectory(
       at: store.root.deletingLastPathComponent(), withIntermediateDirectories: true)

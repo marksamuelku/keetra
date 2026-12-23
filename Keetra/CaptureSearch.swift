@@ -12,6 +12,8 @@ final class CaptureSearch {
   struct Matches: Equatable {
     let query: String
     let ids: Set<Capture.ID>
+    /// The captures that the index held. Whether a newer one matches isn't known yet.
+    let searched: Set<Capture.ID>
   }
 
   enum Trouble {
@@ -38,6 +40,7 @@ final class CaptureSearch {
   @ObservationIgnored private var isStale = false
   /// Nil once the index has them. It keeps them after a failure too.
   @ObservationIgnored private var changedCaptures: [Capture]?
+  @ObservationIgnored private var indexed: Set<Capture.ID> = []
   private let index: SearchIndex
   private let logger = Logger(subsystem: "dev.marksamuelku.Keetra", category: "search")
 
@@ -65,32 +68,32 @@ final class CaptureSearch {
     isStale = true
     guard running == nil else { return }
     running = Task {
-      while isStale {
-        isStale = false
-        await answer()
-      }
+      while isStale { await answer() }
       running = nil
     }
   }
 
-  /// Returns without an answer once the query or the captures change.
+  /// Returns without an answer once the query changes. Not when only the captures do: files being added
+  /// change them again and again, and the answer would wait for the last one.
   private func answer() async {
     let query = query
     for triesLeft in (0..<Self.tries).reversed() {
+      isStale = false
       do {
         if let captures = changedCaptures {
           changedCaptures = nil
+          indexed = Set(captures.map(\.id))
           try await index.update(captures)
         }
         let ids = try await index.search(query)
-        if isStale { return }
-        matches = ids.map { Matches(query: query, ids: $0) }
+        if query != self.query { return }
+        matches = ids.map { Matches(query: query, ids: $0, searched: indexed) }
         trouble = nil
         return
       } catch {
         logger.error("Couldn't search or update the index: \(error)")
         // Without a query, the next change or search writes what the index misses.
-        if isStale || !SearchIndex.hasWords(query) { return }
+        if query != self.query || !SearchIndex.hasWords(query) { return }
         let isBusy = (error as? SearchIndex.SQLiteError)?.isBusy == true
         guard isBusy, triesLeft > 0 else {
           matches = nil
@@ -100,7 +103,7 @@ final class CaptureSearch {
         trouble = .tryingAgain
         // SQLite can also refuse a lock without waiting for it.
         try? await Task.sleep(for: .milliseconds(250))
-        if isStale { return }
+        if query != self.query { return }
       }
     }
   }
