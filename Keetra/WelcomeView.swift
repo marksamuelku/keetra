@@ -59,21 +59,24 @@ struct WelcomeView: View {
     // The window's state outlives a close, and opening an open window doesn't run onAppear.
     .onAppear(perform: restart)
     .onChange(of: starts, restart)
+    .onChange(of: model.isRecording) {
+      if model.isRecording { hotkeys.used.insert(.record) }
+    }
     .onDisappear {
       // Or the closed window's Permissions screen would go on reading the permissions every second.
       show(.welcome)
-      model.isWelcomeBeforeTryIt = false
+      model.isWelcomeBeforeParakeet = false
     }
   }
 
   private func show(_ step: WelcomeStep) {
     self.step = step
-    model.isWelcomeBeforeTryIt = step != .tryIt
+    model.isWelcomeBeforeParakeet = step.rawValue < WelcomeStep.parakeet.rawValue
   }
 
   private func restart() {
     show(.welcome)
-    hotkeys.used = []
+    hotkeys.used = model.isRecording ? [.record] : []
   }
 
   private func close() { dismissWindow(id: "welcome") }
@@ -110,16 +113,25 @@ struct WelcomeView: View {
       if let previous = WelcomeStep(rawValue: step.rawValue - 1) {
         Button("Back") { show(previous) }.buttonStyle(ControlButtonStyle(kind: .secondary))
       }
+      if isWaitingForModel {
+        Button(
+          model.speech.status == .failed ? "Open Keetra" : "Open Keetra while downloading",
+          action: close
+        )
+        .buttonStyle(ControlButtonStyle(kind: .secondary))
+      }
       Button(step.primaryTitle) {
         if let next = WelcomeStep(rawValue: step.rawValue + 1) { show(next) } else { close() }
       }
-      .disabled(step == .parakeet && !model.speech.status.isUsable)
+      .disabled(isWaitingForModel)
       .buttonStyle(ControlButtonStyle(kind: .primary))
       .keyboardShortcut(.defaultAction)
     }
     .padding(.horizontal, 24)
     .frame(height: 64)
   }
+
+  private var isWaitingForModel: Bool { step == .parakeet && !model.speech.status.isUsable }
 }
 
 private struct IntroStep: View {
@@ -292,6 +304,13 @@ private struct ParakeetStep: View {
           Task { await model.retryTranscripts() }
         }
         .frame(width: 520)
+        Text(
+          model.speech.status == .failed
+            ? "You can still record. Keep Keetra open: recordings wait until Parakeet has downloaded."
+            : "You can record now. Keep Keetra open until your transcript is ready."
+        )
+        .font(.bodySmall)
+        .foregroundStyle(Color.onSurfaceMuted)
       }
     }
   }
@@ -306,8 +325,8 @@ private struct TryItStep: View {
     let working = hotkeys.working
     VStack(spacing: 16) {
       StepTitle(
-        title: "Try it from any app",
-        text: "Start a recording first. Screenshots and stars go into it.")
+        title: "Record, stop, then copy as Markdown",
+        text: "Try it from any app. Screenshots and stars are optional.")
       RowBox {
         if working.isEmpty {
           Text("Keetra's hotkeys are off or taken. Choose others in Keetra › Settings › Hotkeys.")

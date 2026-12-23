@@ -184,10 +184,8 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
         return
       }
       switch hotkey {
-      case .record where model.isRecording:
-        hotkeys.used.insert(hotkey)
-        Task { await model.stop() }
-      case .record: Task { await model.record { hotkeys.used.insert(hotkey) } }
+      case .record:
+        Task { if model.isRecording { await model.stop() } else { await model.record() } }
       case .screenshot:
         Task { if await model.takeScreenshot() { hotkeys.used.insert(hotkey) } }
       case .star:

@@ -153,8 +153,9 @@ final class CaptureModel {
   /// Or Add files and Export folder could each open one, and the window shows them one at a time. The
   /// menu bar observes it, to turn its commands off meanwhile.
   var isFilePanelOpen = false
-  /// Whether the Welcome window is open on a screen before Try It.
-  var isWelcomeBeforeTryIt = false
+  /// Whether the Welcome window is open on a screen before Get Parakeet, which says that the person can
+  /// record while the model downloads.
+  var isWelcomeBeforeParakeet = false
   let speech: SpeechModel
 
   /// The live chunks of the current recording.
@@ -252,10 +253,10 @@ final class CaptureModel {
   /// Whether a quit during a recording also loses the audio of recordings before it.
   var quitLosesEarlierRecordings: Bool { isRecording && !pending.isEmpty }
 
-  /// Whether the HUD's Record works. Before the Welcome window has reached Try It, a new person isn't
-  /// asked for a recording that can't be transcribed yet.
+  /// Whether the HUD's Record works. Before the Welcome window has reached Get Parakeet, a new person
+  /// isn't asked for a recording that can't be transcribed yet.
   var hudOffersRecording: Bool {
-    phase == .idle && (speech.status.isUsable || !isWelcomeBeforeTryIt)
+    phase == .idle && (speech.status.isUsable || !isWelcomeBeforeParakeet)
   }
 
   /// Called once, at launch.
@@ -269,8 +270,8 @@ final class CaptureModel {
     await store.removeCutOffCopies()
   }
 
-  /// Returns once the recording has ended. `onStart` runs when the first audio has arrived.
-  func record(onStart: () -> Void = {}) async {
+  /// Returns once the recording has ended.
+  func record() async {
     guard phase == .idle else { return }
     phase = .starting
     stoppedID = nil
@@ -305,7 +306,6 @@ final class CaptureModel {
       hasSavedChunks = false
       phase = .recording
       feedback = Feedback(kind: .recording)
-      onStart()
       following = Task { await followSpeech(in: capture.id, audio: recorder.audio) }
       // The recording loads the model, which captures from a failed load still wait for.
       Task { await transcribePending() }
