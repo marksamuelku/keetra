@@ -11,6 +11,15 @@ struct Composer: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
+      if addsToHiddenRecording {
+        HStack(spacing: 8) {
+          Text("Adding to the live recording").font(.bodySmall)
+          Spacer(minLength: 0)
+          Button("Return to recording") { model.selection = nil }
+            .buttonStyle(ControlButtonStyle(kind: .toolbar))
+        }
+        .padding(.leading, 8)
+      }
       if let target = model.additionTarget, model.isAddingFiles(to: target.id) {
         HStack(spacing: 8) {
           ProgressView().controlSize(.small)
@@ -34,10 +43,22 @@ struct Composer: View {
         }
         .padding(.leading, 8)
       } else {
-        HStack(spacing: 8) {
-          actions
-          Spacer(minLength: 0)
-          addButton
+        // Beside the buttons where it fits, so the panel doesn't grow at the first key.
+        ViewThatFits(in: .horizontal) {
+          HStack(spacing: 8) {
+            actions
+            Spacer(minLength: 0)
+            draftCue
+            addButton
+          }
+          VStack(alignment: .leading, spacing: 8) {
+            draftCue.padding(.horizontal, 8)
+            HStack(spacing: 8) {
+              actions
+              Spacer(minLength: 0)
+              addButton
+            }
+          }
         }
       }
     }
@@ -57,19 +78,34 @@ struct Composer: View {
 
   private var showsField: Bool { !model.isRecording || isWritingWhileRecording }
 
-  private var isDraftBlank: Bool {
-    draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+  private var isDraftBlank: Bool { draft.isBlank }
+
+  private var addsToHiddenRecording: Bool { model.addsToHiddenRecording }
+
+  /// For VoiceOver, which can reach a control without the line that says where it adds.
+  private func spoken(_ title: String) -> String {
+    addsToHiddenRecording ? "\(title) for the live recording" : title
+  }
+
+  @ViewBuilder private var draftCue: some View {
+    if model.showsDraftCue {
+      Text("Draft · Add note to include it in Markdown")
+        .font(.bodySmall)
+        .foregroundStyle(Color.onSurfaceMuted)
+    }
   }
 
   private var actions: some View {
     HStack(spacing: 4) {
       if model.isRecording {
         Button("Star", systemImage: "star") { model.star() }
+          .accessibilityLabel(spoken("Star"))
           .help(hotkeys.tooltip("Star this moment", for: .star))
       }
       Button("Screenshot", systemImage: "camera.viewfinder") {
         Task { await model.takeScreenshot() }
       }
+      .accessibilityLabel(spoken("Screenshot"))
       .disabled(model.isTakingScreenshot)
       .help(hotkeys.tooltip("Take a screenshot", for: .screenshot))
       Button("Add files", systemImage: "paperclip") {
@@ -81,6 +117,7 @@ struct Composer: View {
           if !files.isEmpty { await model.addFiles(files) }
         }
       }
+      .accessibilityLabel(spoken("Add files"))
       if model.isRecording { Button("Text", systemImage: "text.alignleft", action: write) }
     }
     .buttonStyle(ControlButtonStyle(kind: .toolbar))
@@ -97,10 +134,12 @@ struct Composer: View {
     HStack(alignment: .bottom, spacing: 8) {
       TextField(
         "Note", text: $draft, selection: $selection,
-        prompt: Text("Type or paste a note").foregroundStyle(Color.onSurfaceMuted), axis: .vertical
+        prompt: Text(addsToHiddenRecording ? "Note for the live recording" : "Type or paste a note")
+          .foregroundStyle(Color.onSurfaceMuted),
+        axis: .vertical
       )
       .textFieldStyle(.plain)
-      .accessibilityLabel("Note")
+      .accessibilityLabel(spoken("Note"))
       .font(.bodyText)
       .lineLimit(1...8)
       .focused($isFieldFocused)
@@ -132,5 +171,17 @@ struct Composer: View {
     guard !isDraftBlank, model.addNote(draft) else { return }
     selection = nil
     isWritingWhileRecording = false
+  }
+}
+
+extension CaptureModel {
+  /// Whether the composer adds to the recording while another capture is open above it.
+  var addsToHiddenRecording: Bool { isRecording && selectedCapture != nil }
+
+  /// Whether the open capture has a note that its Markdown misses until the person adds it. Never for the
+  /// recording's own note, which is the one in the composer during a recording.
+  var showsDraftCue: Bool {
+    guard !isRecording, let target = additionTarget else { return false }
+    return !drafts[target.id, default: ""].isBlank
   }
 }

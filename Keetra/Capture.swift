@@ -88,7 +88,7 @@ extension Capture {
 }
 
 extension StringProtocol {
-  fileprivate var isBlank: Bool { allSatisfy(\.isWhitespace) }
+  var isBlank: Bool { allSatisfy(\.isWhitespace) }
 
   /// The start of the text on one line. VoiceOver reads all of it, however little of it is drawn.
   var shortened: String {
