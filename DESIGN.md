@@ -271,9 +271,10 @@ Both show "Paper stack": a voice note with three level bars, on top of another p
 
   Its tooltip and accessibility hint name what is missing: the files still being added, the final
   transcript, or both. With nothing missing they say “Files and screenshots are pasted as paths on this
-  Mac.” It reads “Copied” for 2 seconds, only when the clipboard took the text, and stops at once when
-  a copy would now hold something else. It keeps its width meanwhile, as Export folder does, so the
-  heading beside it doesn't wrap anew and the timeline stays still.
+  Mac.” It reads “Copied” for 2 seconds, with a check mark in place of its symbol, only when the
+  clipboard took the text, and stops at once when a copy would now hold something else. It keeps its
+  width meanwhile, as Export folder does, so the heading beside it doesn't wrap anew and the timeline
+  stays still.
 - **Capture heading:** the name the person gave the capture. Without one, use the first sentence of the
   first nonblank transcript entry or typed note in timeline order, and fall back to “Untitled capture”
   when there is no text. Use the remaining text for the preview, then the next nonblank text entry if
@@ -346,7 +347,8 @@ Both show "Paper stack": a voice note with three level bars, on top of another p
   navigation, unreadable images and Escape returning focus to the preview.
 - **File:** a chip with an icon, the file name in mono, and its size. A double-click, Space or Return
   opens the file, and right-clicking shows “Show in Finder”. Both beep when the file is gone.
-- **Export folder:** while it runs, a spinner and “Exporting…”, and the button is off.
+- **Export folder:** while it runs, a spinner and “Exporting…”, and the button is off. Then “Exported”,
+  with the check mark that “Copied” has.
 - **Model status:** “Downloading Parakeet 42% of 464 MB”, then “Preparing Parakeet… This takes about 20
   seconds.”, wherever the model's progress shows.
 - **Permission helper:** shown when Keetra sends the person to System Settings for Screen Recording,

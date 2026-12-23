@@ -330,7 +330,7 @@ private struct CaptureActions: View {
             text: isExporting ? "Exporting…" : isExported ? "Exported" : "Export folder",
             widest: "Export folder")
         } icon: {
-          Image(systemName: "folder")
+          DoneSymbol(name: "folder", isDone: isExported)
             .opacity(isExporting ? 0 : 1)
             .overlay { if isExporting { ProgressView().controlSize(.small) } }
         }

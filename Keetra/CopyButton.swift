@@ -13,7 +13,7 @@ struct CopyButton: View {
       Label {
         SteadyText(text: isCopied ? "Copied" : title, widest: title)
       } icon: {
-        Image(systemName: "doc.on.doc")
+        DoneSymbol(name: "doc.on.doc", isDone: isCopied)
       }
     }
     .buttonStyle(ControlButtonStyle(kind: .primary))
@@ -66,6 +66,22 @@ struct SteadyText: View {
   let widest: String
 
   var body: some View {
-    Text(widest).hidden().overlay(alignment: .leading) { Text(text).fixedSize() }
+    Text(widest).hidden().overlay(alignment: .leading) {
+      Text(text).fixedSize().contentTransition(.opacity).animation(.feedback, value: text)
+    }
+  }
+}
+
+/// The symbol of a button, with a check mark in its place once the action has worked. The check mark
+/// takes the symbol's room, because `SteadyText` can't keep the button's width alone.
+struct DoneSymbol: View {
+  let name: String
+  let isDone: Bool
+
+  var body: some View {
+    Image(systemName: name)
+      .opacity(isDone ? 0 : 1)
+      .overlay { Image(systemName: "checkmark").opacity(isDone ? 1 : 0) }
+      .animation(.feedback, value: isDone)
   }
 }
