@@ -23,7 +23,8 @@ The sections below say what is planned; the ticket that builds a part moves it i
 | Capture model | `Keetra/CaptureModel.swift` | What the window shows: the recording's state, the list and the selection |
 | Notices | `Keetra/Notices.swift`, `Keetra/ProblemNotice.swift` | Which notice shows, which ones wait behind it and what dismissing removes, and the notice's text and buttons |
 | Capture store | `Keetra/CaptureStore.swift` | Reading, writing and exporting capture folders |
-| Search index | `Keetra/SearchIndex.swift` | The SQLite full-text index the list's search reads, and replacing it when it is damaged |
+| Search | `Keetra/CaptureSearch.swift` | The query, its latest result, and trying again while the index is busy |
+| Search index | `Keetra/SearchIndex.swift` | The SQLite full-text index the list's search reads, and replacing it when it is damaged. An actor with a thread of its own |
 | Search words | `Keetra/SearchWords.swift` | Finding the searched words in one capture's entries, for the marks, the scroll and the row's preview |
 | Entries | `Keetra/Entry.swift` | What a timeline entry is, and turning a capture into Markdown |
 | File drops | `Keetra/FileDropTarget.swift` | Files dropped anywhere on the window |
@@ -88,7 +89,7 @@ defaults hold `welcomeCompleted`.
 The search index is `~/Library/Application Support/Keetra/Search.sqlite`: one FTS5 row per capture,
 holding its name, transcript text, typed notes and file names. It holds nothing the folders don't, so it
 can be deleted at any time (`docs/decisions/0007-search-index.md`). A capture deleted in Keetra is
-erased from it at once, and one deleted in Finder when the next recording stops, or at the next
+erased from it right after, and one deleted in Finder when the next recording stops, or at the next
 launch.
 
 ## External services
@@ -132,6 +133,9 @@ copy cut off by a quit or a crash never looks complete and never ends up in an e
 deletes it once the captures are listed, unless a file lock shows that another copy of the app is
 still copying. On a drive that refuses file locks, files are added without one, and a copy that was cut
 off stays. Then `capture.md` and, last, `entries.json` are written.
+
+`CaptureModel` knows which capture each batch of files goes to, so the copy button, Export folder, the
+composer and Move to Trash of any other capture don't wait for it.
 
 **Unsent notes.** `CaptureModel` holds the text in the composer for each capture. A quit writes it to
 `.note-draft.txt` in the capture's folder, also when Finder renamed that folder since the last Stop.
@@ -223,10 +227,11 @@ title. The folder's own name, `entries.json` and `transcript.json` keep their co
 field is held in `CaptureModel`, like a correction, so a click elsewhere and a quit can save it. A name
 that can't be saved is kept in memory, and is in the field the next time it opens.
 
-**Deleting.** The capture's folder is moved to the Trash in one step, once no export or file copy runs,
-because a folder that moves would cut the copy off. Then its open correction is dropped without saving,
-the samples it still has for a final pass are let go, and it leaves the list and the search index. A
-pass that is running ends without saving. When the move fails, nothing else changes.
+**Deleting.** The capture's folder is moved to the Trash in one step, once no export runs and no files
+are being copied into it, because a folder that moves would cut the copy off. Then its open correction
+is dropped without saving, the samples it still has for a final pass are let go, and it leaves the list
+and the search index. A pass that is running ends without saving. When the move fails, nothing else
+changes.
 
 **Times.** Every entry counts from the moment the microphone runs. Notes and files take the length
 of the audio so far, and transcript text its place in that audio, so both skip the time no audio
@@ -245,8 +250,12 @@ nothing is at risk any more, the panel closes unanswered: a quit the person aske
 log out goes on. The file panels of Add files and Export folder are AppKit's, not SwiftUI's `fileImporter`:
 that one closes when a recording starts or stops, and still counts as open.
 
-**Search.** Every time the list changes, the index is brought in line with it: only the captures
-whose text changed are written. Typing runs a query on each change. SQLite checks the whole file when
+**Search.** `CaptureSearch` runs one task at a time against the index, off the main thread
+(`docs/decisions/0022-search-off-the-main-thread.md`). Each run brings the index in line with the list,
+writing only the captures whose text changed, and then runs the query. A key typed or a list changed
+meanwhile makes that answer stale: it is dropped, and the task runs again with the latest of both. A busy
+index is tried 4 times, each waiting up to 1 second for the lock. Until an answer comes, the list, its
+previews and the scroll keep to the last query that was answered. SQLite checks the whole file when
 it opens. A damaged one is deleted, made again and filled from the list in memory, but not one that a
 second copy of Keetra has locked or replaced (`docs/decisions/0014-search-index-check.md`). A failed
 search is part of the search result, shown under the search field, not a notice.
