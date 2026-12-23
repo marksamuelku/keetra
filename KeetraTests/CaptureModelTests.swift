@@ -1965,6 +1965,18 @@ struct CaptureModelTests {
     await correcting.value
   }
 
+  @Test func renameDuringARenameKeepsTheTypedName() async throws {
+    let (model, capture) = try await modelWithTranscript()
+    model.startRename(of: capture)
+    model.nameDraft = "Planning"
+
+    model.startRename(of: capture)
+
+    #expect(model.nameDraft == "Planning")
+    model.finishRename()
+    #expect(model.captures.first?.name == "Planning")
+  }
+
   @Test func aNameIsShownFoundAndCopiedUntilItIsEmptied() async throws {
     let model = try await modelWithOpenCapture()
     #expect(model.addNote("Look at this."))

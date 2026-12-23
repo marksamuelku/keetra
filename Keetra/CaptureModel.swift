@@ -801,8 +801,9 @@ final class CaptureModel {
     }
   }
 
-  /// Opens the capture's heading for editing.
+  /// Opens the capture's heading for editing. Does nothing when it is open, so the typed name stays.
   func startRename(of capture: Capture) {
+    guard renaming != capture.id else { return }
     finishRename()
     openedName = capture.name ?? capture.excerpt.heading
     nameDraft = unsavedNames[capture.id] ?? openedName
