@@ -36,12 +36,23 @@ final class GlobalHotkeys {
 
   init(defaults: UserDefaults = .standard) {
     self.defaults = defaults
-    keys = Hotkey.allCases.reduce(into: [:]) { keys, hotkey in
-      // A cleared hotkey is saved as JSON's null, and one that was never changed isn't saved.
-      let saved = defaults.data(forKey: hotkey.defaultsKey).map {
-        try? JSONDecoder().decode(KeyCombination.self, from: $0)
+    // A cleared hotkey is saved as JSON's null, and one that was never changed isn't saved.
+    let saved = Hotkey.allCases.reduce(into: [Hotkey: KeyCombination?]()) { saved, hotkey in
+      if let data = defaults.data(forKey: hotkey.defaultsKey) {
+        saved.updateValue(
+          try? JSONDecoder().decode(KeyCombination.self, from: data).withVisibleName, forKey: hotkey
+        )
       }
-      keys[hotkey] = saved.map { $0?.withVisibleName } ?? hotkey.defaultKeys
+    }
+    keys = saved.compactMapValues { $0 }
+    for hotkey in Hotkey.allCases where saved[hotkey] == nil {
+      if keys.values.contains(hotkey.defaultKeys) {
+        // The person gave another hotkey these keys before a new version made them this one's default.
+        // Saved, or this one would take them at a later launch, once the other has let them go.
+        defaults.set(try? JSONEncoder().encode(KeyCombination?.none), forKey: hotkey.defaultsKey)
+      } else {
+        keys[hotkey] = hotkey.defaultKeys
+      }
     }
   }
 
@@ -185,7 +196,9 @@ extension Hotkey {
   fileprivate var defaultsKey: String {
     switch self {
     case .record: "hotkey.record"
+    case .copyLatest: "hotkey.copyLatest"
     case .screenshot: "hotkey.screenshot"
+    case .screenshotInNewCapture: "hotkey.screenshotInNewCapture"
     case .star: "hotkey.star"
     }
   }

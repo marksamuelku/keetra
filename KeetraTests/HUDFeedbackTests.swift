@@ -7,32 +7,55 @@ import Testing
 struct HUDFeedbackTests {
   private let store = CaptureStore(
     root: .temporaryDirectory.appending(path: "\(UUID().uuidString)/Captures"))
+  private let hotkeys = GlobalHotkeys()
 
   @Test func aHotkeyThatCannotActSaysWhy() async throws {
     let (answers, answer) = AsyncStream<Bool>.makeStream()
     let model = model(microphone: FakeMicrophone(answers: answers))
     for hotkey in Hotkey.allCases {
-      #expect(model.obstacle(to: hotkey) == "Keetra is still reading your captures")
+      #expect(
+        model.obstacle(to: hotkey, hotkeys: hotkeys) == "Keetra is still reading your captures")
     }
 
     await model.load()
-    #expect(model.obstacle(to: .record) == nil)
+    #expect(model.obstacle(to: .record, hotkeys: hotkeys) == nil)
     #expect(
-      model.obstacle(to: .screenshot) == "Open a capture or start recording to add a screenshot")
-    #expect(model.obstacle(to: .star) == "Start recording to star a moment")
+      model.obstacle(to: .screenshot, hotkeys: hotkeys)
+        == "Open a capture or start recording to add a screenshot, or press ⌃⌥N for a new capture")
+    #expect(model.obstacle(to: .screenshotInNewCapture, hotkeys: hotkeys) == nil)
+    #expect(model.obstacle(to: .star, hotkeys: hotkeys) == "Start recording to star a moment")
 
     let recording = Task { await model.record() }
     while model.phase != .starting { try await Task.sleep(for: .milliseconds(5)) }
     for hotkey in Hotkey.allCases {
-      #expect(model.obstacle(to: hotkey) == "The microphone is still starting")
+      #expect(model.obstacle(to: hotkey, hotkeys: hotkeys) == "The microphone is still starting")
     }
 
     answer.yield(true)
     while !model.isRecording { try await Task.sleep(for: .milliseconds(5)) }
-    #expect(Hotkey.allCases.allSatisfy { model.obstacle(to: $0) == nil })
+    for hotkey in [Hotkey.record, .screenshot, .star] {
+      #expect(model.obstacle(to: hotkey, hotkeys: hotkeys) == nil)
+    }
+    #expect(
+      model.obstacle(to: .screenshotInNewCapture, hotkeys: hotkeys)
+        == "Stop the recording to start a new capture")
     await model.stop()
     await recording.value
-    #expect(model.obstacle(to: .screenshot) == nil)
+    #expect(model.obstacle(to: .screenshot, hotkeys: hotkeys) == nil)
+  }
+
+  @Test func aClearedHotkeyIsNotNamedForAScreenshotWithNothingOpen() async throws {
+    let suite = UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let cleared = GlobalHotkeys(defaults: defaults)
+    #expect(cleared.set(nil, for: .screenshotInNewCapture) == nil)
+    let model = model()
+    await model.load()
+
+    #expect(
+      model.obstacle(to: .screenshot, hotkeys: cleared)
+        == "Open a capture or start recording to add a screenshot")
   }
 
   @Test func aScreenshotForADamagedCaptureSaysWhyItCannotBeAdded() async throws {
@@ -42,7 +65,8 @@ struct HUDFeedbackTests {
     await model.load()
 
     #expect(
-      model.obstacle(to: .screenshot) == "This capture is damaged, so nothing can be added to it")
+      model.obstacle(to: .screenshot, hotkeys: hotkeys)
+        == "This capture is damaged, so nothing can be added to it")
   }
 
   @Test(arguments: [

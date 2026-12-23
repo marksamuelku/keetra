@@ -9,6 +9,10 @@ extension CaptureModel {
       case starred
       /// Has the capture's heading, unless the screenshot went into the recording.
       case screenshot(in: String?)
+      /// Has the capture's heading.
+      case copied(String)
+      case copiedTextSoFar
+      case copiedWhatIsReady
       case refused(String)
     }
 
@@ -21,10 +25,16 @@ extension CaptureModel {
       case .recording: "Recording"
       case .starred: "Starred"
       case .screenshot(nil): "Screenshot added"
-      case .screenshot(let heading?):
-        "Screenshot added to “\(heading.count > 40 ? "\(heading.prefix(40))…" : heading)”"
+      case .screenshot(let heading?): "Screenshot added to \(Self.quoted(heading))"
+      case .copied(let heading): "Copied \(Self.quoted(heading))"
+      case .copiedTextSoFar: "Copied the text so far"
+      case .copiedWhatIsReady: "Copied what's ready"
       case .refused(let reason): reason
       }
+    }
+
+    private static func quoted(_ heading: String) -> String {
+      "“\(heading.count > 40 ? "\(heading.prefix(40))…" : heading)”"
     }
   }
 
@@ -50,11 +60,13 @@ extension CaptureModel {
   }
 
   /// Why the hotkey can't do anything now. Nil when it can.
-  func obstacle(to hotkey: Hotkey) -> String? {
+  func obstacle(to hotkey: Hotkey, hotkeys: GlobalHotkeys) -> String? {
     let canAct =
       switch hotkey {
       case .record: phase == .idle || isRecording
+      case .copyLatest: phase == .idle && emptyCopyReason == nil
       case .screenshot: additionTarget != nil
+      case .screenshotInNewCapture: phase == .idle
       case .star: isRecording
       }
     if canAct { return nil }
@@ -63,10 +75,19 @@ extension CaptureModel {
     case .starting: return "The microphone is still starting"
     case .saving: return "Keetra is still saving your recording"
     case .idle, .recording:
-      if hotkey == .star { return "Start recording to star a moment" }
-      return selectedCapture == nil
-        ? "Open a capture or start recording to add a screenshot"
-        : "This capture is damaged, so nothing can be added to it"
+      switch hotkey {
+      case .record: return nil
+      case .copyLatest: return isRecording ? "Stop the recording to copy it" : emptyCopyReason
+      case .screenshotInNewCapture: return "Stop the recording to start a new capture"
+      case .star: return "Start recording to star a moment"
+      case .screenshot:
+        if selectedCapture != nil {
+          return "This capture is damaged, so nothing can be added to it"
+        }
+        let advice = "Open a capture or start recording to add a screenshot"
+        return hotkeys.workingKeys(of: .screenshotInNewCapture)
+          .map { "\(advice), or press \($0.label) for a new capture" } ?? advice
+      }
     }
   }
 }

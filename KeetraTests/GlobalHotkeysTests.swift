@@ -33,6 +33,21 @@ struct GlobalHotkeysTests {
     #expect(relaunched.keys[.star] == nil)
   }
 
+  @Test func aNewDefaultDoesNotTakeKeysThePersonGaveAnotherHotkey() throws {
+    // As 0.1.4 saved it, when no other hotkey had these keys.
+    defaults.set(
+      try JSONEncoder().encode(Hotkey.copyLatest.defaultKeys), forKey: "hotkey.star")
+
+    let hotkeys = GlobalHotkeys(defaults: defaults)
+    #expect(hotkeys.keys[.star] == Hotkey.copyLatest.defaultKeys)
+    #expect(hotkeys.keys[.copyLatest] == nil)
+    #expect(hotkeys.keys[.screenshotInNewCapture] == Hotkey.screenshotInNewCapture.defaultKeys)
+
+    // It stays cleared once the keys are free again.
+    #expect(hotkeys.set(nil, for: .star) == nil)
+    #expect(GlobalHotkeys(defaults: defaults).keys[.copyLatest] == nil)
+  }
+
   @Test(arguments: [
     (kVK_Help, "\u{5}", "Help"), (110, "\u{10}", "Key 110"), (kVK_ANSI_T, "Б", "Б"),
   ])
@@ -50,7 +65,9 @@ struct GlobalHotkeysTests {
     #expect(hotkeys.set(first, for: .record) == nil)
     #expect(hotkeys.set(second, for: .screenshot) == nil)
 
-    #expect(hotkeys.set(nil, for: .star) == nil)
+    for hotkey in [Hotkey.copyLatest, .screenshotInNewCapture, .star] {
+      #expect(hotkeys.set(nil, for: hotkey) == nil)
+    }
 
     #expect(hotkeys.working == [.record, .screenshot])
   }
