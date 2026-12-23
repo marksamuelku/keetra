@@ -174,15 +174,45 @@ struct CaptureDetailTests {
       model.search.find("needle")
     }
 
+    try await waitForScroll(in: window)
     // The bottom of the line that starts 12 pt below the compact header, which is 49 pt high. A line is
-    // 19 pt high, so one that is partly covered ends above the click. Before the scroll, the full header
-    // is there and takes no click. A slow Mac draws the timeline first, so the scroll has no fixed time.
+    // 19 pt high, so one that is partly covered ends above the click.
     for _ in 0..<200 where model.transcriptEdit == nil {
       try click(NSPoint(x: 200, y: window.contentLayoutRect.height - 77), in: window)
       try await Task.sleep(for: .milliseconds(10))
     }
 
     #expect(model.transcriptEdit?.time == 200)
+  }
+
+  /// AppKit gives the pointer only to what is inside the scroll view's document. Outside it, a button
+  /// can be seen, and pressed with Accessibility, but not clicked.
+  @MainActor
+  @Test func theFullHeadersButtonsTakeAPress() async throws {
+    let (_, window, _) = try await openCapture([
+      Entry(time: 1, content: .transcript(text: "Hello."))
+    ])
+    defer { window.close() }
+    // As the app's window: the header is 12 pt under its 32 pt high title bar.
+    window.styleMask.insert(.fullSizeContentView)
+    try await Task.sleep(for: .milliseconds(300))
+    let view = try #require(window.contentView)
+    // In the copy button, between its text and its end, 34 pt from the edge.
+    let (x, top) = (view.bounds.width - 41, CGFloat(61))
+    func color() throws -> NSColor? {
+      let bitmap = try bitmap(of: view)
+      let scale = CGFloat(bitmap.pixelsWide) / view.bounds.width
+      return bitmap.colorAt(x: Int(x * scale), y: Int(top * scale))
+    }
+    let atRest = try color()
+
+    try send(.leftMouseDown, at: NSPoint(x: x, y: view.bounds.height - top), to: window)
+    for _ in 0..<100 where try color() == atRest { try await Task.sleep(for: .milliseconds(10)) }
+
+    #expect(try color() != atRest)
+    // Released elsewhere, so the person's clipboard stays as it is.
+    try send(.leftMouseDragged, at: NSPoint(x: 100, y: 20), to: window)
+    try send(.leftMouseUp, at: NSPoint(x: 100, y: 20), to: window)
   }
 
   /// The full header starts 12 pt under the 32 pt high title bar, whatever its heading's height is.
@@ -199,10 +229,9 @@ struct CaptureDetailTests {
     try await Task.sleep(for: .milliseconds(300))
     let view = try #require(window.contentView)
     let scrollView = try #require(view.firstScrollView)
-    let top = scrollView.contentView.bounds.minY
 
     for (distance, isCompact) in [(42.0, false), (46, true), (42, false)] {
-      scrollView.scroll(to: top + distance)
+      scrollView.scroll(to: distance - scrollView.contentInsets.top)
       try await expectCompactHeader(isCompact, over: scrollView, "scrolled by \(distance) pt")
       if isCompact {
         // The space from the compact header to the entries, where a longer full header ends.
@@ -269,7 +298,7 @@ struct CaptureDetailTests {
     let (model, window, _) = try await openCapture(lines, search: "needle")
     defer { window.close() }
 
-    // The line is there only after the scroll.
+    try await waitForScroll(in: window)
     for _ in 0..<200 where model.transcriptEdit == nil {
       try click(NSPoint(x: 200, y: window.contentLayoutRect.height - 77), in: window)
       try await Task.sleep(for: .milliseconds(10))
@@ -348,6 +377,18 @@ struct CaptureDetailTests {
     let first = try #require(changedRows.first)
     let last = try #require(changedRows.last)
     #expect(first >= buttonsEnd && last < buttonsEnd + 24)
+  }
+
+  /// A slow Mac draws the timeline first, so the scroll has no fixed time.
+  @MainActor
+  private func waitForScroll(in window: NSWindow) async throws {
+    for _ in 0..<200 where window.contentView?.firstScrollView == nil {
+      try await Task.sleep(for: .milliseconds(10))
+    }
+    let timeline = try #require(window.contentView?.firstScrollView)
+    try await expectCompactHeader(true, over: timeline, "the search has scrolled")
+    // The compact header's margin moves the text once more before the window draws.
+    try await Task.sleep(for: .milliseconds(100))
   }
 
   @MainActor
@@ -454,6 +495,16 @@ struct CaptureDetailTests {
     {
       window.sendEvent(release)
     }
+  }
+
+  @MainActor
+  private func send(_ type: NSEvent.EventType, at point: NSPoint, to window: NSWindow) throws {
+    window.sendEvent(
+      try #require(
+        NSEvent.mouseEvent(
+          with: type, location: point, modifierFlags: [],
+          timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+          context: nil, eventNumber: 0, clickCount: 1, pressure: 1)))
   }
 
   @MainActor

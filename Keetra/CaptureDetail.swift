@@ -36,16 +36,18 @@ struct CaptureDetail: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .id("timeline")
-        // Takes back the margin below at the top of the timeline, where the full header is.
-        .padding(.top, -Self.scrollMargin)
+        // Takes back the margin below, so the text doesn't move when that comes and goes. The full header
+        // is then outside the scroll view's document, where a click can't reach it, so both are there
+        // only while the compact header is.
+        .padding(.top, -scrollMargin)
       }
-      .onScrollGeometryChange(for: Bool.self) {
-        $0.contentOffset.y > Self.headerTop - Self.scrollMargin
+      .onScrollGeometryChange(for: Bool.self) { [scrollMargin] in
+        $0.contentOffset.y > Self.headerTop - scrollMargin
       } action: {
         isHeaderCut = $1
       }
-      // What a search or the keyboard scrolls to stops below the compact header.
-      .contentMargins(.top, Self.scrollMargin, for: .scrollContent)
+      // What the keyboard scrolls to stops below the compact header.
+      .contentMargins(.top, scrollMargin, for: .scrollContent)
       // Keeps the newest text in view, unless the person has scrolled up to read.
       .defaultScrollAnchor(isRecording ? .bottom : nil, for: .initialOffset)
       .defaultScrollAnchor(isRecording ? .bottom : nil, for: .sizeChanges)
@@ -60,9 +62,10 @@ struct CaptureDetail: View {
           !model.isOutsideSearch(capture), let match = capture.bestMatch(for: foundWords)
         else { return }
         scrolledWords = foundWords
+        let id = TimelineItem.ID.position(match)
         // In the next update, because a capture that has just opened has no layout yet.
         DispatchQueue.main.async {
-          proxy.scrollTo(TimelineItem.ID.position(match), anchor: .top)
+          proxy.scrollTo(ScrollStop(entry: id), anchor: .top)
         }
       }
       // Typed again, the same words are a new search.
@@ -79,7 +82,9 @@ struct CaptureDetail: View {
   }
 
   private static let headerTop: CGFloat = 12
-  private static let scrollMargin = CompactHeader.height + 12
+  private static let compactMargin = CompactHeader.height + 12
+
+  private var scrollMargin: CGFloat { showsCompactHeader ? Self.compactMargin : 0 }
 
   private var showsCompactHeader: Bool { !isRecording && isHeaderCut }
 
@@ -140,7 +145,14 @@ struct CaptureDetail: View {
         EntryRow(
           model: model, capture: capture, entry: item.entry, words: words,
           screenshots: screenshots, screenshotIndex: item.screenshotIndex,
-          hasJustArrived: isRecording && item.index == newestTranscript, isNarrow: isNarrow)
+          hasJustArrived: isRecording && item.index == newestTranscript, isNarrow: isNarrow
+        )
+        .background(alignment: .top) {
+          Color.clear
+            .frame(height: Self.compactMargin - scrollMargin)
+            .alignmentGuide(.top) { $0[.bottom] }
+            .id(ScrollStop(entry: item.id))
+        }
       }
     }
   }
@@ -163,6 +175,11 @@ struct CaptureDetail: View {
 
   private var newestTranscript: Int? { capture.entries.lastIndex(where: \.isTranscript) }
   private var isRecording: Bool { model.recordingCapture?.id == capture.id }
+}
+
+/// Above an entry, the room for a compact header that comes only once the timeline has scrolled there.
+private struct ScrollStop: Hashable {
+  let entry: TimelineItem.ID
 }
 
 struct TimelineItem: Identifiable {
