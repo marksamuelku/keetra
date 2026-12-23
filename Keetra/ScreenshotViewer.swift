@@ -221,6 +221,8 @@ struct ScreenshotThumbnail: View {
   let index: Int
   @Environment(\.openScreenshot) private var openScreenshot
   @Environment(\.focusedScreenshot) private var focusedScreenshot
+  @State private var isHovered = false
+  @GestureState private var isPressed = false
 
   var body: some View {
     if let focusedScreenshot {
@@ -231,16 +233,33 @@ struct ScreenshotThumbnail: View {
   }
 
   private var thumbnail: some View {
+    let shape = RoundedRectangle(cornerRadius: Radius.medium)
     // The height keeps a tall screenshot from filling the pane.
-    Thumbnail(
+    return Thumbnail(
       image: screenshots[index], maxSize: CGSize(width: 236, height: 320), radius: Radius.medium
     )
+    // In a colour that shows on light and on dark pictures.
+    .overlay {
+      PointerTint(
+        shape: shape, color: .outlineStrong, isHovered: isHovered, isPressed: isPressed)
+    }
+    .overlay {
+      shape.strokeBorder(Color.outlineStrong, lineWidth: 2)
+        .opacity(isHovered ? 1 : 0)
+        .animation(.feedback, value: isHovered)
+    }
     // The thumbnail of a very wide or tiny screenshot is only a few points high.
     .frame(minWidth: 24, minHeight: 24, alignment: .leading)
     .contentShape(.interaction, .rect)
-    .contentShape(.focusEffect, .rect(cornerRadius: Radius.medium))
+    .contentShape(.focusEffect, shape)
+    .onHover { isHovered = $0 }
     .focusable()
     .onTapGesture(perform: open)
+    .simultaneousGesture(
+      LongPressGesture(minimumDuration: .infinity).updating($isPressed) { isDown, isPressed, _ in
+        isPressed = isDown
+      }
+    )
     .onKeyPress(keys: [.space, .return]) { _ in
       open()
       return .handled

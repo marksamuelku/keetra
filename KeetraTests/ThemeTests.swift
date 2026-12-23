@@ -44,20 +44,47 @@ struct ThemeTests {
     }
   }
 
-  /// WCAG's contrast ratio.
-  private func contrast(_ one: Color, _ other: Color, in name: NSAppearance.Name) throws -> Double {
+  /// Every text on a row, a button or a file chip, with the fill under it.
+  @Test(
+    arguments: [NSAppearance.Name.aqua, .darkAqua], [TintOpacity.hovered, TintOpacity.pressed])
+  func textCanBeReadUnderThePointer(appearance: NSAppearance.Name, tint: Double) throws {
+    let pairs =
+      [Color.surface, .surfaceCard, .surfaceSidebar].flatMap {
+        [(Color.onSurface, $0, Color.onSurface), (.onSurfaceMuted, $0, .onSurface)]
+      } + [(.onAccent, .accent, .onAccent)]
+    for (text, fill, tintColor) in pairs {
+      #expect(try contrast(text, fill, tint: (tintColor, tint), in: appearance) >= 4.5)
+    }
+    // The star and the live dot of a row, and the symbol of a file chip.
+    for (shape, fill) in [
+      (Color.accent, Color.surfaceSidebar), (.recording, .surfaceSidebar), (.accent, .surface),
+    ] {
+      #expect(try contrast(shape, fill, tint: (.onSurface, tint), in: appearance) >= 3)
+    }
+  }
+
+  /// WCAG's contrast ratio, with the tint over the second colour.
+  private func contrast(
+    _ one: Color, _ other: Color, tint: (color: Color, opacity: Double) = (.clear, 0),
+    in name: NSAppearance.Name
+  ) throws -> Double {
     let appearance = try #require(NSAppearance(named: name))
-    func luminance(_ color: Color) -> Double {
+    func components(_ color: Color) -> [Double] {
       var parts: [Double] = []
       appearance.performAsCurrentDrawingAppearance {
         let resolved = NSColor(color).usingColorSpace(.sRGB)!
-        parts = [resolved.redComponent, resolved.greenComponent, resolved.blueComponent].map {
-          $0 <= 0.04045 ? $0 / 12.92 : pow(($0 + 0.055) / 1.055, 2.4)
-        }
+        parts = [resolved.redComponent, resolved.greenComponent, resolved.blueComponent]
       }
+      return parts
+    }
+    func luminance(_ components: [Double]) -> Double {
+      let parts = components.map { $0 <= 0.04045 ? $0 / 12.92 : pow(($0 + 0.055) / 1.055, 2.4) }
       return 0.2126 * parts[0] + 0.7152 * parts[1] + 0.0722 * parts[2]
     }
-    let values = [luminance(one), luminance(other)].sorted()
+    let tinted = zip(components(other), components(tint.color)).map {
+      $0 + ($1 - $0) * tint.opacity
+    }
+    let values = [luminance(components(one)), luminance(tinted)].sorted()
     return (values[1] + 0.05) / (values[0] + 0.05)
   }
 }

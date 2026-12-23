@@ -4,6 +4,7 @@ struct CaptureList: View {
   @Bindable var model: CaptureModel
 
   @Environment(GlobalHotkeys.self) private var hotkeys
+  @State private var pointer = RowPointer()
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
@@ -55,7 +56,7 @@ struct CaptureList: View {
           CaptureRow(
             model: model, capture: capture, words: words,
             isSelected: capture.id == model.selectedRow,
-            isRecording: capture.id == model.recordingCapture?.id
+            isRecording: capture.id == model.recordingCapture?.id, pointer: pointer
           )
           .contextMenu {
             let isSaved = capture.id != model.recordingCapture?.id
@@ -84,6 +85,9 @@ struct CaptureList: View {
     }
     .environment(\.defaultMinListRowHeight, 0)
     .scrollContentBackground(.hidden)
+    .background {
+      RowPointerReader(pointer: pointer, rows: days.flatMap { [nil] + $0.captures.map(\.id) })
+    }
     // The list keeps a small scroll offset when its rows get fewer, and then hides the first ones.
     .onChange(of: model.search.matches?.query) {
       if let day = days.first {
@@ -154,11 +158,13 @@ private struct SearchField: View {
         Button {
           text = ""
         } label: {
-          Image(systemName: "xmark.circle.fill").accessibilityLabel("Clear search")
+          Label("Clear search", systemImage: "xmark.circle.fill")
+            .foregroundStyle(Color.onSurfaceMuted)
         }
-        .buttonStyle(.borderless)
-        .foregroundStyle(Color.onSurfaceMuted)
+        .buttonStyle(IconButtonStyle())
         .help("Clear search")
+        // Keeps the symbol where the field's text and edge leave room for it.
+        .padding(.horizontal, -6)
       }
     }
     .padding(.horizontal, 10)
@@ -212,6 +218,7 @@ private struct CaptureRow: View {
   let words: SearchWords
   let isSelected: Bool
   let isRecording: Bool
+  let pointer: RowPointer
 
   var body: some View {
     let excerpt = capture.excerpt
@@ -267,12 +274,26 @@ private struct CaptureRow: View {
     .padding(.vertical, 10)
     .frame(maxWidth: .infinity, alignment: .leading)
     .accessibilityElement(children: isRenaming ? .contain : .combine)
+    .contentShape(.rect)
+    .pointerStyle(isRenaming ? nil : .link)
     .listRowInsets(EdgeInsets(top: 0, leading: -7, bottom: 0, trailing: -7))
     .listRowSeparator(.hidden)
-    .listRowBackground(
-      RoundedRectangle(cornerRadius: Radius.control)
-        .fill(isSelected ? Color.accentContainer : .clear)
-        .padding(.horizontal, 9))
+    .listRowBackground(RowFill(capture: capture.id, isSelected: isSelected, pointer: pointer))
+  }
+}
+
+/// On its own, because the pointer passes many rows during a scroll.
+private struct RowFill: View {
+  let capture: Capture.ID
+  let isSelected: Bool
+  let pointer: RowPointer
+
+  var body: some View {
+    let shape = RoundedRectangle(cornerRadius: Radius.control)
+    let isHovered = !isSelected && pointer.row == capture
+    PointerTint(shape: shape, isHovered: isHovered, isPressed: isHovered && pointer.isPressed)
+      .background(isSelected ? Color.accentContainer : .clear, in: shape)
+      .padding(.horizontal, 9)
   }
 }
 

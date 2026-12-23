@@ -239,15 +239,10 @@ private struct DismissButton: View {
   let action: () -> Void
 
   var body: some View {
-    Button(action: action) {
-      Image(systemName: "xmark")
-        .accessibilityLabel("Dismiss")
-        .frame(width: 28, height: 28)
-        .contentShape(.rect)
-    }
-    .buttonStyle(.borderless)
-    .help("Dismiss")
-    .padding(.trailing, -12)
+    Button("Dismiss", systemImage: "xmark", action: action)
+      .buttonStyle(IconButtonStyle())
+      .help("Dismiss")
+      .padding(.trailing, -12)
   }
 }
 

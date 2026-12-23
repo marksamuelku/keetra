@@ -62,16 +62,9 @@ final class PermissionHelper {
     subtitle.font = NSFont(name: "Geist-Regular", size: 13)
     subtitle.textColor = NSColor(.onSurfaceMuted)
     let closeButton = NSHostingView(
-      rootView: Button { [unowned self] in
-        close()
-      } label: {
-        Image(systemName: "xmark")
-          .accessibilityLabel("Close")
-          .frame(width: 28, height: 28)
-          .contentShape(.rect)
-      }
-      .buttonStyle(.borderless)
-      .help("Close"))
+      rootView: Button("Close", systemImage: "xmark") { [unowned self] in close() }
+        .buttonStyle(IconButtonStyle())
+        .help("Close"))
 
     let text = NSStackView(views: [title, subtitle])
     text.orientation = .vertical

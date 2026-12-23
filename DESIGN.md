@@ -132,7 +132,7 @@ The app icon keeps its existing colours. System controls and people’s screensh
 |---|---|
 | `surface-sidebar` | Capture list and its footer |
 | `surface-card` | Timeline canvas, search field, sidebar Record button and opaque HUD |
-| `surface` | Composer, file chips, hover fills, inset controls and auxiliary panels |
+| `surface` | Composer, file chips, the hover fill of transcript text, inset controls and auxiliary panels |
 | `surface-note` | Typed notes |
 | `on-surface`, `on-surface-muted` | Main text, then metadata, previews and prompts |
 | `primary`, `on-primary` | Filled primary action and its label. Also use primary for the mark, stars, “Ready” and “Granted” in the Welcome window, the line under words that a search found, and the newest live chunk |
@@ -249,9 +249,17 @@ Both show "Paper stack": a voice note with three level bars, on top of another p
   `button-primary`, in the window and on the HUD. It goes away once sound arrives.
 - **Hotkeys taken:** the notice has "Open Hotkey Settings" as its `button-primary`. The Record button and
   the tooltips leave out a hotkey that doesn't work.
+- **Hover and press:** a button, capture row, file chip or screenshot answers the pointer. Its fill moves
+  towards the colour of its text, by 8% under the pointer and by 15% while pressed. That makes
+  `button-primary` lighter in light appearance and darker in dark. Any stronger, muted text on a pressed
+  row has less than 4.5:1. The change fades in 0.12 s, a press shows at once, and nothing moves or scales.
+  A button that is off doesn't react. On a screenshot, the tint is `outline-strong` with a 2 pt border in
+  the same colour, which shows on light and on dark pictures.
 - **Capture row:** a one-line heading, one line of preview when available, then start time,
   duration and a star if any entry is starred. Show the first screenshot at up to 44 pt wide on
   the right. Prefer about 79 pt per full row. Use a filled selection without a coloured left edge.
+  The hover fill has the selection's shape, and never shows on two rows or on the selected one. The
+  pointer is a hand, except while the row's name is being edited. Day groups don't react.
   During a search, the preview is the text that matches, from a little before the words.
   While Move to Trash waits for a copy or an export, a spinner and “Goes to Trash after the copy” take
   the place of the time and duration.

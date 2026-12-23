@@ -690,9 +690,12 @@ private struct FileChip: View {
   /// A folder has none.
   let size: String?
   let words: SearchWords
+  @State private var isHovered = false
+  @GestureState private var isPressed = false
 
   var body: some View {
     let name = file.lastPathComponent
+    let shape = RoundedRectangle(cornerRadius: Radius.medium)
     Label {
       HStack(spacing: 8) {
         Text(words.marked(in: name))
@@ -708,11 +711,18 @@ private struct FileChip: View {
     }
     .padding(.horizontal, 11)
     .padding(.vertical, 8)
-    .background(Color.surface, in: .rect(cornerRadius: Radius.medium))
-    .overlay { RoundedRectangle(cornerRadius: Radius.medium).strokeBorder(Color.outline) }
-    .contentShape([.interaction, .focusEffect], .rect(cornerRadius: Radius.medium))
+    .background { PointerTint(shape: shape, isHovered: isHovered, isPressed: isPressed) }
+    .background(Color.surface, in: shape)
+    .overlay { shape.strokeBorder(Color.outline) }
+    .contentShape([.interaction, .focusEffect], shape)
+    .onHover { isHovered = $0 }
     .focusable()
     .onTapGesture(count: 2, perform: open)
+    .simultaneousGesture(
+      LongPressGesture(minimumDuration: .infinity).updating($isPressed) { isDown, isPressed, _ in
+        isPressed = isDown
+      }
+    )
     .onKeyPress(keys: [.space, .return]) { _ in
       open()
       return .handled

@@ -43,16 +43,11 @@ struct ProblemNotice: View {
         }
       }
       Spacer(minLength: 0)
-      Button(action: dismiss) {
-        Image(systemName: "xmark")
-          .accessibilityLabel("Dismiss")
-          .frame(width: 28, height: 28)
-          .contentShape(.rect)
-      }
-      .buttonStyle(.borderless)
-      .help("Dismiss")
-      // Keeps the icon in line with the title, and the notice as high as without the larger target.
-      .padding(-6)
+      Button("Dismiss", systemImage: "xmark", action: dismiss)
+        .buttonStyle(IconButtonStyle())
+        .help("Dismiss")
+        // Keeps the icon in line with the title, and the notice as high as without the larger target.
+        .padding(-6)
     }
     .padding(16)
     .background(Color.surface, in: .rect(cornerRadius: Radius.large))

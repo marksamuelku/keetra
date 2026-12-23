@@ -111,16 +111,9 @@ struct HotkeySettings: View {
   private func iconButton(
     _ title: String, systemImage: String, for hotkey: Hotkey, keys: KeyCombination?
   ) -> some View {
-    Button {
-      set(keys, for: hotkey)
-    } label: {
-      Image(systemName: systemImage)
-        .accessibilityLabel("\(title) for \(hotkey.name)")
-        .frame(width: 28, height: 28)
-        .contentShape(.rect)
-    }
-    .buttonStyle(.borderless)
-    .help(title)
+    Button("\(title) for \(hotkey.name)", systemImage: systemImage) { set(keys, for: hotkey) }
+      .buttonStyle(IconButtonStyle())
+      .help(title)
   }
 
   private static let keyboardSettings = URL(
