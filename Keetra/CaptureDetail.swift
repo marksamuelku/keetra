@@ -147,8 +147,12 @@ struct CaptureDetail: View {
 
   private var hint: String? {
     if isRecording { return capture.entries.isEmpty ? "Click Stop when you're done." : nil }
-    if capture.damagedFiles.contains(.entries) || capture.entries.contains(where: \.isTranscript) {
+    // A damaged `capture.json` can't say whether there was a recording.
+    if !capture.damagedFiles.isEmpty || capture.entries.contains(where: \.isTranscript) {
       return nil
+    }
+    if !capture.hasRecording {
+      return capture.entries.isEmpty ? "Type a note, add files or take a screenshot." : nil
     }
     return capture.rawTranscript == nil
       ? """
@@ -438,10 +442,12 @@ private struct EntryRow: View {
 
   var body: some View {
     HStack(alignment: entry.isTranscript ? .firstTextBaseline : .center, spacing: 0) {
-      Text(entry.time.timestamp)
-        .font(.mono)
-        .foregroundStyle(entry.content == .star ? Color.accent : Color.onSurfaceMuted)
-        .frame(width: 64, alignment: .leading)
+      if capture.hasRecording {
+        Text(entry.time.timestamp)
+          .font(.mono)
+          .foregroundStyle(entry.content == .star ? Color.accent : Color.onSurfaceMuted)
+          .frame(width: 64, alignment: .leading)
+      }
       content
     }
   }

@@ -11,7 +11,7 @@ struct Entry: Codable, Equatable, Sendable {
     case star
   }
 
-  /// Seconds from the start of the capture's audio.
+  /// Seconds from the start of the capture's audio. 0 in a capture without a recording.
   let time: TimeInterval
   let content: Content
 
@@ -48,14 +48,16 @@ extension Capture {
     }
     let blocks = entries.map { entry in
       let time = "[\(entry.time.timestamp)]"
+      // Without a recording, every one would read 0:00.
+      let prefix = hasRecording ? "\(time) " : ""
       switch entry.content {
       // On its own lines, so a pasted code block or list keeps its Markdown.
       case .transcript(let text) where text.contains(where: \.isNewline):
         return "\(time)\n\n\(text)".closingCodeBlock
       case .transcript(let text): return "\(time) \(text)"
-      case .note(let text): return "\(time) Typed note:\n\n\(text)".closingCodeBlock
-      case .file(let path, _): return "\(time) File: \(code(path))"
-      case .screenshot(let path): return "\(time) Screenshot: \(code(path))"
+      case .note(let text): return "\(prefix)Typed note:\n\n\(text)".closingCodeBlock
+      case .file(let path, _): return "\(prefix)File: \(code(path))"
+      case .screenshot(let path): return "\(prefix)Screenshot: \(code(path))"
       case .star: return "\(time) Starred"
       }
     }

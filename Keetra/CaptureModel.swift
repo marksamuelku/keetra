@@ -36,6 +36,7 @@ final class CaptureModel {
     case permissionRefused(Permission)
     case noMicrophone
     case cannotStart
+    case cannotMakeCapture
     case nothingRecorded
     /// The recording goes on. Nil when macOS doesn't name the input.
     case silentMicrophone(input: String?)
@@ -126,7 +127,11 @@ final class CaptureModel {
   /// The length of the current recording's audio, which is the time a new entry gets.
   private(set) var recordedTime: TimeInterval = 0
   var selection: Capture.ID? {
-    didSet { if selection != oldValue { finishTranscriptEdit() } }
+    didSet {
+      guard selection != oldValue else { return }
+      finishTranscriptEdit()
+      discardEmptyCaptures(keeping: selection)
+    }
   }
   /// The selected row of the list. The recording has a row too, and is what no selection shows.
   var selectedRow: Capture.ID? {
@@ -153,6 +158,9 @@ final class CaptureModel {
   /// Or Add files and Export folder could each open one, and the window shows them one at a time. The
   /// menu bar observes it, to turn its commands off meanwhile.
   var isFilePanelOpen = false
+  /// Set for a new capture until the composer has put the cursor in its note field, which can be later:
+  /// the window may still have to open.
+  var isNoteFieldWanted = false
   /// Whether the Welcome window is open on a screen before Get Parakeet, which says that the person can
   /// record while the model downloads.
   var isWelcomeBeforeParakeet = false
@@ -269,6 +277,53 @@ final class CaptureModel {
     phase = .idle
     // Not before, because it can take seconds and the person may want to record at once.
     await store.removeCutOffCopies()
+  }
+
+  /// Opens a new capture without a recording, with the cursor in the note field. When nothing was put into
+  /// the open one yet, that one stays.
+  func startNewCapture() {
+    guard phase == .idle else { return }
+    clearProblem()
+    if selectedCapture.map(isEmpty) != true {
+      do {
+        selection = try makeCapture(startedAt: .now).id
+      } catch {
+        logger.error("Couldn't make a capture: \(error)")
+        problem = .cannotMakeCapture
+        return
+      }
+    }
+    isNoteFieldWanted = true
+  }
+
+  private func makeCapture(startedAt: Date) throws -> Capture {
+    let capture = try store.create(startedAt: startedAt, hasRecording: false)
+    captures.append(capture)
+    return capture
+  }
+
+  /// Whether nothing was put into a capture without a recording. What the person is still adding, typing or
+  /// naming counts as something.
+  private func isEmpty(_ capture: Capture) -> Bool {
+    !capture.hasRecording && capture.entries.isEmpty && capture.name == nil
+      && capture.damagedFiles.isEmpty && drafts[capture.id, default: ""].isBlank
+      && renaming != capture.id && unsavedNames[capture.id] == nil
+      && !isAddingFiles(to: capture.id) && !isTakingScreenshot
+  }
+
+  /// Removes the captures that nothing was put into, from the list and the disk, but not `open`.
+  func discardEmptyCaptures(keeping open: Capture.ID? = nil) {
+    for capture in captures where capture.id != open && isEmpty(capture) {
+      do {
+        guard try store.removeEmpty(capture) else { continue }
+      } catch {
+        logger.error("Couldn't remove an empty capture: \(error)")
+        continue
+      }
+      drafts[capture.id] = nil
+      captures.removeAll { $0.id == capture.id }
+      if selection == capture.id { selection = nil }
+    }
   }
 
   /// Returns once the recording has ended.
@@ -455,9 +510,11 @@ final class CaptureModel {
 
   /// Saves the live text and the length of a recording that a quit ends, and of those that wait for
   /// their final pass. No later launch can find them out, and an older `entries.json` can have been
-  /// restored since the last save. Also saves the notes that aren't added yet.
+  /// restored since the last save. Also saves the notes that aren't added yet, and removes the captures
+  /// that nothing was put into.
   func saveBeforeQuit() {
     finishRename()
+    discardEmptyCaptures()
     var unsaved = pending.map { ($0.capture, $0.duration) }
     if let capture = recordingCapture, let recorder = current?.recorder {
       unsaved.append((capture, recorder.audio.duration))
@@ -691,7 +748,27 @@ final class CaptureModel {
   /// Cancelling the selection adds nothing. Returns whether a screenshot was added.
   @discardableResult
   func takeScreenshot() async -> Bool {
-    guard let capture = additionTarget, !isTakingScreenshot else { return false }
+    guard let capture = additionTarget else { return false }
+    return await addScreenshot(at: timeOfNewEntry(in: capture)) { capture }
+  }
+
+  /// Like `takeScreenshot`, but the screenshot goes into a new capture, which opens.
+  func takeScreenshotInNewCapture() async -> Bool {
+    guard phase == .idle else { return false }
+    let startedAt = Date.now
+    var made: Capture.ID?
+    let isAdded = await addScreenshot(at: 0) {
+      let capture = try makeCapture(startedAt: startedAt)
+      made = capture.id
+      return capture
+    }
+    if isAdded { selection = made } else { discardEmptyCaptures(keeping: selection) }
+    return isAdded
+  }
+
+  /// Asks for `target` only once there is a screenshot, so a cancelled one makes no capture.
+  private func addScreenshot(at time: TimeInterval, to target: () throws -> Capture) async -> Bool {
+    guard !isTakingScreenshot else { return false }
     clearProblem()
     guard Permission.screenRecording.isGranted else {
       problem = .permissionRefused(.screenRecording)
@@ -699,7 +776,6 @@ final class CaptureModel {
       return false
     }
     showRecording()
-    let time = timeOfNewEntry(in: capture)
     isTakingScreenshot = true
     defer { isTakingScreenshot = false }
     // Its own folder, so the copy in the capture is named "Screenshot.png".
@@ -711,6 +787,7 @@ final class CaptureModel {
       try await selectRegion(into: image)
       // Escape cancels the selection, and then no image is written.
       guard FileManager.default.fileExists(atPath: image.path) else { return false }
+      let capture = try target()
       let content = try store.copyScreenshot(image, into: capture)
       do {
         try add(Entry(time: time, content: content), to: capture)
@@ -718,10 +795,10 @@ final class CaptureModel {
         store.removeCopy(content, from: capture)
         throw error
       }
-      let target = self.capture(capture.id) ?? capture
+      let changed = self.capture(capture.id) ?? capture
       feedback = Feedback(
         kind: .screenshot(
-          in: recordingCapture?.id == target.id ? nil : target.excerpt.heading))
+          in: recordingCapture?.id == changed.id ? nil : changed.excerpt.heading))
       return true
     } catch {
       logger.error("Couldn't add a screenshot: \(error)")

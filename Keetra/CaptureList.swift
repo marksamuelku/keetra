@@ -10,6 +10,13 @@ struct CaptureList: View {
       HStack(spacing: 8) {
         Image("KeetraMark").foregroundStyle(Color.accent).accessibilityHidden(true)
         Text("Keetra").font(.wordmark).accessibilityAddTraits(.isHeader)
+        Spacer(minLength: 0)
+        Button(action: model.startNewCapture) {
+          Image(systemName: "plus").accessibilityLabel("New capture")
+        }
+        .buttonStyle(IconButtonStyle())
+        .disabled(model.phase != .idle)
+        .help("New capture (⌘N)")
       }
       .padding(.horizontal, 20)
       .padding(.vertical, 14)
@@ -241,10 +248,10 @@ private struct CaptureRow: View {
               .font(.labelText.monospacedDigit())
             if isRecording {
               RecordedTime(model: model)
-            } else if capture.damagedFiles.isEmpty {
-              Text(capture.duration?.timestamp ?? "Unknown length").font(.mono)
-            } else {
+            } else if !capture.damagedFiles.isEmpty {
               Label("Damaged", systemImage: "exclamationmark.triangle").font(.labelText)
+            } else if capture.hasRecording {
+              Text(capture.duration?.timestamp ?? "Unknown length").font(.mono)
             }
             if capture.isStarred {
               Image(systemName: "star.fill")

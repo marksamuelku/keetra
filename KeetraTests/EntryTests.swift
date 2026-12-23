@@ -38,6 +38,27 @@ struct EntryTests {
     #expect(capture.markdown().contains("File: `files/plan 2.txt`"))
   }
 
+  @Test func markdownWithoutARecordingHasNoTimes() {
+    var capture = capture(entries: [
+      Entry(time: 0, content: .note(text: "It fails.")),
+      Entry(time: 0, content: .file(path: "files/log.txt", size: 3)),
+      Entry(time: 0, content: .screenshot(path: "screenshots/Screenshot.png")),
+    ])
+    capture.hasRecording = false
+
+    #expect(
+      capture.markdown().split(separator: "\n\n", maxSplits: 1).last == """
+        Typed note:
+
+        It fails.
+
+        File: `files/log.txt`
+
+        Screenshot: `screenshots/Screenshot.png`
+
+        """)
+  }
+
   @Test func aNameIsTheTitleAndTheStartDateStays() throws {
     var capture = capture(entries: [Entry(time: 2, content: .star)])
     let date = try #require(capture.markdown().firstMatch(of: /^# Capture (.+)\n/)).1

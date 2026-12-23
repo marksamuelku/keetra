@@ -162,6 +162,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
           // Their fields go with the window, so no click elsewhere can end them.
           self.model.finishRename()
           self.model.finishTranscriptEdit()
+          self.model.discardEmptyCaptures()
         }
         // The person isn't done when a quit closes it. macOS offers to quit and reopen Keetra after a
         // Screen Recording grant.
