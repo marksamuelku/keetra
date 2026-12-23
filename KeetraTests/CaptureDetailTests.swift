@@ -169,12 +169,17 @@ struct CaptureDetailTests {
     }
     let (model, window, _) = try await openCapture(lines, search: isOpenBefore ? "" : "needle")
     defer { window.close() }
-    try await Task.sleep(for: .milliseconds(300))
-    if isOpenBefore { model.search("needle") }
-    try await Task.sleep(for: .milliseconds(300))
+    if isOpenBefore {
+      try await Task.sleep(for: .milliseconds(300))
+      model.search("needle")
+    }
 
-    // The line at the top.
-    try click(NSPoint(x: 200, y: window.contentLayoutRect.height - 10), in: window)
+    // The line at the top. Before the scroll, the header is there and takes no click. A slow Mac draws
+    // the timeline first, so the scroll has no fixed time.
+    for _ in 0..<200 where model.transcriptEdit == nil {
+      try click(NSPoint(x: 200, y: window.contentLayoutRect.height - 10), in: window)
+      try await Task.sleep(for: .milliseconds(10))
+    }
 
     #expect(model.transcriptEdit?.time == 200)
   }
