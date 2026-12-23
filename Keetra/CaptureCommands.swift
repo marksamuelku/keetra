@@ -3,6 +3,7 @@ import SwiftUI
 /// The open capture and what its header can do with it now. An action is nil while it can't run.
 struct OpenCapture {
   let capture: Capture
+  let copyTitle: String
   let copy: (() -> Void)?
   let export: (() -> Void)?
 }
@@ -58,10 +59,10 @@ private struct EditCommands: View {
   @FocusedValue(\.searchField) private var searchField
 
   var body: some View {
-    let copy = takesCommands == true ? openCapture?.copy : nil
-    Button("Copy as Markdown") { copy?() }
+    let open = takesCommands == true ? openCapture : nil
+    Button(open?.copyTitle ?? "Copy as Markdown") { open?.copy?() }
       .keyboardShortcut("c", modifiers: [.command, .shift])
-      .disabled(copy == nil)
+      .disabled(open?.copy == nil)
     Divider()
     Button("Find") { searchField?.wrappedValue = true }
       .keyboardShortcut("f")
@@ -75,7 +76,6 @@ extension CaptureModel {
     capture.damagedFiles.isEmpty && listedCaptures.contains { $0.id == capture.id }
   }
 
-  /// Not SwiftUI's alert: while its sheet closes, `MainView` would take it for the quit dialog.
   func askToMoveToTrash(_ capture: Capture) {
     let alert = NSAlert()
     alert.messageText = "Move “\(capture.excerpt.heading)” to the Trash?"

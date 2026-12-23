@@ -23,9 +23,11 @@ struct Capture: Identifiable, Sendable {
   /// because the first entry writes both. With `metadata`, `startedAt` is when the folder was
   /// created. With `entries`, `entries` holds only what was in memory when the recording stopped.
   var damagedFiles: Set<DamagedFile> = []
-  /// The final pass's output, which corrections never change. Empty until the pass is done,
-  /// and when its file can't be read.
-  var rawTranscript: [Entry] = []
+  /// The final pass's output, which corrections never change. Nil until the pass is done, and when its
+  /// file can't be read. Empty when the pass found no words.
+  var rawTranscript: [Entry]?
+  /// The note that was typed but not added when Keetra last quit.
+  var draft = ""
 
   var id: String { folder.lastPathComponent }
 

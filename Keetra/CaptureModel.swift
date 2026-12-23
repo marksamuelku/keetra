@@ -37,6 +37,8 @@ final class CaptureModel {
     case noMicrophone
     case cannotStart
     case nothingRecorded
+    /// The recording goes on. Nil when macOS doesn't name the input.
+    case silentMicrophone(input: String?)
     case recordingInterrupted
     case cannotSave(SaveFailure)
     case cannotReadCaptures
@@ -100,6 +102,8 @@ final class CaptureModel {
   }
 
   static let levelCount = 32
+  /// How long a recording can start without any sound before a notice says so.
+  private static let silenceLimit: TimeInterval = 10
 
   private(set) var phase = Phase.loading
   private var notices = Notices()
@@ -137,6 +141,9 @@ final class CaptureModel {
   /// The text of the open correction. Apart from `transcriptEdit`, which every line reads: together,
   /// each typed key would redraw them all.
   var transcriptDraft = ""
+  /// What the HUD says about the last action. The HUD removes it.
+  var feedback: Feedback?
+  private var stoppedID: Capture.ID?
   /// The capture whose name is being edited. Here, like the correction, so that a quit can save it.
   private(set) var renaming: Capture.ID?
   var nameDraft = ""
@@ -144,12 +151,11 @@ final class CaptureModel {
   @ObservationIgnored private var openedName = ""
   /// The names that couldn't be saved, for the next time the person opens the field.
   @ObservationIgnored private var unsavedNames: [Capture.ID: String] = [:]
-  /// The quit dialog can't open over a file panel, and AppKit would ignore every later quit while the
-  /// first one waits for it. So the app delegate asks then.
+  /// The notes that aren't added yet, by the capture they were typed in. A quit saves them.
+  var drafts: [Capture.ID: String] = [:]
+  /// Or Add files and Export folder could each open one, and the window shows them one at a time. The
+  /// menu bar observes it, to turn its commands off meanwhile.
   var isFilePanelOpen = false
-  /// The person chose to keep an unsaved correction after the quit dialog. SwiftUI closes the window
-  /// after that dialog all the same, and by then the correction can be saved.
-  @ObservationIgnored var isQuitCancelled = false
   /// Whether the Welcome window is open on a screen before Try It.
   var isWelcomeBeforeTryIt = false
   let speech: SpeechModel
@@ -195,6 +201,9 @@ final class CaptureModel {
   var hasNoMatches: Bool {
     matches != nil && listedCaptures.isEmpty && phase != .loading && !isListUnreadable
   }
+  /// The capture that the last Stop ended, until the person dismisses it or records again. Nil once its
+  /// folder is gone.
+  var stoppedCapture: Capture? { stoppedID.flatMap(capture) }
   var selectedCapture: Capture? { captures.first { $0.id == selection } }
   var recordingCapture: Capture? {
     guard var capture = current?.capture else { return nil }
@@ -222,7 +231,8 @@ final class CaptureModel {
     if transcript.hasFailed { return .failed }
     switch speech.status {
     case .downloading, .preparing, .loading, .failed: return .waitingForModel
-    case .ready, .unloaded: return .waitingForOtherCaptures
+    // With none at work, this one is next.
+    case .ready, .unloaded: return transcribing == nil ? .transcribing : .waitingForOtherCaptures
     }
   }
 
@@ -254,6 +264,7 @@ final class CaptureModel {
     if !speech.status.isUsable { Task { try? await speech.use { _ in } } }
     Task { await MicrophoneRecorder.warmUp() }
     await reload()
+    selection = captures.max { $0.startedAt < $1.startedAt }?.id
     phase = .idle
     // Not before, because it can take seconds and the person may want to record at once.
     await store.removeCutOffCopies()
@@ -263,6 +274,7 @@ final class CaptureModel {
   func record(onStart: () -> Void = {}) async {
     guard phase == .idle else { return }
     phase = .starting
+    stoppedID = nil
     clearProblem()
     guard await microphone.requestAccess() else {
       problem = .permissionRefused(.microphone)
@@ -293,6 +305,7 @@ final class CaptureModel {
       chunks = []
       hasSavedChunks = false
       phase = .recording
+      feedback = Feedback(kind: .recording)
       onStart()
       following = Task { await followSpeech(in: capture.id, audio: recorder.audio) }
       // The recording loads the model, which captures from a failed load still wait for.
@@ -315,6 +328,8 @@ final class CaptureModel {
     guard let (_, recorder, place) = current, var capture = recordingCapture else { return }
     current = nil
     phase = .saving
+    feedback = nil
+    notices.silentMicrophone = nil
     // Or notes meant for this capture would go to another one that is open until the save ends.
     selection = nil
     await recorder.stop()
@@ -344,6 +359,7 @@ final class CaptureModel {
     // Read again, because the capture can have moved to its renamed folder, and be saved there.
     let waiting = pending.first { $0.id == transcript.id }
     let id = waiting?.capture.id ?? capture.id
+    stoppedID = id
     // Last, because this matters more than a dropped correction. Also for a damaged capture: the
     // HUD shows only the notice.
     if !isSaved, waiting?.isSaved != true {
@@ -407,6 +423,9 @@ final class CaptureModel {
     unsavedNames = unsavedNames.reduce(into: [:]) { names, name in
       if let id = newIDs[name.key] { names[id] = name.value }
     }
+    drafts = drafts.reduce(into: [:]) { drafts, draft in
+      if let id = newIDs[draft.key] { drafts[id] = draft.value }
+    }
     if let open = selection, newIDs[open] != open { selection = newIDs[open] }
     for index in moved { checkDamage(of: pending[index].capture) }
   }
@@ -435,7 +454,7 @@ final class CaptureModel {
 
   /// Saves the live text and the length of a recording that a quit ends, and of those that wait for
   /// their final pass. No later launch can find them out, and an older `entries.json` can have been
-  /// restored since the last save.
+  /// restored since the last save. Also saves the notes that aren't added yet.
   func saveBeforeQuit() {
     finishRename()
     var unsaved = pending.map { ($0.capture, $0.duration) }
@@ -448,6 +467,22 @@ final class CaptureModel {
       } catch {
         logger.error("Couldn't save a recording before a quit: \(error)")
       }
+    }
+    let typed = drafts.keys.compactMap(capture)
+    // Finder can have renamed a folder since the last Stop.
+    let folders = (try? store.currentFolders(of: typed, waiting: [])) ?? [:]
+    for var capture in typed {
+      let draft = drafts[capture.id, default: ""]
+      capture.folder = folders[capture.id] ?? capture.folder
+      saveDraft(draft, of: capture)
+    }
+  }
+
+  private func saveDraft(_ text: String, of capture: Capture) {
+    do {
+      try store.saveDraft(text, of: capture)
+    } catch {
+      logger.error("Couldn't save an unsent note: \(error)")
     }
   }
 
@@ -464,8 +499,7 @@ final class CaptureModel {
 
   func dismissProblem() { notices.dismiss() }
 
-  /// For a quit that the person chose although it loses the text.
-  func forgetDroppedCorrections() { notices.forgetDroppedCorrections() }
+  func dismissStoppedCapture() { stoppedID = nil }
 
   /// The person can have granted the permission in System Settings since the notice appeared.
   func clearPermissionProblem(isGranted: (Permission) -> Bool) {
@@ -486,6 +520,9 @@ final class CaptureModel {
     showRecording()
     do {
       try add(Entry(time: timeOfNewEntry(in: capture), content: .note(text: text)), to: capture)
+      drafts[capture.id] = ""
+      // Now and not at the quit, or a crash would bring the note back as unsent.
+      saveDraft("", of: capture)
       return true
     } catch {
       logger.error("Couldn't add a note: \(error)")
@@ -501,7 +538,7 @@ final class CaptureModel {
   func rawText(at time: TimeInterval, in capture: Capture) -> String? {
     guard capture.damagedFiles.isEmpty, !pending.contains(where: { $0.capture.id == capture.id })
     else { return nil }
-    return capture.rawTranscript.first { $0.time == time }.flatMap {
+    return capture.rawTranscript?.first { $0.time == time }.flatMap {
       if case .transcript(let text) = $0.content { text } else { nil }
     }
   }
@@ -684,6 +721,10 @@ final class CaptureModel {
         store.removeCopy(content, from: capture)
         throw error
       }
+      let target = self.capture(capture.id) ?? capture
+      feedback = Feedback(
+        kind: .screenshot(
+          in: recordingCapture?.id == target.id ? nil : target.excerpt.heading))
       return true
     } catch {
       logger.error("Couldn't add a screenshot: \(error)")
@@ -698,6 +739,7 @@ final class CaptureModel {
     guard case .recording = phase, let capture = current?.capture else { return false }
     do {
       try add(Entry(time: timeOfNewEntry(in: capture), content: .star), to: capture)
+      feedback = Feedback(kind: .starred)
       return true
     } catch {
       logger.error("Couldn't add a star: \(error)")
@@ -808,7 +850,8 @@ final class CaptureModel {
     waitingForTrash.insert(id)
     while !exporting.isEmpty || isCopyingFiles { try? await Task.sleep(for: .milliseconds(100)) }
     waitingForTrash.remove(id)
-    guard let capture = captures.first(where: { $0.id == id }) else { return nil }
+    guard var capture = captures.first(where: { $0.id == id }) else { return nil }
+    capture.draft = drafts[id, default: ""]
     let trashed: URL?
     do {
       trashed = try store.moveToTrash(capture)
@@ -826,6 +869,7 @@ final class CaptureModel {
     if transcriptEdit?.capture == id { cancelTranscriptEdit() }
     pending.removeAll { $0.capture.id == id }
     notices.clearUnsaved(id)
+    drafts[id] = nil
     captures.removeAll { $0.id == id }
     if selection == id { selection = nil }
     return trashed
@@ -1047,10 +1091,19 @@ final class CaptureModel {
 
   private func followLevels() async {
     guard let recorder = current?.recorder else { return }
+    var hasWarned = false
     do {
       for try await level in recorder.levels {
         levels = (levels + [level]).suffix(Self.levelCount)
         recordedTime = recorder.audio.duration
+        // Not the level, which is also 0 while the person is only quiet.
+        if recorder.audio.hasSound {
+          // Only then, or every level would update the views that show a notice.
+          if notices.silentMicrophone != nil { notices.silentMicrophone = nil }
+        } else if !hasWarned, recordedTime >= Self.silenceLimit {
+          hasWarned = true
+          notices.showSilentMicrophone(input: microphone.inputName)
+        }
       }
     } catch {
       logger.error("Recording was interrupted: \(error)")
@@ -1091,12 +1144,15 @@ final class CaptureModel {
       let listed = saved.map { capture in
         let isOnDisk =
           waiting.contains(capture.id)
-          ? !capture.rawTranscript.isEmpty : !capture.damagedFiles.isEmpty
+          ? capture.rawTranscript != nil : !capture.damagedFiles.isEmpty
         return isOnDisk ? capture : captures.first { $0.id == capture.id } ?? capture
       }
       // The folder of a recording that still waits can be away, and only the list offers a retry.
       let missing = Set(pending.map(\.capture.id)).subtracting(saved.map(\.id))
       list(listed + captures.filter { missing.contains($0.id) })
+      for capture in saved where !capture.draft.isEmpty && drafts[capture.id] == nil {
+        drafts[capture.id] = capture.draft
+      }
       isListUnreadable = false
     } catch {
       logger.error("Couldn't read the captures folder: \(error)")

@@ -8,15 +8,38 @@ final class HUDState {
   let model: CaptureModel
   fileprivate(set) var edge: HUDPosition.Edge
   fileprivate(set) var isHovered = false
+  /// Whether the pointer is on the messages beside the capsule.
+  fileprivate(set) var isMessageHovered = false
   fileprivate(set) var isDragging = false
   @ObservationIgnored var openMainWindow: () -> Void = {}
+  /// How long the HUD offers to copy a finished transcript once the pointer isn't on it.
+  let offerTime: Duration
 
-  init(model: CaptureModel, edge: HUDPosition.Edge) {
+  init(model: CaptureModel, edge: HUDPosition.Edge, offerTime: Duration) {
     self.model = model
     self.edge = edge
+    self.offerTime = offerTime
   }
 
-  var isOpen: Bool { isHovered || isDragging || model.problem != nil }
+  var isOpen: Bool {
+    isHovered || isDragging || model.problem != nil || model.feedback != nil
+      || model.hudStatus != nil
+  }
+
+  var isOfferEnding: Bool {
+    model.isStoppedCaptureDone && !isHovered && !isMessageHovered && !isDragging
+  }
+
+  func showMainWindow() {
+    NSApp.activate()
+    // It can be closed, or not open yet while the Welcome window of a first launch is.
+    openMainWindow()
+    let window = NSApp.windows.first(where: \.isMainKeetraWindow)
+    // Or Settings keeps the keyboard, and comes back in front when Keetra becomes active.
+    window?.makeKeyAndOrderFront(nil)
+    // macOS can turn activation down. Ordering the window front still puts the notice in view.
+    window?.orderFrontRegardless()
+  }
 }
 
 /// A non-activating panel that can't become key, so its buttons work without taking the focus from the
@@ -66,7 +89,7 @@ final class HUDPanel: HUDWindow {
 
   init(
     model: CaptureModel, hotkeys: GlobalHotkeys, defaults: UserDefaults = .standard,
-    pointer: @escaping () -> CGPoint = { NSEvent.mouseLocation }
+    offerTime: Duration = .seconds(10), pointer: @escaping () -> CGPoint = { NSEvent.mouseLocation }
   ) {
     self.defaults = defaults
     self.pointer = pointer
@@ -74,7 +97,7 @@ final class HUDPanel: HUDWindow {
       defaults.data(forKey: Self.positionKey).flatMap {
         try? JSONDecoder().decode(HUDPosition.self, from: $0)
       } ?? HUDPosition()
-    state = HUDState(model: model, edge: position.edge)
+    state = HUDState(model: model, edge: position.edge, offerTime: offerTime)
     super.init()
     title = "Keetra HUD"
     beside.title = "Keetra HUD message"
@@ -93,11 +116,15 @@ final class HUDPanel: HUDWindow {
       HUDMessages(state: state) { [weak self] in
         self?.besideSize = $0
         self?.placeBeside()
+        self?.updateHover()
       })
-    // `activeAlways`, because Keetra is inactive while the person works.
-    contentView?.addTrackingArea(
-      NSTrackingArea(
-        rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
+    for window in [self, beside] {
+      // `activeAlways`, because Keetra is inactive while the person works.
+      window.contentView?.addTrackingArea(
+        NSTrackingArea(
+          rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+          owner: self))
+    }
     moveToActiveDisplay()
     NSWorkspace.shared.notificationCenter.addObserver(
       forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
@@ -201,5 +228,7 @@ final class HUDPanel: HUDWindow {
     // Not `contains`: at the top of the screen, the pointer is on the panel's upper border.
     let isHovered = NSMouseInRect(pointer(), frame, false)
     if isHovered != state.isHovered { state.isHovered = isHovered }
+    let isMessageHovered = beside.isVisible && NSMouseInRect(pointer(), beside.frame, false)
+    if isMessageHovered != state.isMessageHovered { state.isMessageHovered = isMessageHovered }
   }
 }

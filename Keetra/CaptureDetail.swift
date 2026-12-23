@@ -96,9 +96,18 @@ struct CaptureDetail: View {
 
   private var hint: String? {
     if isRecording { return capture.entries.isEmpty ? "Click Stop when you're done." : nil }
-    return capture.damagedFiles.contains(.entries)
-      || capture.entries.contains(where: \.isTranscript)
-      ? nil : "This capture has no transcript."
+    if capture.damagedFiles.contains(.entries) || capture.entries.contains(where: \.isTranscript) {
+      return nil
+    }
+    return capture.rawTranscript == nil
+      ? """
+      This capture has no transcript, because Keetra quit before it was made. Keetra doesn't save \
+      audio, so it can't be made now.
+      """
+      : """
+      Keetra heard no words in this recording. Check in System Settings › Sound that the right input \
+      is chosen, isn't muted and is loud enough, then record again.
+      """
   }
 
   private var newestTranscript: Int? { capture.entries.lastIndex(where: \.isTranscript) }
@@ -193,21 +202,19 @@ private struct DamageNotice: View {
 }
 
 private struct CaptureActions: View {
-  private enum Action { case copied, exported }
-
   let model: CaptureModel
   let capture: Capture
-  @State private var finished: Action?
+  @State private var isExported = false
+  @State private var isCopied = false
 
   var body: some View {
     let isExporting = model.exporting.contains(capture.id)
     let canExport = !isExporting && !model.isCopyingFiles
-    let canCopy = !capture.entries.isEmpty
+    let copyButton = CopyButton(model: model, capture: capture, isCopied: $isCopied)
     HStack(spacing: 8) {
       Button(action: export) {
         Label {
-          Text(
-            isExporting ? "Exporting…" : finished == .exported ? "Exported" : "Export folder")
+          Text(isExporting ? "Exporting…" : isExported ? "Exported" : "Export folder")
         } icon: {
           if isExporting {
             ProgressView().controlSize(.small)
@@ -219,21 +226,19 @@ private struct CaptureActions: View {
       }
       .buttonStyle(ControlButtonStyle(kind: .toolbar))
       .disabled(!canExport)
-      Button(
-        finished == .copied ? "Copied" : "Copy as Markdown", systemImage: "doc.on.doc", action: copy
-      )
-      .buttonStyle(ControlButtonStyle(kind: .primary))
-      .disabled(!canCopy)
+      copyButton
     }
     .fixedSize()
     .focusedSceneValue(
       \.openCapture,
       OpenCapture(
-        capture: capture, copy: canCopy ? { copy() } : nil, export: canExport ? { export() } : nil)
+        capture: capture, copyTitle: copyButton.title,
+        copy: capture.entries.isEmpty ? nil : { copyButton.copy() },
+        export: canExport ? { export() } : nil)
     )
-    .task(id: finished) {
-      guard finished != nil, (try? await Task.sleep(for: .seconds(2))) != nil else { return }
-      finished = nil
+    .task(id: isExported) {
+      guard isExported, (try? await Task.sleep(for: .seconds(2))) != nil else { return }
+      isExported = false
     }
   }
 
@@ -248,20 +253,9 @@ private struct CaptureActions: View {
       guard let directory = await model.choose(in: panel).first,
         await model.export(capture, to: directory)
       else { return }
-      show(.exported, announcement: "Exported")
+      isExported = true
+      AccessibilityNotification.Announcement("Exported").post()
     }
-  }
-
-  private func copy() {
-    guard let markdown = model.markdown(of: capture) else { return }
-    NSPasteboard.general.clearContents()
-    NSPasteboard.general.setString(markdown, forType: .string)
-    show(.copied, announcement: "Copied")
-  }
-
-  private func show(_ action: Action, announcement: String) {
-    finished = action
-    AccessibilityNotification.Announcement(announcement).post()
   }
 }
 

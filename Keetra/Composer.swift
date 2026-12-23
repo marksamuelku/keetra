@@ -2,7 +2,7 @@ import SwiftUI
 
 struct Composer: View {
   let model: CaptureModel
-  /// Held by the parent, so text that isn't added yet survives the switch from recording to saved.
+  /// Of the capture that the note goes to.
   @Binding var draft: String
   @Environment(GlobalHotkeys.self) private var hotkeys
   @State private var isWritingWhileRecording = false
@@ -51,6 +51,8 @@ struct Composer: View {
         hasFocus ? Color(nsColor: .keyboardFocusIndicatorColor) : Color.outline,
         lineWidth: hasFocus ? 3 : 1)
     }
+    // Or an unsent note stays out of sight after the window was closed during its recording.
+    .onAppear { isWritingWhileRecording = !isDraftBlank }
   }
 
   private var showsField: Bool { !model.isRecording || isWritingWhileRecording }
@@ -129,7 +131,6 @@ struct Composer: View {
   private func addNote() {
     guard !isDraftBlank, model.addNote(draft) else { return }
     selection = nil
-    draft = ""
     isWritingWhileRecording = false
   }
 }

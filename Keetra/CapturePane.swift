@@ -2,7 +2,6 @@ import SwiftUI
 
 struct CapturePane: View {
   let model: CaptureModel
-  @State private var draft = ""
 
   var body: some View {
     GeometryReader { pane in
@@ -13,13 +12,22 @@ struct CapturePane: View {
             .padding(isNarrow ? 16 : 34)
         }
         content(isNarrow: isNarrow).frame(maxWidth: .infinity, maxHeight: .infinity)
-        if model.additionTarget != nil {
+        if let target = model.additionTarget {
           // Gets its height first, so a long notice or timeline can't push it out of a short window.
-          Composer(model: model, draft: $draft)
-            .padding(.horizontal, isNarrow ? 16 : 34)
-            .padding(.top, 8)
-            .padding(.bottom, isNarrow ? 16 : 26)
-            .layoutPriority(1)
+          Composer(
+            model: model,
+            draft: Binding {
+              model.drafts[target.id, default: ""]
+            } set: {
+              model.drafts[target.id] = $0
+            }
+          )
+          // Its text selection is a place in this capture's draft.
+          .id(target.id)
+          .padding(.horizontal, isNarrow ? 16 : 34)
+          .padding(.top, 8)
+          .padding(.bottom, isNarrow ? 16 : 26)
+          .layoutPriority(1)
         }
       }
     }
