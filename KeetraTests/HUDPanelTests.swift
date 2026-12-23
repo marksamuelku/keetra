@@ -9,6 +9,7 @@ final class HUDPanelTests {
   private let model: CaptureModel
   private let panel: HUDPanel
   private let mouse: Mouse
+  private let microphone = ChoosingMicrophone()
   private let suite = UUID().uuidString
   private let area: CGRect
 
@@ -20,13 +21,16 @@ final class HUDPanelTests {
       root: .temporaryDirectory.appending(path: "\(UUID().uuidString)/Captures"))
     model = CaptureModel(
       store: store, speech: SpeechModel(recognizer: FakeRecognizer(), idleTime: .seconds(60)),
-      microphone: RefusedMicrophone(), firstAudioLimit: .milliseconds(50))
+      microphone: microphone, firstAudioLimit: .milliseconds(50))
     await model.load()
     let mouse = Mouse()
     mouse.location = CGPoint(x: area.midX, y: area.midY)
     self.mouse = mouse
     let defaults = try #require(UserDefaults(suiteName: suite))
-    panel = HUDPanel(model: model, hotkeys: GlobalHotkeys(defaults: defaults), defaults: defaults) {
+    panel = HUDPanel(
+      model: model, hotkeys: GlobalHotkeys(defaults: defaults), defaults: defaults,
+      offerTime: .milliseconds(300)
+    ) {
       mouse.location
     }
     // SwiftUI's buttons take no clicks in a window that isn't on screen.
@@ -103,6 +107,34 @@ final class HUDPanelTests {
     try await wait { panel.frame.height == 19 }
   }
 
+  @Test func whatHappenedOpensTheHUDForAMoment() async throws {
+    model.feedback = CaptureModel.Feedback(kind: .starred)
+    try await wait { panel.frame.height == 38 }
+
+    try await wait { panel.frame.height == 19 }
+    #expect(model.feedback == nil)
+  }
+
+  @Test func theHUDOffersTheTranscriptUntilThePointerHasLeftIt() async throws {
+    microphone.isAllowed = true
+    let recording = Task { await model.record() }
+    // Not only once it records.
+    try await wait { model.phase == .starting && panel.state.isOpen || model.isRecording }
+    try await wait { model.isRecording }
+    try await hover()
+    await model.stop()
+    await recording.value
+
+    #expect(model.isStoppedCaptureDone)
+    try await Task.sleep(for: .milliseconds(600))
+    #expect(model.stoppedCapture != nil)
+
+    mouse.location = CGPoint(x: area.midX, y: area.midY)
+    panel.mouseExited(with: try event(.mouseMoved))
+    try await wait { panel.frame.height == 19 }
+    #expect(model.stoppedCapture == nil)
+  }
+
   private var recordButton: CGPoint {
     CGPoint(x: panel.frame.minX + 19, y: panel.frame.midY)
   }
@@ -140,7 +172,11 @@ final class HUDPanelTests {
   }
 }
 
-private struct RefusedMicrophone: Microphone {
-  func requestAccess() async -> Bool { false }
-  func start() async throws -> any Recording { throw CancellationError() }
+/// Refuses until the test allows it.
+private final class ChoosingMicrophone: Microphone, @unchecked Sendable {
+  let inputName: String? = nil
+  var isAllowed = false
+
+  func requestAccess() async -> Bool { isAllowed }
+  func start() async throws -> any Recording { try await FakeMicrophone().start() }
 }

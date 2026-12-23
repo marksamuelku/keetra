@@ -163,6 +163,70 @@ struct CaptureModelTests {
     #expect(try await store.captures().isEmpty)
   }
 
+  @Test func aSilentMicrophoneIsNamedUntilSoundArrives() async throws {
+    let microphone = try MutedMicrophone()
+    let model = model(FakeRecognizer(), microphone: microphone)
+    await model.load()
+    let recording = Task { await model.record() }
+    let notice = CaptureModel.Problem.silentMicrophone(input: "Desk")
+
+    try await microphone.recording.send(seconds: 9)
+    while model.recordedTime < 9 { try await Task.sleep(for: .milliseconds(5)) }
+    #expect(model.problem == nil)
+    try await microphone.recording.send(seconds: 1)
+    while model.problem != notice { try await Task.sleep(for: .milliseconds(5)) }
+
+    // The microphone is still silent after that.
+    #expect(model.addNote("a") && model.problem == notice)
+    try await microphone.recording.send(seconds: 1, amplitude: 0.5)
+    while model.problem != nil { try await Task.sleep(for: .milliseconds(5)) }
+    #expect(model.isRecording)
+
+    try await microphone.recording.send(seconds: 11)
+    while model.recordedTime < 22 { try await Task.sleep(for: .milliseconds(5)) }
+    #expect(model.problem == nil)
+    await model.stop()
+    await recording.value
+  }
+
+  @Test func aQuietPersonIsNotToldThatTheMicrophoneIsSilent() async throws {
+    let microphone = try MutedMicrophone()
+    let model = model(FakeRecognizer(), microphone: microphone)
+    await model.load()
+    let recording = Task { await model.record() }
+
+    // About -51 dB, where the level bars show nothing.
+    try await microphone.recording.send(seconds: 11, amplitude: 0.004)
+    while model.recordedTime < 11 { try await Task.sleep(for: .milliseconds(5)) }
+
+    #expect(model.levels.allSatisfy { $0 == 0 } && model.problem == nil)
+    await model.stop()
+    await recording.value
+  }
+
+  @Test func aNoticeAboutASilentMicrophoneStaysAwayOnceDismissedAndEndsWithTheRecording()
+    async throws
+  {
+    for isDismissed in [true, false] {
+      let microphone = try MutedMicrophone()
+      let model = model(FakeRecognizer(), microphone: microphone)
+      await model.load()
+      let recording = Task { await model.record() }
+      try await microphone.recording.send(seconds: 11)
+      while model.problem == nil { try await Task.sleep(for: .milliseconds(5)) }
+
+      if isDismissed {
+        model.dismissProblem()
+        try await microphone.recording.send(seconds: 2)
+        while model.recordedTime < 13 { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(model.problem == nil)
+      }
+      await model.stop()
+      await recording.value
+      #expect(model.problem == nil)
+    }
+  }
+
   /// A quit during the start would leave whatever is on disk then.
   @Test func nothingIsOnDiskWhileTheMicrophoneStarts() async throws {
     let microphone = try WatchedMicrophone(store: store)
@@ -1565,12 +1629,12 @@ struct CaptureModelTests {
     model.showTakenHotkeys(byTheMac: [], byAnotherApp: [Hotkey.star.defaultKeys])
     for (capture, text) in [(second, "Two."), (first, "One.")] {
       #expect(model.problem == hotkeys)
-      #expect(!model.quitsAfterWindowClosed())
+      #expect(!model.submitCorrectionsBeforeQuit())
       #expect(
         model.problem == .correctionDropped(time: 1, startedAt: capture.startedAt, text: text))
       model.dismissProblem()
     }
-    #expect(model.problem == hotkeys && model.quitsAfterWindowClosed())
+    #expect(model.problem == hotkeys && model.submitCorrectionsBeforeQuit())
   }
 
   @Test func aCorrectionThatCannotBeSavedStaysOpenUntilItIs() async throws {
@@ -1628,7 +1692,7 @@ struct CaptureModelTests {
     switch action {
     case 0: model.startTranscriptEdit(at: 5, text: "Other.", in: capture)
     case 1: #expect(model.markdown(of: capture) == nil)
-    case 2: #expect(!model.quitsAfterWindowClosed())
+    case 2: #expect(!model.submitCorrectionsBeforeQuit())
     default: model.submitTranscriptEdit()
     }
 
@@ -1713,16 +1777,93 @@ struct CaptureModelTests {
     #expect((model.transcriptEdit == nil) == isWritable)
   }
 
-  @Test func aCancelledQuitKeepsKeetraOpenOnceTheCorrectionCanBeSaved() async throws {
-    let (model, capture) = try await modelWithTranscript()
-    correct(capture, in: model)
-    model.isQuitCancelled = true
+  @Test func aLaunchOpensTheNewestCapture() async throws {
+    let now = Date.now
+    let captures = try [-60, 0, -120].map { try store.create(startedAt: now + $0) }
+    let model = model(FakeRecognizer())
 
-    #expect(!model.quitsAfterWindowClosed())
+    await model.load()
 
-    #expect(model.transcriptEdit == nil && model.captures.first?.entries == [corrected])
-    // The next close is a new quit.
-    #expect(model.quitsAfterWindowClosed())
+    #expect(model.selection == captures[1].id)
+  }
+
+  @Test func anUnsentNoteStaysWithItsCaptureAfterAQuit() async throws {
+    let (typed, other) = try finishedCaptures()
+    let model = model(FakeRecognizer())
+    await model.load()
+    model.drafts[typed.id] = "Not sent."
+
+    model.saveBeforeQuit()
+
+    let next = self.model(FakeRecognizer())
+    await next.load()
+    #expect(next.drafts[typed.id] == "Not sent." && next.drafts[other.id] == nil)
+
+    // As clearing it does.
+    next.drafts[typed.id] = ""
+    next.saveBeforeQuit()
+    #expect(try await store.captures().allSatisfy { $0.draft.isEmpty })
+  }
+
+  @Test func anAddedNoteIsNoLongerUnsentAfterACrash() async throws {
+    let (typed, _) = try finishedCaptures()
+    try store.saveDraft("Sent.", of: typed)
+    let model = model(FakeRecognizer())
+    await model.load()
+    model.selection = typed.id
+
+    #expect(model.addNote("Sent."))
+
+    #expect(try await store.captures().allSatisfy { $0.draft.isEmpty })
+
+    // The same text again is a new note.
+    model.drafts[typed.id] = "Sent."
+    model.saveBeforeQuit()
+    #expect(try await store.captures().contains { $0.draft == "Sent." })
+  }
+
+  @Test func anUnsentNoteIsSavedInAFolderThatWasRenamedBeforeAQuit() async throws {
+    let (renamed, other) = try finishedCaptures()
+    let model = model(FakeRecognizer())
+    await model.load()
+    model.drafts = [renamed.id: "Renamed.", other.id: "Other."]
+    try rename(renamed, to: "Renamed")
+
+    model.saveBeforeQuit()
+
+    let next = self.model(FakeRecognizer())
+    await next.load()
+    #expect(next.drafts == ["Renamed": "Renamed.", other.id: "Other."])
+  }
+
+  @Test func anUnsentNoteFollowsARenamedFolderAndGoesWithADeletedCapture() async throws {
+    let (renamed, deleted) = try finishedCaptures()
+    let model = model(FakeRecognizer(), microphone: FakeMicrophone())
+    await model.load()
+    model.drafts = [renamed.id: "Renamed.", deleted.id: "Deleted."]
+    try rename(renamed, to: "Renamed")
+
+    try await recordCapture(with: model)
+    await model.moveToTrash(deleted.id)
+
+    #expect(model.drafts == ["Renamed": "Renamed."])
+  }
+
+  @Test func anUnsentNoteComesBackWithACaptureFromTheTrash() async throws {
+    let (typed, cleared) = try finishedCaptures()
+    try store.saveDraft("Cleared.", of: cleared)
+    let model = model(FakeRecognizer())
+    await model.load()
+    model.drafts = [typed.id: "Not sent.", cleared.id: ""]
+
+    for capture in [typed, cleared] {
+      let trashed = try #require(await model.moveToTrash(capture.id))
+      try FileManager.default.moveItem(at: trashed, to: capture.folder)
+    }
+
+    let next = self.model(FakeRecognizer())
+    await next.load()
+    #expect(next.drafts == [typed.id: "Not sent."])
   }
 
   @Test func everyCopyOfACaptureHoldsItsEntriesInTimeOrder() async throws {
@@ -2435,7 +2576,8 @@ struct CaptureModelTests {
 }
 
 /// Sends one second of a tone.
-private struct FakeMicrophone: Microphone {
+struct FakeMicrophone: Microphone {
+  let inputName: String? = nil
   var isAllowed = true
   /// What the person clicks in macOS's dialog. Nil when they answered it before.
   var answers: AsyncStream<Bool>?
@@ -2466,6 +2608,7 @@ private actor ToneRecording: Recording {
 
 /// Counts the captures on disk when it is started.
 private actor WatchedMicrophone: Microphone {
+  nonisolated let inputName: String? = nil
   let recording: ToneRecording
   private(set) var capturesAtStart: Int?
   private let store: CaptureStore
@@ -2484,6 +2627,7 @@ private actor WatchedMicrophone: Microphone {
 
 /// Starts, then never sends audio.
 private struct SilentMicrophone: Microphone {
+  let inputName: String? = nil
   let recording = SilentRecording()
 
   func requestAccess() async -> Bool { true }
@@ -2502,4 +2646,32 @@ private actor SilentRecording: Recording {
     isStopped = true
     continuation.finish()
   }
+}
+
+/// Sends silence, or a tone, when the test asks for it. The first bit of silence starts the recording.
+private struct MutedMicrophone: Microphone {
+  let inputName: String? = "Desk"
+  let recording: MutedRecording
+
+  init() throws { recording = try MutedRecording() }
+
+  func requestAccess() async -> Bool { true }
+  func start() async throws -> any Recording { recording }
+}
+
+private actor MutedRecording: Recording {
+  nonisolated let levels: AsyncThrowingStream<Float, any Error>
+  nonisolated let audio = RecordedAudio()
+  private let continuation: AsyncThrowingStream<Float, any Error>.Continuation
+
+  init() throws {
+    (levels, continuation) = AsyncThrowingStream.makeStream()
+    continuation.yield(try audio.append(tone(seconds: 0.1, amplitude: 0)))
+  }
+
+  func send(seconds: Double, amplitude: Float = 0) throws {
+    continuation.yield(try audio.append(tone(seconds: seconds, amplitude: amplitude)))
+  }
+
+  func stop() { continuation.finish() }
 }

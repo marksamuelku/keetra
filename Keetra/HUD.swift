@@ -6,38 +6,42 @@ struct HUD: View {
   let state: HUDState
   let resize: (CGSize) -> Void
   let hide: (Bool) -> Void
-  @State private var hasJustStarred = false
 
   var body: some View {
+    let model = state.model
     Group {
       if state.isOpen {
-        HUDCapsule(model: state.model, edge: state.edge, hasJustStarred: hasJustStarred)
+        HUDCapsule(model: model, edge: state.edge)
       } else {
-        HUDLine(model: state.model, edge: state.edge)
+        HUDLine(model: model, edge: state.edge)
       }
     }
     .accessibilityElement(children: .contain)
-    .accessibilityLabel(state.model.isRecording ? "Keetra, recording" : "Keetra, not recording")
+    .accessibilityLabel(model.isRecording ? "Keetra, recording" : "Keetra, not recording")
     .fixedSize()
     .onGeometryChange(for: CGSize.self, of: \.size, action: resize)
     .foregroundStyle(Color.onSurface)
     .tint(Color.accent)
     // Or it would be in the person's screenshot.
-    .onChange(of: state.model.isTakingScreenshot) { hide(state.model.isTakingScreenshot) }
-    // Here and not in the capsule, which would announce the last star each time it opens.
-    .task(id: stars) {
-      // A Stop can cut the reset below off.
-      hasJustStarred = false
-      guard stars > 0 else { return }
-      hasJustStarred = true
-      AccessibilityNotification.Announcement("Starred").post()
+    .onChange(of: model.isTakingScreenshot) { hide(model.isTakingScreenshot) }
+    .task(id: model.feedback?.id) {
+      guard let feedback = model.feedback else { return }
+      AccessibilityNotification.Announcement(feedback.text).post()
       guard (try? await Task.sleep(for: .seconds(2))) != nil else { return }
-      hasJustStarred = false
+      model.feedback = nil
     }
+    .task(id: state.isOfferEnding) {
+      guard state.isOfferEnding, (try? await Task.sleep(for: state.offerTime)) != nil else {
+        return
+      }
+      model.dismissStoppedCapture()
+    }
+    .onChange(of: model.hudStatus) { _, status in announce(status) }
+    .onChange(of: model.problem?.title, initial: true) { _, title in announce(title) }
   }
 
-  private var stars: Int {
-    state.model.recordingCapture?.entries.count { $0.content == .star } ?? 0
+  private func announce(_ text: String?) {
+    if let text { AccessibilityNotification.Announcement(text).post() }
   }
 }
 
@@ -67,7 +71,7 @@ private struct HUDLine: View {
       edge.stack(spacing: 0) {
         if model.isRecording {
           StopButton(model: model)
-          StarButton(model: model, hasJustStarred: false)
+          StarButton(model: model)
         } else {
           RecordButton(model: model)
         }
@@ -89,7 +93,6 @@ private struct HUDLine: View {
 private struct HUDCapsule: View {
   let model: CaptureModel
   let edge: HUDPosition.Edge
-  let hasJustStarred: Bool
 
   var body: some View {
     edge.stack(spacing: 3) {
@@ -101,7 +104,7 @@ private struct HUDCapsule: View {
           .fill(Color.outline)
           .frame(width: edge.isVertical ? 16 : 1, height: edge.isVertical ? 1 : 16)
           .padding(edge.isVertical ? .vertical : .horizontal, 3)
-        StarButton(model: model, hasJustStarred: hasJustStarred)
+        StarButton(model: model)
       } else {
         RecordButton(model: model)
       }
@@ -155,7 +158,8 @@ private struct HUDTime: View {
   }
 }
 
-/// What shows beside the capsule: a problem until it is dismissed, and the latest transcript text.
+/// What shows beside the capsule: a problem until it is dismissed, what the person's last action did,
+/// and the latest transcript text.
 struct HUDMessages: View {
   let state: HUDState
   let resize: (CGSize) -> Void
@@ -164,6 +168,8 @@ struct HUDMessages: View {
     VStack(spacing: 8) {
       if !state.isDragging {
         if let problem = state.model.problem { ProblemLine(problem: problem, state: state) }
+        if let feedback = state.model.feedback { FeedbackLine(feedback: feedback) }
+        if let status = state.model.hudStatus { StatusLine(status: status, state: state) }
         if state.isOpen, let latestText {
           Text(latestText)
             .font(.bodySmall)
@@ -208,44 +214,120 @@ extension String {
   }
 }
 
+/// A capsule of its own, with room for buttons after the text.
+private struct MessageLine<Symbol: View, Buttons: View>: View {
+  let text: String
+  let border: Color
+  @ViewBuilder let symbol: Symbol
+  @ViewBuilder let buttons: Buttons
+
+  var body: some View {
+    HStack(spacing: 8) {
+      symbol.accessibilityHidden(true)
+      Text(text).font(.titleText).lineLimit(1)
+      // Or a button whose title changes can wrap in a panel that was measured with it on one line.
+      buttons.fixedSize()
+    }
+    .padding(.horizontal, 16)
+    .padding(.vertical, 8)
+    .background(Color.surfaceCard, in: .capsule)
+    .capsuleBorder(border)
+  }
+}
+
+private struct DismissButton: View {
+  let action: () -> Void
+
+  var body: some View {
+    Button(action: action) {
+      Image(systemName: "xmark")
+        .accessibilityLabel("Dismiss")
+        .frame(width: 28, height: 28)
+        .contentShape(.rect)
+    }
+    .buttonStyle(.borderless)
+    .help("Dismiss")
+    .padding(.trailing, -12)
+  }
+}
+
+private struct FeedbackLine: View {
+  let feedback: CaptureModel.Feedback
+
+  var body: some View {
+    MessageLine(text: feedback.text, border: .outline) {
+      switch feedback.kind {
+      case .recording: Circle().fill(Color.recording).frame(width: 10, height: 10)
+      case .starred: Image(systemName: "star.fill").foregroundStyle(Color.accent)
+      case .screenshot: Image(systemName: "camera.viewfinder")
+      case .refused: Image(systemName: "info.circle")
+      }
+    } buttons: {
+    }
+  }
+}
+
+/// Follows a recording that starts, and one that has stopped until its transcript can be pasted.
+private struct StatusLine: View {
+  let status: String
+  let state: HUDState
+
+  var body: some View {
+    let model = state.model
+    let capture = model.phase == .idle ? model.stoppedCapture : nil
+    let hasFailed =
+      capture.flatMap(model.transcriptStep).map {
+        $0 == .failed || ($0 == .waitingForModel && model.speech.status == .failed)
+      } ?? false
+    MessageLine(text: status, border: .outline) {
+      if hasFailed {
+        Image(systemName: "exclamationmark.triangle")
+      } else if model.isStoppedCaptureDone {
+        if capture?.latestTranscript == nil {
+          Image(systemName: "info.circle")
+        } else {
+          Image(systemName: "checkmark.circle").foregroundStyle(Color.accent)
+        }
+      } else {
+        ProgressView().controlSize(.small)
+      }
+    } buttons: {
+      if let capture {
+        if hasFailed {
+          Button("Show") {
+            model.selection = capture.id
+            state.showMainWindow()
+          }
+          .buttonStyle(ControlButtonStyle(kind: .secondary))
+          .help("Show how to try again in the Keetra window")
+        }
+        if !capture.entries.isEmpty { CopyButton(model: model, capture: capture) }
+        DismissButton(action: model.dismissStoppedCapture)
+      }
+    }
+  }
+}
+
 /// The main window's notice can be behind the app the person works in, so the HUD names it too.
 private struct ProblemLine: View {
   let problem: CaptureModel.Problem
   let state: HUDState
 
   var body: some View {
-    HStack(spacing: 8) {
-      Image(systemName: "exclamationmark.triangle").accessibilityHidden(true)
-      Text(problem.title).font(.titleText).lineLimit(1)
-      Button("Show") {
-        NSApp.activate()
-        // It isn't open yet while the Welcome window of a first launch is.
-        state.openMainWindow()
-        let window = NSApp.windows.first(where: \.isMainKeetraWindow)
-        // Or Settings keeps the keyboard, and comes back in front when Keetra becomes active.
-        window?.makeKeyAndOrderFront(nil)
-        // macOS can turn activation down. Ordering the window front still puts the notice in view.
-        window?.orderFrontRegardless()
+    MessageLine(text: problem.title, border: .outlineStrong) {
+      Image(systemName: "exclamationmark.triangle")
+    } buttons: {
+      if case .silentMicrophone = problem {
+        SoundSettingsButton()
+      } else {
+        Button("Show", action: state.showMainWindow)
+          .buttonStyle(ControlButtonStyle(kind: .primary))
+          .help("Show what to do in the Keetra window")
+          .padding(.trailing, isCorrectionDropped ? -8 : 0)
       }
-      .buttonStyle(ControlButtonStyle(kind: .primary))
-      .help("Show what to do in the Keetra window")
       // Dismissing deletes the text of a closed correction, and only the window can copy it.
-      if !isCorrectionDropped {
-        Button(action: state.model.dismissProblem) {
-          Image(systemName: "xmark")
-            .accessibilityLabel("Dismiss")
-            .frame(width: 28, height: 28)
-            .contentShape(.rect)
-        }
-        .buttonStyle(.borderless)
-        .help("Dismiss")
-      }
+      if !isCorrectionDropped { DismissButton(action: state.model.dismissProblem) }
     }
-    .padding(.leading, 16)
-    .padding(.trailing, isCorrectionDropped ? 8 : 4)
-    .padding(.vertical, 8)
-    .background(Color.surfaceCard, in: .capsule)
-    .capsuleBorder(.outlineStrong)
   }
 
   private var isCorrectionDropped: Bool {
@@ -291,10 +373,10 @@ private struct StopButton: View {
 
 private struct StarButton: View {
   let model: CaptureModel
-  let hasJustStarred: Bool
   @Environment(GlobalHotkeys.self) private var hotkeys
 
   var body: some View {
+    let hasJustStarred = model.feedback?.kind == .starred
     Button {
       model.star()
     } label: {
@@ -319,16 +401,7 @@ private struct ScreenshotButton: View {
     }
     .buttonStyle(IconButtonStyle())
     .disabled(model.additionTarget == nil || model.isTakingScreenshot)
-    .help(help)
-  }
-
-  private var help: String {
-    if model.additionTarget != nil {
-      hotkeys.tooltip("Take a screenshot", for: .screenshot)
-    } else if model.selectedCapture != nil {
-      "This capture is damaged, so nothing can be added to it"
-    } else {
-      "Open a capture or start recording to add a screenshot"
-    }
+    .help(
+      model.obstacle(to: .screenshot) ?? hotkeys.tooltip("Take a screenshot", for: .screenshot))
   }
 }

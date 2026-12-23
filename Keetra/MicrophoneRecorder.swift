@@ -3,6 +3,8 @@ import AVFoundation
 /// The input `CaptureModel` records from. Tests fake it, because the real one needs a microphone
 /// and the person's permission.
 protocol Microphone: Sendable {
+  /// What macOS calls the input in use. Nil without one.
+  var inputName: String? { get }
   func requestAccess() async -> Bool
   /// Returns once the input runs. The audio follows on the recording's levels.
   func start() async throws -> any Recording
@@ -17,6 +19,8 @@ protocol Recording: Actor {
 }
 
 struct SystemMicrophone: Microphone {
+  var inputName: String? { AVCaptureDevice.default(for: .audio)?.localizedName }
+
   func requestAccess() async -> Bool { await AVCaptureDevice.requestAccess(for: .audio) }
 
   func start() async throws -> any Recording { try await MicrophoneRecorder() }

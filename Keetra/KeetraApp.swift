@@ -73,17 +73,7 @@ extension CaptureModel {
       "Keetra couldn't save the transcript text you changed. If you quit now, the change is lost."
     alert.addCancelButton()
     alert.addButton(withTitle: "Quit Anyway").hasDestructiveAction = true
-    guard alert.runModal() == .alertSecondButtonReturn else { return false }
-    // Or the closed window comes back for it.
-    cancelTranscriptEdit()
-    forgetDroppedCorrections()
-    return true
-  }
-
-  /// Whether Keetra quits now that its window has closed. Saves the open correction either way.
-  func quitsAfterWindowClosed() -> Bool {
-    defer { isQuitCancelled = false }
-    return submitCorrectionsBeforeQuit() && !isQuitCancelled
+    return alert.runModal() == .alertSecondButtonReturn
   }
 }
 
@@ -112,8 +102,6 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
   let updates = SPUStandardUpdaterController(
     startingUpdater: false, updaterDelegate: nil, userDriverDelegate: nil)
   var openMainWindow: (() -> Void)?
-  private var quitsOnUnhide = false
-  private var hasClosedMainWindow = false
   private var isQuitting = false
   private var hud: HUDPanel?
 
@@ -159,30 +147,24 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
       }
       return event
     }
-    // Keetra quits with its last window. Closing the main window asks before a recording is lost, and
-    // closing Settings doesn't. So Settings, Welcome and the permission helper close with it.
     NotificationCenter.default.addObserver(
       forName: NSWindow.willCloseNotification, object: nil, queue: .main
     ) { [weak self] notification in
       let closing = notification.object as? NSWindow
       MainActor.assumeIsolated {
         guard let self, let closing else { return }
-        if closing.isWelcomeWindow {
-          // The person isn't done when a quit closes it, or the main window takes it along. macOS offers
-          // to quit and reopen Keetra after a Screen Recording grant.
-          if !self.isQuitting, !self.hasClosedMainWindow {
-            UserDefaults.standard.set(true, forKey: WelcomeView.completedKey)
-          }
-          // On a first launch it was the only window. Otherwise the main one is there, even when it is
-          // closing and takes this one with it.
+        if closing.isMainKeetraWindow {
+          // Their fields go with the window, so no click elsewhere can end them.
+          self.model.finishRename()
+          self.model.finishTranscriptEdit()
+        }
+        // The person isn't done when a quit closes it. macOS offers to quit and reopen Keetra after a
+        // Screen Recording grant.
+        if closing.isWelcomeWindow, !self.isQuitting {
+          UserDefaults.standard.set(true, forKey: WelcomeView.completedKey)
+          // On a first launch it was the only window.
           if !NSApp.windows.contains(where: \.isMainKeetraWindow) { self.openMainWindow?() }
         }
-        guard closing.isMainKeetraWindow else { return }
-        self.hasClosedMainWindow = true
-        for window in NSApp.windows where window != closing && window.canBecomeMain {
-          window.close()
-        }
-        PermissionHelper.dismiss()
       }
     }
     let hud = HUDPanel(model: model, hotkeys: hotkeys)
@@ -191,20 +173,19 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
     self.hud = hud
     hotkeys.start { [model, hotkeys] hotkey in
       hud.moveToActiveDisplay()
+      if let obstacle = model.obstacle(to: hotkey) {
+        NSSound.beep()
+        model.feedback = CaptureModel.Feedback(kind: .refused(obstacle))
+        return
+      }
       switch hotkey {
-      case .record:
-        switch model.phase {
-        case .idle: Task { await model.record { hotkeys.used.insert(hotkey) } }
-        case .recording:
-          hotkeys.used.insert(hotkey)
-          Task { await model.stop() }
-        case .loading, .starting, .saving: NSSound.beep()
-        }
+      case .record where model.isRecording:
+        hotkeys.used.insert(hotkey)
+        Task { await model.stop() }
+      case .record: Task { await model.record { hotkeys.used.insert(hotkey) } }
       case .screenshot:
-        if model.additionTarget == nil { NSSound.beep() }
         Task { if await model.takeScreenshot() { hotkeys.used.insert(hotkey) } }
       case .star:
-        if !model.isRecording { NSSound.beep() }
         if model.star() { hotkeys.used.insert(hotkey) }
       }
     } onClashChange: { [model, hotkeys] in
@@ -224,51 +205,28 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
     model.checkPendingFiles()
   }
 
-  /// Asking here, before the quit starts, brings the window back with its notice. The quit's own alert
-  /// would be the last window by then: AppKit asks to quit again each time that one closes.
-  func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
-    // AppKit also asks each time the HUD hides its message while no other window shows, such as after
-    // Hide Keetra.
-    guard hasClosedMainWindow else { return false }
-    hasClosedMainWindow = false
-    if model.quitsAfterWindowClosed() { return true }
-    // In the next update, once the window has finished closing.
-    DispatchQueue.main.async { [self] in openMainWindow?() }
-    return false
+  /// Its hotkeys, the HUD and a recording go on without a window
+  /// (`docs/decisions/0021-running-without-a-window.md`).
+  func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+
+  /// For a click on the Dock icon. AppKit's `hasVisibleWindows` also counts the HUD.
+  func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+    let isOpen = sender.windows.contains {
+      ($0.isMainKeetraWindow || $0.isWelcomeWindow) && ($0.isVisible || $0.isMiniaturized)
+    }
+    if !isOpen { openMainWindow?() }
+    return isOpen
   }
 
-  /// SwiftUI skips the window's quit dialog while the app is hidden, so a quit with something to ask
-  /// starts again once the window is back. That has to come before the question about a correction:
-  /// its alert shows the app again, but SwiftUI still skips the dialog of the quit that opened it.
   func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-    let mainWindow = sender.windows.first(where: \.isMainKeetraWindow)
-    // The Welcome window of a first launch has no quit dialog. This also asks for a log out.
-    if mainWindow == nil, model.quitRisk != nil {
-      return model.confirmsQuitOnThisSpace() ? .terminateNow : .terminateCancel
+    // Read before a question opens, because the quit's event is only current until another one arrives.
+    let isForSystem = sender.isQuittingForSystem
+    if model.quitRisk != nil, !model.confirmsQuit(isForSystem: isForSystem) {
+      return .terminateCancel
     }
-    if sender.isQuittingForSystem {
-      // SwiftUI didn't ask, as below. A question would cancel the log out while Keetra is hidden.
-      if !sender.isHidden, model.quitRisk != nil, !model.confirmsQuitOnThisSpace() {
-        return .terminateCancel
-      }
+    if isForSystem {
       model.finishTranscriptEdit()
       return .terminateNow
-    }
-    if sender.isHidden,
-      !model.finishTranscriptEdit() || model.hasDroppedCorrection || model.quitRisk != nil
-    {
-      quitsOnUnhide = true
-      sender.unhide(nil)
-      return .terminateCancel
-    }
-    // Nor does SwiftUI ask while the window is on another Space or has a file panel open. When it does
-    // ask, it doesn't come here. Before the question about a correction, which lets go of its text when
-    // the person quits anyway.
-    // A minimised window isn't visible, and a closed one was asked about.
-    if model.quitRisk != nil, let mainWindow, mainWindow.isVisible || mainWindow.isMiniaturized,
-      !model.confirmsQuitOnThisSpace()
-    {
-      return .terminateCancel
     }
     return model.finishTranscriptEditBeforeQuit() ? .terminateNow : .terminateCancel
   }
@@ -276,11 +234,5 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
   func applicationWillTerminate(_ notification: Notification) {
     isQuitting = true
     model.saveBeforeQuit()
-  }
-
-  func applicationDidUnhide(_ notification: Notification) {
-    guard quitsOnUnhide else { return }
-    quitsOnUnhide = false
-    NSApp.terminate(nil)
   }
 }

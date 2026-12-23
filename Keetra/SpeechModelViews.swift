@@ -33,29 +33,41 @@ struct PendingBanner: View {
     VStack(alignment: .leading, spacing: 8) {
       switch step {
       case .waitingForModel where modelStatus == .failed:
-        Text("Parakeet didn't download")
+        Text(step.title(modelStatus))
         Button("Try again", action: retry).buttonStyle(ControlButtonStyle(kind: .secondary))
       case .waitingForModel:
-        Text(
-          modelStatus.isDownloading
-            ? "Will transcribe once Parakeet finishes downloading"
-            : "Will transcribe once Parakeet is ready")
+        Text(step.title(modelStatus))
         SpeechModelProgress(status: modelStatus)
         Text(modelStatus.progressLabel).font(.mono.monospacedDigit())
       case .waitingForOtherCaptures:
-        Text("Will transcribe after your other captures")
+        Text(step.title(modelStatus))
       case .transcribing:
-        Text("Transcribing the whole recording…")
+        Text(step.title(modelStatus))
         ProgressView().progressViewStyle(.linear).tint(Color.pending)
           .accessibilityLabel("Transcribing")
       case .failed:
-        Text("The final transcript didn't finish. You can try again until you quit Keetra.")
+        Text("\(step.title(modelStatus)). You can try again until you quit Keetra.")
         Button("Transcribe again", action: retry)
           .buttonStyle(ControlButtonStyle(kind: .secondary))
       }
     }
     .font(.bodyText)
     .pendingCard()
+  }
+}
+
+extension CaptureModel.TranscriptStep {
+  func title(_ modelStatus: SpeechModel.Status) -> String {
+    switch self {
+    case .waitingForModel where modelStatus == .failed: "Parakeet didn't download"
+    case .waitingForModel:
+      modelStatus.isDownloading
+        ? "Will transcribe once Parakeet finishes downloading"
+        : "Will transcribe once Parakeet is ready"
+    case .waitingForOtherCaptures: "Will transcribe after your other captures"
+    case .transcribing: "Transcribing the whole recording…"
+    case .failed: "The final transcript didn't finish"
+    }
   }
 }
 

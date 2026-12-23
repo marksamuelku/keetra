@@ -94,7 +94,7 @@ struct CaptureStoreTests {
     #expect(listed.id == capture.id && listed.damagedFiles.isEmpty)
     #expect(listed.name == "Checkout bug" && listed.duration == 2)
     #expect(listed.startedAt == startedAt && listed.entries == capture.entries)
-    #expect(listed.rawTranscript == capture.entries)
+    #expect(listed.rawTranscript == (hasEntries ? capture.entries : nil))
     let markdown = try String(
       contentsOf: capture.folder.appending(path: "capture.md"), encoding: .utf8)
     #expect(markdown == listed.markdown() && markdown.hasPrefix("# Checkout bug\n"))
@@ -418,7 +418,7 @@ struct CaptureStoreTests {
     try Data("cut short".utf8).write(to: capture.folder.appending(path: "transcript.json"))
 
     let listed = try #require(try await store.captures().first)
-    #expect(listed.entries == [entry] && listed.rawTranscript.isEmpty)
+    #expect(listed.entries == [entry] && listed.rawTranscript == nil)
   }
 
   @Test func keepsTwoFilesWithTheSameName() async throws {
@@ -573,6 +573,19 @@ struct CaptureStoreTests {
 
     store.removeCopy(content, from: capture)
     #expect(try filesAdded(to: capture).isEmpty)
+  }
+
+  @Test func anExportLeavesOutTheUnsentNote() async throws {
+    let capture = try store.create(startedAt: startedAt)
+    try store.saveDraft("Not sent.", of: capture)
+    let directory = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+
+    try await store.export(capture, to: directory)
+
+    let exported = directory.appending(path: capture.id).path
+    #expect(try FileManager.default.contentsOfDirectory(atPath: exported) == ["capture.json"])
+    #expect(try await store.captures().first?.draft == "Not sent.")
   }
 
   @Test func anExportKeepsTheRulesOfASharedFolder() async throws {

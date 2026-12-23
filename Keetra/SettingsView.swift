@@ -3,12 +3,22 @@ import Sparkle
 import SwiftUI
 
 struct SettingsView: View {
+  enum Pane: String {
+    case general, hotkeys
+  }
+
+  /// In the user defaults, so that a notice can open Settings on the tab it is about.
+  static let paneKey = "settings.pane"
+
   let updater: SPUUpdater
+  @AppStorage(Self.paneKey) private var pane = Pane.general
 
   var body: some View {
-    TabView {
-      Tab("General", systemImage: "gearshape") { GeneralSettings(updater: updater) }
-      Tab("Hotkeys", systemImage: "keyboard") { HotkeySettings() }
+    TabView(selection: $pane) {
+      Tab("General", systemImage: "gearshape", value: Pane.general) {
+        GeneralSettings(updater: updater)
+      }
+      Tab("Hotkeys", systemImage: "keyboard", value: Pane.hotkeys) { HotkeySettings() }
     }
   }
 }

@@ -18,7 +18,7 @@ The sections below say what is planned; the ticket that builds a part moves it i
 
 | Part | Where | Owns |
 |---|---|---|
-| App | `Keetra/KeetraApp.swift`, `Keetra/MainView.swift` and the views it holds, `Keetra/FilePanel.swift`, `Keetra/QuitQuestion.swift`, `Keetra/AlertCancelButton.swift` | The entry point, the two-pane window, the file panels of Add files and Export folder, the question before a quit loses audio or text, and the Cancel button of the alerts that ask first |
+| App | `Keetra/KeetraApp.swift`, `Keetra/MainView.swift` and the views it holds, `Keetra/CopyButton.swift`, `Keetra/FilePanel.swift`, `Keetra/QuitQuestion.swift`, `Keetra/AlertCancelButton.swift` | The entry point, the two-pane window, the copy button it shares with the HUD, the file panels of Add files and Export folder, the question before a quit loses audio or text, and the Cancel button of the alerts that ask first |
 | Theme | `Keetra/Theme.swift`, `Keetra/Fonts/` | `DESIGN.md`'s colour and type tokens, button styles, and the bundled Geist Sans and Geist Mono, release 1.10.0 of `vercel/geist-font` (OFL) |
 | Capture model | `Keetra/CaptureModel.swift` | What the window shows: the recording's state, the list and the selection |
 | Notices | `Keetra/Notices.swift`, `Keetra/ProblemNotice.swift` | Which notice shows, which ones wait behind it and what dismissing removes, and the notice's text and buttons |
@@ -26,7 +26,7 @@ The sections below say what is planned; the ticket that builds a part moves it i
 | Search index | `Keetra/SearchIndex.swift` | The SQLite full-text index the list's search reads, and replacing it when it is damaged |
 | Entries | `Keetra/Entry.swift` | What a timeline entry is, and turning a capture into Markdown |
 | File drops | `Keetra/FileDropTarget.swift` | Files dropped anywhere on the window |
-| HUD | `Keetra/HUD.swift`, `Keetra/HUDPanel.swift`, `Keetra/HUDPosition.swift` | The line and its capsule, in a panel that never takes the focus and shows on every Space. A second panel beside it holds problems and the live text |
+| HUD | `Keetra/HUD.swift`, `Keetra/HUDFeedback.swift`, `Keetra/HUDPanel.swift`, `Keetra/HUDPosition.swift` | The line and its capsule, in a panel that never takes the focus and shows on every Space. A second panel beside it holds its messages and the live text. `HUDFeedback.swift` decides what the messages say |
 | Permissions | `Keetra/Permission.swift`, `Keetra/PermissionHelper.swift` | Reading the Microphone and Screen Recording permissions, opening their System Settings pages, and the panel the person drags Keetra from |
 | Hotkeys | `Keetra/GlobalHotkeys.swift`, `Keetra/Hotkey.swift` | Registering the global hotkeys through Carbon, changing and saving them, and finding clashes with other apps and the Mac's own shortcuts |
 | Settings | `Keetra/SettingsView.swift`, `Keetra/HotkeySettings.swift` | The Settings window: launch at login through `SMAppService`, whose state is read from the system and not stored, and the hotkey recorder |
@@ -53,6 +53,7 @@ time. The list is read from these folders; nothing else stores it.
 | `capture.md` | The same entries as Markdown, with paths relative to the folder. Written from `entries.json` and never read back (`docs/decisions/0003-entries-in-json.md`) |
 | `transcript.json` | The raw transcript: the final pass's entries, in the same format. Never changed after it is written |
 | `.transcript.json` | The whole timeline with the final transcript, from the start of its save until `entries.json` and `transcript.json` hold it |
+| `.note-draft.txt` | The note that wasn't added yet when Keetra quit. Not in an export |
 | `files/` | Copies of the files the person added |
 | `screenshots/` | Region screenshots, as PNG |
 
@@ -74,6 +75,8 @@ default keys isn't saved.
 
 The HUD's edge and its place along it are in the app's user defaults as `hud.position`, once the person
 has dragged it.
+
+The Settings tab that was open last is there as `settings.pane`. The notice about taken hotkeys sets it.
 
 Sparkle keeps its settings in the app's user defaults too: whether to check for updates, and when it
 last did. A Debug or QA build has its own bundle ID, and so its own defaults.
@@ -99,11 +102,13 @@ launch.
 **First launch.** `AppDelegate` starts the model's download and reads the captures, whichever window
 opens. Before SwiftUI opens the first window, `AppDelegate` looks for capture folders. When there are
 none, the captures folder isn't unreadable, and `welcomeCompleted` isn't set, only the Welcome window
-opens. The main window opens when it closes, and a recording goes on. Until then a quit that would lose
-a recording is asked about in the panel of `QuitQuestion.swift`, for a log out too. Quitting from the
-Welcome window doesn't complete it, because macOS can quit and reopen Keetra after a Screen Recording
-grant. Nor does closing the main window, which closes the Welcome window and quits, or a quit confirmed in
-the main window's dialog while Help has the Welcome window open.
+opens. The main window opens when it closes, and a recording goes on. Quitting while the Welcome window is
+open doesn't complete it, because macOS can quit and reopen Keetra after a Screen Recording grant.
+
+**Without a window.** Closing the main window leaves Keetra running
+(`docs/decisions/0021-running-without-a-window.md`). `CaptureModel` belongs to `AppDelegate` and holds the
+selection, the recording and the unsent notes, so the window that opens next shows the same. A click on the
+Dock icon and the HUD's Show open it. A launch always opens it, with the newest capture.
 
 **Recording.** Record starts the microphone, and creates the folder and `capture.json` once the first
 audio has arrived, so a quit before that leaves nothing. The microphone's buffers are converted to
@@ -127,6 +132,15 @@ deletes it once the captures are listed, unless a file lock shows that another c
 still copying. On a drive that refuses file locks, files are added without one, and a copy that was cut
 off stays. Then `capture.md` and, last, `entries.json` are written.
 
+**Unsent notes.** `CaptureModel` holds the text in the composer for each capture. A quit writes it to
+`.note-draft.txt` in the capture's folder, also when Finder renamed that folder since the last Stop.
+Adding the note deletes the file at once, and clearing the text deletes it at the next quit. Move to Trash
+writes it first, so Put Back in Finder returns the note too. A crash loses what was typed since the launch.
+
+**Silent microphone.** When a recording's first 10 seconds have no sound above -80 dB, a notice names the
+input. The first sound above that removes it. The input levels can't tell: they are 0 below -50 dB, and so
+in a quiet room too. A microphone that goes silent later isn't noticed.
+
 **Live text.** While recording, `Parakeet` reads `RecordedAudio` as it grows and FluidAudio
 transcribes it in 3-second chunks. It starts from the beginning, so speech from before the model was
 loaded isn't lost. Every update of the chunks is saved in `entries.json`.
@@ -140,7 +154,9 @@ beside it.
 **HUD.** The panel is as small as what it shows, and grows when the pointer enters it, so everything
 around it stays clickable. It tells a drag from a click before its buttons get the events: after 4 pt,
 the button under the pointer is let go without being pressed. It moves to the display that holds the
-pointer when another app comes to the front, on a hotkey, and when the displays change.
+pointer when another app comes to the front, on a hotkey, and when the displays change. `CaptureModel`
+remembers the capture that the last Stop ended until the HUD's offer to copy it is dismissed or has run
+out, or a recording starts.
 
 **Permissions.** Keetra reads a refused permission again each time it becomes active, and drops the
 notice once the permission is granted. The permission helper reads it every second while it is open,
@@ -153,7 +169,7 @@ person retries. The timeline with the transcript is written to `.transcript.json
 written, `.transcript.json` is deleted, and the samples are dropped. When `entries.json` is damaged,
 `.transcript.json` is still written, so a quit keeps the transcript and the notes. Without a model,
 or when the pass fails, the samples and the chunks stay until Keetra quits. While samples wait,
-closing the window or quitting asks first. The question also says when Stop couldn't save the live
+quitting asks first. The question also says when Stop couldn't save the live
 text.
 
 **Repairs.** The files of a capture that waits for its final pass are checked again when Keetra
@@ -189,7 +205,8 @@ When Keetra quits before the pass, the capture has no `transcript.json`, and its
 read-only.
 The open correction is held in `CaptureModel`, not in the view. It is saved when the person clicks
 elsewhere, opens another capture, starts another action, copies, exports or quits. When saving
-fails it stays open: quitting asks first, and closing the window brings it back. No other line can be
+fails it stays open: quitting asks first, and the window shows it again when it was closed meanwhile.
+Closing the window saves it too. No other line can be
 corrected until it is saved or cancelled. Its notice waits behind any other one. When it stops
 something the person asked for, such as a copy, an export, a quit or another correction, its notice comes to the
 front and the other one waits. When the list
@@ -221,12 +238,11 @@ the same question as a quit before a recording, or audio that waits for its tran
 person cancels, the update waits and is installed after the next quit, and Keetra opens again
 (`docs/decisions/0016-releases-follow-slashie.md`).
 
-**The quit question.** The main window asks through SwiftUI's own dialog. SwiftUI skips it while the
-window is on another Space, and there is none before a first launch's Welcome window has closed. Over the
-file panel of Add files or Export folder it can't open, so the window doesn't ask then. Each time, the
-app delegate asks the same in a panel, for a log out too unless Keetra is hidden. The file panels are AppKit's, not SwiftUI's `fileImporter`: that
-one closes when a recording starts or stops, and still counts as open. When nothing is at risk any more, both close unanswered: a quit the
-person asked for is cancelled, and a log out goes on.
+**The quit question.** The app delegate asks in a panel of its own, for a log out too. SwiftUI's own
+dialog belongs to a window, which can be closed, hidden, on another Space or under a file panel. When
+nothing is at risk any more, the panel closes unanswered: a quit the person asked for is cancelled, and a
+log out goes on. The file panels of Add files and Export folder are AppKit's, not SwiftUI's `fileImporter`:
+that one closes when a recording starts or stops, and still counts as open.
 
 **Search.** Every time the list changes, the index is brought in line with it: only the captures
 whose text changed are written. Typing runs a query on each change. SQLite checks the whole file when

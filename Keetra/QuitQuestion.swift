@@ -36,14 +36,12 @@ extension CaptureModel {
       + (hasUnsavedText ? ", and text that Keetra couldn't save can be lost." : ".")
   }
 
-  /// Asks in a panel of its own. Bringing the window's Space forward instead doesn't work for a quit
-  /// from outside Keetra, such as from the Dock: macOS can refuse it.
+  /// Asks on the Space the person is on, in a panel of its own. SwiftUI's dialog belongs to the main
+  /// window, which can be closed, hidden or on another Space.
   ///
-  /// Once nothing is lost any more, the question closes unanswered. Like the main window's dialog, that
-  /// lets a log out go on, and cancels a quit the person asked for.
-  func confirmsQuitOnThisSpace() -> Bool {
-    // Before the panel opens, because the quit's event is only current until another one arrives.
-    let isForSystem = NSApp.isQuittingForSystem
+  /// Once nothing is lost any more, the question closes unanswered. That lets a log out go on, and
+  /// cancels a quit the person asked for.
+  func confirmsQuit(isForSystem: Bool) -> Bool {
     let panel = QuitPanel(model: self)
     defer { panel.orderOut(nil) }
     panel.orderFrontRegardless()
@@ -65,6 +63,8 @@ private final class QuitPanel: NSPanel {
     titlebarAppearsTransparent = true
     isFloatingPanel = true
     hidesOnDeactivate = false
+    // Or a quit from the Dock would wait for a panel nobody sees while Keetra is hidden.
+    canHide = false
     collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
     let content = NSHostingView(rootView: QuitQuestion(model: model))
     // Or the hidden title bar adds its height.
