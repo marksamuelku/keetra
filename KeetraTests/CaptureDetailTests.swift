@@ -171,7 +171,7 @@ struct CaptureDetailTests {
     defer { window.close() }
     if isOpenBefore {
       try await Task.sleep(for: .milliseconds(300))
-      model.search("needle")
+      model.search.find("needle")
     }
 
     // The line at the top. Before the scroll, the header is there and takes no click. A slow Mac draws
@@ -193,7 +193,7 @@ struct CaptureDetailTests {
     defer { window.close() }
     try await Task.sleep(for: .milliseconds(300))
 
-    model.search("needle zebra")
+    await model.search.answer(to: "needle zebra")
 
     // The header stays at the top, and takes no click.
     for _ in 0..<50 {
@@ -214,7 +214,7 @@ struct CaptureDetailTests {
       store: store, speech: SpeechModel(recognizer: FakeRecognizer(), idleTime: .seconds(60)),
       microphone: SystemMicrophone(), firstAudioLimit: .seconds(1))
     await model.load()
-    model.search(query)
+    await model.search.answer(to: query)
     let capture = try #require(model.captures.first)
     let window = NSWindow(
       contentRect: NSRect(x: 0, y: 0, width: 600, height: 300), styleMask: [.titled],

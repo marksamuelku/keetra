@@ -1216,16 +1216,18 @@ struct CaptureModelTests {
 
   @Test func searchFindsACorrectedLineOnlyByItsNewText() async throws {
     let (model, capture) = try await modelWithTranscript()
-    model.search("final")
+    await model.search.answer(to: "final")
     #expect(model.listedCaptures.map(\.id) == [capture.id])
 
     correct(capture, in: model)
     #expect(model.finishTranscriptEdit())
+    await model.search.settle()
     #expect(model.hasNoMatches)
-    model.search("fixed")
+    await model.search.answer(to: "fixed")
     #expect(model.listedCaptures.map(\.id) == [capture.id])
 
     model.restoreRawText(at: 1, in: try #require(model.captures.first))
+    await model.search.settle()
     #expect(model.hasNoMatches)
   }
 
@@ -1989,7 +1991,7 @@ struct CaptureModelTests {
 
     #expect(model.renaming == nil && model.selectedCapture?.excerpt.heading == "Checkout bug")
     #expect(model.markdown(of: capture)?.hasPrefix("# Checkout bug\n") == true)
-    model.search("checkout")
+    await model.search.answer(to: "checkout")
     #expect(model.listedCaptures.map(\.id) == [capture.id])
     #expect(try await store.captures().map(\.name) == ["Checkout bug"])
 
@@ -2164,11 +2166,12 @@ struct CaptureModelTests {
     let model = try await modelWithOpenCapture()
     let capture = try #require(model.selectedCapture)
     #expect(model.addNote("needle"))
-    model.search("needle")
+    await model.search.answer(to: "needle")
     try #require(model.listedCaptures.count == 1)
 
     let trashed = try #require(await model.moveToTrash(capture.id))
     defer { try? FileManager.default.removeItem(at: trashed) }
+    await model.search.settle()
 
     #expect(try contents(of: trashed) == ["capture.json", "capture.md", "entries.json"])
     #expect(try contents(of: store.root).isEmpty)
@@ -2346,25 +2349,27 @@ struct CaptureModelTests {
   @Test func aNewNoteCanBeFoundAtOnceAndClearingShowsEveryCapture() async throws {
     let other = try store.create(startedAt: .now)
     let model = try await modelWithOpenCapture()
-    model.search("lunch")
+    await model.search.answer(to: "lunch")
     #expect(model.listedCaptures.isEmpty)
 
     #expect(model.addNote("Lunch at noon"))
+    await model.search.settle()
 
     #expect(model.listedCaptures.map(\.id) == [model.selection])
-    model.search("")
+    await model.search.answer(to: "")
     #expect(Set(model.listedCaptures.map(\.id)) == [other.id, model.selection])
   }
 
   @Test func aSearchWithoutCapturesHasNoMatchesOnceTheListIsRead() async {
     let model = model(FakeRecognizer())
-    model.search("lunch")
+    await model.search.answer(to: "lunch")
     #expect(!model.hasNoMatches)
 
     await model.load()
+    await model.search.settle()
 
     #expect(model.hasNoMatches)
-    model.search("")
+    await model.search.answer(to: "")
     #expect(!model.hasNoMatches)
   }
 
@@ -2375,25 +2380,26 @@ struct CaptureModelTests {
     let model = model(FakeRecognizer())
     await model.load()
 
-    model.search("lunch")
+    await model.search.answer(to: "lunch")
 
-    #expect(try model.matches?.get() == [])
+    #expect(model.search.matches?.ids == [])
     #expect(!model.hasNoMatches)
   }
 
   @Test func aRecordingIsFoundAfterStopByItsFinalTranscript() async throws {
     let model = model(FakeRecognizer(), microphone: FakeMicrophone())
     await model.load()
-    model.search("final")
+    await model.search.answer(to: "final")
     let recording = Task { await model.record() }
     while model.recordingCapture?.entries != [live] { try await Task.sleep(for: .milliseconds(5)) }
     #expect(model.listedCaptures.isEmpty)
 
     await model.stop()
     await recording.value
+    await model.search.settle()
 
     #expect(model.listedCaptures.map(\.entries) == [[final]])
-    model.search("live")
+    await model.search.answer(to: "live")
     #expect(model.listedCaptures.isEmpty)
   }
 
@@ -2432,16 +2438,16 @@ struct CaptureModelTests {
     await model.load()
     await model.record()
 
-    model.search("lunch")
+    await model.search.answer(to: "lunch")
 
-    #expect(throws: SearchIndex.SQLiteError.self) { try model.matches?.get() }
+    #expect(model.search.trouble == .notWorking && model.search.matches == nil)
     #expect(model.listedCaptures.count == 1)
     #expect(model.problem == .permissionRefused(.microphone))
 
     try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: parent)
-    model.search("lunch a")
+    await model.search.answer(to: "lunch a")
 
-    #expect(try model.matches?.get() == [])
+    #expect(model.search.matches?.ids == [] && model.search.trouble == nil)
     #expect(model.problem == .permissionRefused(.microphone))
   }
 

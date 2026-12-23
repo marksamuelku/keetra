@@ -16,7 +16,7 @@ struct CaptureCommandsTests {
     damaged.damagedFiles = [.entries]
     #expect(model.canRename(found) && model.canRename(leftOut) && !model.canRename(damaged))
 
-    model.search(try #require(found.name))
+    await model.search.answer(to: try #require(found.name))
 
     #expect(model.canRename(found) && !model.canRename(leftOut))
   }

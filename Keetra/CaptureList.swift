@@ -13,10 +13,10 @@ struct CaptureList: View {
       }
       .padding(.horizontal, 20)
       .padding(.vertical, 14)
-      SearchField(text: Binding(get: { model.query }, set: { model.search($0) }))
+      SearchField(text: Binding(get: { model.search.query }, set: { model.search.find($0) }))
         .padding([.horizontal, .bottom], 16)
-      if case .failure = model.matches {
-        SearchFailure().padding([.horizontal, .bottom], 16)
+      if let trouble = model.search.trouble {
+        SearchNotice(trouble: trouble).padding([.horizontal, .bottom], 16)
       }
       ScrollViewReader { list(scroll: $0) }
       if !model.isRecording || !model.speech.status.isUsable {
@@ -36,7 +36,8 @@ struct CaptureList: View {
     // With the recording, whatever the search finds.
     let days = CaptureDay.grouping(
       model.listedCaptures + (model.recordingCapture.map { [$0] } ?? []))
-    let words = SearchWords(model.query)
+    // The query that chose these rows, or their previews would change before the rows do.
+    let words = SearchWords(model.search.matches?.query ?? model.search.query)
     return List(selection: $model.selectedRow) {
       ForEach(days) { day in
         // Not a section's header: that one floats, with a line under it.
@@ -72,8 +73,8 @@ struct CaptureList: View {
           }
         }
       }
-      if model.hasNoMatches {
-        Text("No captures match “\(model.query)”")
+      if model.hasNoMatches, let query = model.search.matches?.query {
+        Text("No captures match “\(query)”")
           .font(.bodySmall)
           .foregroundStyle(Color.onSurfaceMuted)
           .selectionDisabled()
@@ -84,7 +85,7 @@ struct CaptureList: View {
     .environment(\.defaultMinListRowHeight, 0)
     .scrollContentBackground(.hidden)
     // The list keeps a small scroll offset when its rows get fewer, and then hides the first ones.
-    .onChange(of: model.query) {
+    .onChange(of: model.search.matches?.query) {
       if let day = days.first {
         scroll.scrollTo(day.id, anchor: .top)
       } else {
@@ -171,19 +172,37 @@ private struct SearchField: View {
   }
 }
 
-private struct SearchFailure: View {
+private struct SearchNotice: View {
+  let trouble: CaptureSearch.Trouble
+
   var body: some View {
     HStack(alignment: .top, spacing: 8) {
-      Image(systemName: "exclamationmark.triangle").accessibilityHidden(true)
-      VStack(alignment: .leading, spacing: 4) {
-        Text("Search isn't working").font(.titleText)
-        Text("Check that your disk has free space, then search again.")
+      switch trouble {
+      case .tryingAgain:
+        ProgressView().controlSize(.small).accessibilityHidden(true)
+        Text("Search is busy. Trying again…")
           .font(.bodySmall)
           .foregroundStyle(Color.onSurfaceMuted)
+      case .busy:
+        failure(
+          "Search is busy",
+          advice: "Another copy of Keetra may be using it. Quit that copy, then search again.")
+      case .notWorking:
+        failure(
+          "Search isn't working",
+          advice: "Check that your disk has free space, then search again.")
       }
     }
     // The list below gives up its height first. Otherwise a small window cuts this text off.
     .fixedSize(horizontal: false, vertical: true)
+  }
+
+  @ViewBuilder private func failure(_ title: String, advice: String) -> some View {
+    Image(systemName: "exclamationmark.triangle").accessibilityHidden(true)
+    VStack(alignment: .leading, spacing: 4) {
+      Text(title).font(.titleText)
+      Text(advice).font(.bodySmall).foregroundStyle(Color.onSurfaceMuted)
+    }
   }
 }
 

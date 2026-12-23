@@ -116,12 +116,9 @@ final class CaptureModel {
   }
   var hasDroppedCorrection: Bool { notices.hasDroppedCorrection }
   private(set) var captures: [Capture] = [] {
-    didSet { indexCaptures() }
+    didSet { search.update(captures) }
   }
-  private(set) var query = ""
-  /// Nil while nothing is searched. A failure isn't a `Problem`, because another notice would hide it
-  /// and the list would look like the result.
-  private(set) var matches: Result<Set<Capture.ID>, any Error>?
+  let search: CaptureSearch
   /// Outlives the notice, so a dismissed one doesn't make the captures look gone.
   private(set) var isListUnreadable = false
   /// The newest level is last.
@@ -176,7 +173,6 @@ final class CaptureModel {
   private(set) var waitingForTrash: Set<Capture.ID> = []
   private var current: (capture: Capture, recorder: any Recording, place: CaptureStore.Place)?
   private let store: CaptureStore
-  private let index: SearchIndex
   private let microphone: any Microphone
   private let firstAudioLimit: Duration
   private let logger = Logger(subsystem: "dev.marksamuelku.Keetra", category: "recording")
@@ -187,19 +183,21 @@ final class CaptureModel {
   ) {
     self.store = store
     self.speech = speech
-    index = SearchIndex(
+    search = CaptureSearch(
       file: store.root.deletingLastPathComponent().appending(path: "Search.sqlite"))
     self.microphone = microphone
     self.firstAudioLimit = firstAudioLimit
   }
 
   var listedCaptures: [Capture] {
-    guard case .success(let ids) = matches else { return captures }
-    return captures.filter { ids.contains($0.id) }
+    captures.filter { !isOutsideSearch($0) }
   }
   /// False while the captures aren't read, when nobody can say that none match.
   var hasNoMatches: Bool {
-    matches != nil && listedCaptures.isEmpty && phase != .loading && !isListUnreadable
+    search.matches != nil && listedCaptures.isEmpty && phase != .loading && !isListUnreadable
+  }
+  func isOutsideSearch(_ capture: Capture) -> Bool {
+    search.matches.map { !$0.ids.contains(capture.id) } ?? false
   }
   /// The capture that the last Stop ended, until the person dismisses it or records again. Nil once its
   /// folder is gone.
@@ -506,11 +504,6 @@ final class CaptureModel {
     if case .permissionRefused(let permission) = notices.latest, isGranted(permission) {
       notices.latest = nil
     }
-  }
-
-  func search(_ text: String) {
-    query = text
-    findMatches()
   }
 
   /// Returns false when the note couldn't be saved, so the person's text isn't cleared.
@@ -1110,28 +1103,6 @@ final class CaptureModel {
       logger.error("Recording was interrupted: \(error)")
       problem = .recordingInterrupted
       await stop()
-    }
-  }
-
-  private func indexCaptures() {
-    do {
-      try index.update(captures)
-    } catch {
-      // Searching now would fail the same way, after another wait for a locked file. The next search
-      // tries again.
-      logger.error("Couldn't update the search index: \(error)")
-      if matches != nil { matches = .failure(error) }
-      return
-    }
-    findMatches()
-  }
-
-  private func findMatches() {
-    do {
-      matches = try index.search(query).map { .success($0) }
-    } catch {
-      logger.error("Couldn't search: \(error)")
-      matches = .failure(error)
     }
   }
 

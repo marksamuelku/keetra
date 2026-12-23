@@ -8,7 +8,8 @@ struct CaptureDetail: View {
   let isNarrow: Bool
 
   var body: some View {
-    let words = SearchWords(model.query)
+    let words = SearchWords(model.search.query)
+    let foundWords = model.search.matches.map { SearchWords($0.query) }
     ScrollViewReader { proxy in
       ScrollView {
         VStack(alignment: .leading, spacing: 0) {
@@ -32,10 +33,10 @@ struct CaptureDetail: View {
         // stays in view.
         proxy.scrollTo("timeline", anchor: .bottom)
       }
-      // Also when the words change: the open capture can be the one that the search finds.
-      .onChange(of: words, initial: true) {
-        guard !isRecording, case .success(let found) = model.matches, found.contains(capture.id),
-          let match = capture.bestMatch(for: words)
+      // Also when another search ends: the open capture can be the one that it finds.
+      .onChange(of: foundWords, initial: true) {
+        guard !isRecording, let foundWords, !model.isOutsideSearch(capture),
+          let match = capture.bestMatch(for: foundWords)
         else { return }
         // In the next update, because a capture that has just opened has no layout yet.
         DispatchQueue.main.async {

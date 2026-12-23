@@ -4,14 +4,20 @@ import os
 
 /// The full-text index behind the list's search. The capture folders stay the source of truth: the
 /// file can be deleted at any time, and a damaged one is replaced and filled again.
-@MainActor
-final class SearchIndex {
+actor SearchIndex {
   struct SQLiteError: Error {
     let code: Int32
     let message: String
+
+    /// Another copy of Keetra has locked the file.
+    var isBusy: Bool { code & 0xff == SQLITE_BUSY }
   }
 
   private static let logger = Logger(subsystem: "dev.marksamuelku.Keetra", category: "search")
+
+  /// Its own thread, because waiting for a lock would hold up one that Swift's other tasks share.
+  private let queue = DispatchSerialQueue(label: "dev.marksamuelku.Keetra.search")
+  nonisolated var unownedExecutor: UnownedSerialExecutor { queue.asUnownedSerialExecutor() }
 
   private let file: URL
   private var database: OpaquePointer?
@@ -46,7 +52,7 @@ final class SearchIndex {
   /// The captures that hold every word of the text, each one whole or as the start of a longer word.
   /// Nil for a text without words.
   func search(_ text: String) throws -> Set<Capture.ID>? {
-    let words = Self.searchable(text).split(whereSeparator: \.isWhitespace)
+    let words = Self.words(in: text)
     guard !words.isEmpty else { return nil }
     // Quoted, so the person's text is never read as FTS5 syntax.
     // Literal, because Swift takes a quotation mark and a joiner after it for one Character.
@@ -61,6 +67,13 @@ final class SearchIndex {
       while try step(statement) { ids.insert(try column(0, of: statement)) }
       return ids
     }
+  }
+
+  /// Whether `search` looks for anything.
+  static func hasWords(_ text: String) -> Bool { !words(in: text).isEmpty }
+
+  private static func words(in text: String) -> [Substring] {
+    searchable(text).split(whereSeparator: \.isWhitespace)
   }
 
   /// Composed, because the path API splits characters such as "ガ" into parts, and FTS5 takes the two
@@ -81,7 +94,7 @@ final class SearchIndex {
   private func repairingOnce<T>(_ body: () throws -> T) throws -> T {
     do {
       return try inStep(body)
-    } catch let error as SQLiteError where error.code & 0xff != SQLITE_BUSY {
+    } catch let error as SQLiteError where !error.isBusy {
       // SQLITE_IOERR_VNODE and SQLITE_READONLY_DBMOVED, which Swift doesn't import: the open file is no
       // longer at its path.
       if ![SQLITE_IOERR | (27 << 8), SQLITE_READONLY | (4 << 8)].contains(error.code) {
