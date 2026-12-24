@@ -241,8 +241,9 @@ Both show "Paper stack": a voice note with three level bars, on top of another p
     characters of the heading. A hotkey that can't act says why, such as "Start recording to star a
     moment".
   - Copy latest capture names the capture too: "Copied “Checkout bug”". While something is missing it says
-    "Copied the text so far" or "Copied what's ready", as the copy button would. When it can't copy, it
-    beeps and says why, such as "Stop the recording to copy it".
+    "Copied the text so far" or "Copied what's ready", as the copy button would. Its symbol is the check
+    mark that the copy button's “Copied” has. When it can't copy, it beeps and says why, such as "Stop the
+    recording to copy it".
   - A message about what happened takes the place of the one after Stop, which then comes back.
   - The microphone starting: a spinner and "Starting the microphone…".
   - After Stop: a spinner and the pending banner's text, with the copy button once there is text. Then a

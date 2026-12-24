@@ -258,7 +258,7 @@ private struct FeedbackLine: View {
       case .recording: Circle().fill(Color.recording).frame(width: 10, height: 10)
       case .starred: Image(systemName: "star.fill").foregroundStyle(Color.accent)
       case .screenshot: Image(systemName: "camera.viewfinder")
-      case .copied, .copiedTextSoFar, .copiedWhatIsReady: Image(systemName: "doc.on.doc")
+      case .copied, .copiedTextSoFar, .copiedWhatIsReady: Image(systemName: "checkmark")
       case .refused: Image(systemName: "info.circle")
       }
     } buttons: {
