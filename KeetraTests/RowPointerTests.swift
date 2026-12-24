@@ -13,12 +13,12 @@ final class RowPointerTests {
   private let scrollView: NSScrollView
   private var pressedRow: Capture.ID?
 
-  init() async throws {
+  init(captures count: Int = 300) async throws {
     let store = CaptureStore(
       root: .temporaryDirectory.appending(path: "\(UUID().uuidString)/Captures"))
     // Noon, so the captures are all on the same day.
     let noon = Calendar.current.startOfDay(for: .now) - 12 * 3600
-    for index in 0..<300 {
+    for index in 0..<count {
       _ = try store.saveTranscript(
         [Entry(time: 1, content: .transcript(text: index == 40 ? "A needle." : "Hello."))],
         to: store.create(startedAt: noon - TimeInterval(index)))
@@ -39,7 +39,7 @@ final class RowPointerTests {
     for _ in 0..<200 where found == nil {
       try await Task.sleep(for: .milliseconds(10))
       if let view = content.first(RowPointerView.self),
-        let table = content.first(NSTableView.self), table.numberOfRows == 301,
+        let table = content.first(NSTableView.self), table.numberOfRows == count + 1,
         let scrollView = table.enclosingScrollView
       {
         found = (view, scrollView)
@@ -87,6 +87,23 @@ final class RowPointerTests {
     #expect(model.listedCaptures.count == 1)
   }
 
+  /// Three rows are shorter than the pane, and the table then keeps its own height.
+  @Test(arguments: [300, 3])
+  func theFillFollowsWhenARowAboveThePointerGetsTaller(captures count: Int) async throws {
+    let list = try await RowPointerTests(captures: count)
+    let (first, second) = (list.captures[0], list.captures[1])
+    let edge = try list.table.rect(ofRow: 2).minY
+    // In the second capture, where the first one ends once it has a preview.
+    try list.move(to: NSPoint(x: 100, y: edge + 4))
+    #expect(list.view.pointer.row == second)
+
+    list.model.selection = first
+    #expect(list.model.addNote("A note."))
+
+    try await wait { try list.table.rect(ofRow: 2).minY > edge + 4 }
+    try await wait { list.view.pointer.row == first }
+  }
+
   @Test func aPressIsOnTheRowUntilTheRelease() async throws {
     try move(toRow: 2)
     // In a key window, the table keeps the run loop to itself until the release.
@@ -111,9 +128,9 @@ final class RowPointerTests {
     if view.pointer.isPressed { pressedRow = view.pointer.row }
   }
 
-  private func wait(until condition: () -> Bool) async throws {
-    for _ in 0..<200 where !condition() { try await Task.sleep(for: .milliseconds(10)) }
-    #expect(condition())
+  private func wait(until condition: () throws -> Bool) async throws {
+    for _ in 0..<200 where try !condition() { try await Task.sleep(for: .milliseconds(10)) }
+    #expect(try condition())
   }
 
   /// In the order of the list.
@@ -123,6 +140,10 @@ final class RowPointerTests {
 
   private var table: NSTableView {
     get throws { try #require(scrollView.documentView as? NSTableView) }
+  }
+
+  private func move(to point: NSPoint) throws {
+    view.mouseMoved(with: try event(.mouseMoved, at: table.convert(point, to: nil)))
   }
 
   private func move(toRow row: Int) throws {

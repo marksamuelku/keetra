@@ -39,6 +39,10 @@ final class RowPointerView: NSView {
       NSTrackingArea(
         rect: .zero, options: [.mouseEnteredAndExited, .mouseMoved, .activeAlways, .inVisibleRect],
         owner: self))
+    // Any row's, because the table keeps its own frame when a row gets taller in a list that is shorter
+    // than its pane.
+    NotificationCenter.default.addObserver(
+      self, selector: #selector(viewMoved), name: NSView.frameDidChangeNotification, object: nil)
   }
 
   @available(*, unavailable) required init?(coder: NSCoder) { nil }
@@ -81,6 +85,10 @@ final class RowPointerView: NSView {
     case .leftMouseUp: pointer.isPressed = false
     default: break
     }
+  }
+
+  @objc private func viewMoved(_ notification: Notification) {
+    if let row = notification.object as? NSTableRowView, row.superview === table { findRow() }
   }
 
   @objc fileprivate func findRow() {
