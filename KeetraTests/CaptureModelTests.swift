@@ -2308,6 +2308,263 @@ struct CaptureModelTests {
     #expect(try String(contentsOf: draft, encoding: .utf8) == "Typed meanwhile.")
   }
 
+  @Test func aNewCaptureKeepsWhatIsAddedInOrderWithoutARecording() async throws {
+    let model = model(FakeRecognizer(), microphone: FakeMicrophone(isAllowed: false))
+    await model.load()
+    let file = URL.temporaryDirectory.appending(path: "\(UUID().uuidString).txt")
+    try Data("one".utf8).write(to: file)
+
+    model.startNewCapture()
+    await model.addFiles([file])
+    let id = try #require(model.selection)
+    #expect(model.capture(id)?.excerpt.heading == "Untitled capture")
+    #expect(model.addNote("It fails.") && model.addNote("Only on Safari."))
+
+    let capture = try #require(model.capture(id))
+    #expect(!capture.hasRecording && model.transcriptStep(of: capture) == nil)
+    let markdown = try #require(model.markdown(of: capture))
+    #expect(
+      markdown.split(separator: "\n\n", maxSplits: 1).last == """
+        File: `\(capture.folder.path)/files/\(file.lastPathComponent)`
+
+        Typed note:
+
+        It fails.
+
+        Typed note:
+
+        Only on Safari.
+
+        """)
+    let relaunched = try #require(try await store.captures().first)
+    #expect(!relaunched.hasRecording && relaunched.entries == capture.entries)
+  }
+
+  enum Leaving: CaseIterable { case openAnother, record, closeTheWindow, quit }
+
+  @Test(arguments: Leaving.allCases, ["", " \n", "Unsent"])
+  func aNewCaptureThatNothingWasPutIntoLeavesNothingBehind(how: Leaving, draft: String)
+    async throws
+  {
+    let other = try store.create(startedAt: .now.addingTimeInterval(-60))
+    let model = model(FakeRecognizer(), microphone: FakeMicrophone())
+    await model.load()
+    model.startNewCapture()
+    let new = try #require(model.selection)
+    #expect(new != other.id && model.captures.count == 2)
+    model.drafts[new] = draft
+
+    switch how {
+    case .openAnother: model.selection = other.id
+    case .record: try await recordCapture(with: model)
+    case .closeTheWindow: model.discardEmptyCaptures()
+    case .quit: model.saveBeforeQuit()
+    }
+
+    let isKept = draft == "Unsent"
+    #expect((model.capture(new) != nil) == isKept)
+    #expect(try contents(of: store.root).contains(new) == isKept)
+    #expect(isKept || model.selection != new)
+    #expect(model.capture(other.id) != nil)
+  }
+
+  @Test func aNameKeepsANewCapture() async throws {
+    let other = try store.create(startedAt: .now.addingTimeInterval(-60))
+    let model = model(FakeRecognizer())
+    await model.load()
+    model.startNewCapture()
+    let new = try #require(model.selectedCapture)
+    model.startRename(of: new)
+    model.nameDraft = "Checkout bug"
+
+    // The click that opens the other one ends the name field only after that.
+    model.selection = other.id
+    model.finishRename()
+
+    #expect(model.capture(new.id)?.name == "Checkout bug")
+  }
+
+  @Test func aNewCaptureWhoseFirstFileIsStillBeingCopiedIsKept() async throws {
+    let other = try store.create(startedAt: .now.addingTimeInterval(-60))
+    let model = model(FakeRecognizer())
+    await model.load()
+    model.startNewCapture()
+    let new = try #require(model.selection)
+    let file = URL.temporaryDirectory.appending(path: "\(UUID().uuidString).txt")
+    try Data("one".utf8).write(to: file)
+    let adding = Task { await model.addFiles([file]) }
+    while !model.isAddingFiles(to: new) { await Task.yield() }
+
+    model.selection = other.id
+    await adding.value
+
+    #expect(model.capture(new)?.entries.count == 1)
+  }
+
+  @Test(arguments: [true, false])
+  func anUntouchedNewCaptureGoesOnceItsNameFieldCloses(isCancelled: Bool) async throws {
+    let other = try store.create(startedAt: .now.addingTimeInterval(-60))
+    let model = model(FakeRecognizer())
+    await model.load()
+    model.startNewCapture()
+    let new = try #require(model.selectedCapture)
+    model.startRename(of: new)
+
+    model.selection = other.id
+    if isCancelled { model.cancelRename() } else { model.finishRename() }
+
+    #expect(model.captures.map(\.id) == [other.id])
+    #expect(!FileManager.default.fileExists(atPath: new.folder.path))
+  }
+
+  enum Place: CaseIterable { case open, left, inAClosedWindow }
+
+  @Test(arguments: Place.allCases)
+  func aNewCaptureWhoseOnlyFileFailsGoesUnlessItIsOpen(place: Place) async throws {
+    let other = try store.create(startedAt: .now.addingTimeInterval(-60))
+    let model = model(FakeRecognizer())
+    await model.load()
+    model.startNewCapture()
+    let new = try #require(model.selectedCapture)
+    let adding = Task {
+      await model.addFiles((0..<500).map { URL(filePath: "/missing-\($0).txt") })
+    }
+    while !model.isAddingFiles(to: new.id) { await Task.yield() }
+
+    switch place {
+    case .open: break
+    case .left: model.selection = other.id
+    case .inAClosedWindow:
+      model.isWindowClosed = true
+      model.discardEmptyCaptures()
+    }
+    #expect(model.capture(new.id) != nil)
+    await adding.value
+
+    #expect((model.capture(new.id) != nil) == (place == .open))
+    #expect(FileManager.default.fileExists(atPath: new.folder.path) == (place == .open))
+  }
+
+  @Test func anUntouchedCaptureOfAnotherCopyOfKeetraIsLeftAlone() async throws {
+    let other = try store.create(startedAt: .now.addingTimeInterval(-60))
+    let first = model(FakeRecognizer())
+    await first.load()
+    first.startNewCapture()
+    let new = try #require(first.selectedCapture)
+    let second = model(FakeRecognizer())
+    await second.load()
+    #expect(second.selection == new.id)
+
+    second.startNewCapture()
+    #expect(second.captures.count == 2)
+    second.selection = other.id
+    second.saveBeforeQuit()
+
+    #expect(second.capture(new.id) != nil)
+    #expect(first.addNote("a"))
+  }
+
+  @Test func anUntouchedNewCaptureThatWasDeletedInFinderIsNotUsedAgain() async throws {
+    let model = model(FakeRecognizer())
+    await model.load()
+    model.startNewCapture()
+    let deleted = try #require(model.selectedCapture)
+    try FileManager.default.removeItem(at: deleted.folder)
+
+    model.startNewCapture()
+
+    #expect(model.capture(deleted.id) == nil && model.captures.count == 1)
+    #expect(model.addNote("a"))
+  }
+
+  @Test(arguments: [true, false])
+  func aNewCaptureReadsAnUnreadableListAgain(isReadableAgain: Bool) async throws {
+    let older = try store.create(startedAt: .now.addingTimeInterval(-60))
+    // Can be written to, but not listed.
+    try FileManager.default.setAttributes([.posixPermissions: 0o300], ofItemAtPath: store.root.path)
+    defer { try? setWritable(true, store.root) }
+    let model = model(FakeRecognizer())
+    await model.load()
+    #expect(model.isListUnreadable)
+    if isReadableAgain { try setWritable(true, store.root) }
+
+    model.startNewCapture()
+    while model.phase != .idle { try await Task.sleep(for: .milliseconds(5)) }
+
+    #expect((model.capture(older.id) != nil) == isReadableAgain)
+    #expect(model.selectedCapture?.hasRecording == false && model.isNoteFieldWanted)
+    #expect(model.problem == (isReadableAgain ? nil : .cannotReadCaptures))
+  }
+
+  @Test func noNewCaptureIsMadeBehindWhatCoversTheWindow() async throws {
+    let capture = try store.create(startedAt: .now)
+    let model = model(FakeRecognizer())
+    await model.load()
+
+    model.openScreenshot = ScreenshotViewer.Opening(capture: capture.id, index: 0)
+    model.startNewCapture()
+    #expect(model.captures.count == 1)
+
+    model.openScreenshot = nil
+    model.isFilePanelOpen = true
+    model.startNewCapture()
+    #expect(model.captures.count == 1)
+
+    model.isFilePanelOpen = false
+    model.startNewCapture()
+    #expect(model.captures.count == 2)
+  }
+
+  @Test func anUntouchedNewCaptureIsUsedAgain() async throws {
+    let model = model(FakeRecognizer())
+    await model.load()
+    model.startNewCapture()
+    let first = try #require(model.selection)
+    model.isNoteFieldWanted = false
+
+    model.startNewCapture()
+    #expect(model.selection == first && model.captures.count == 1 && model.isNoteFieldWanted)
+
+    model.startRename(of: try #require(model.selectedCapture))
+    model.startNewCapture()
+    #expect(model.selection == first && model.captures.count == 1 && model.renaming == nil)
+
+    #expect(model.addNote("a"))
+    model.startNewCapture()
+    #expect(model.selection != first && model.captures.count == 2)
+  }
+
+  @Test func noNewCaptureIsMadeDuringARecording() async throws {
+    let (answers, answer) = AsyncStream<Bool>.makeStream()
+    let model = model(FakeRecognizer(), microphone: FakeMicrophone(answers: answers))
+    await model.load()
+    let recording = Task { await model.record() }
+    while model.phase != .starting { try await Task.sleep(for: .milliseconds(5)) }
+    model.startNewCapture()
+    #expect(model.captures.isEmpty)
+
+    answer.yield(true)
+    while !model.isRecording { try await Task.sleep(for: .milliseconds(5)) }
+    model.startNewCapture()
+    #expect(model.captures.isEmpty && model.selection == nil)
+    #expect(await !model.takeScreenshotInNewCapture())
+
+    await model.stop()
+    await recording.value
+  }
+
+  @Test func aNewCaptureThatCannotBeMadeIsReported() async throws {
+    let model = model(FakeRecognizer())
+    await model.load()
+    try setWritable(false, store.root)
+    defer { try? setWritable(true, store.root) }
+
+    model.startNewCapture()
+
+    #expect(model.problem == .cannotMakeCapture)
+    #expect(model.selection == nil && model.captures.isEmpty && !model.isNoteFieldWanted)
+  }
+
   private let final = Entry(time: 1, content: .transcript(text: "Final."))
   private let live = Entry(time: 0, content: .transcript(text: "live"))
   private let corrected = Entry(time: 1, content: .transcript(text: "Fixed."))

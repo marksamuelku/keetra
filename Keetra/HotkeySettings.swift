@@ -211,7 +211,9 @@ extension Hotkey {
   var name: String {
     switch self {
     case .record: "Start or stop recording"
+    case .copyLatest: "Copy latest capture"
     case .screenshot: "Take a screenshot"
+    case .screenshotInNewCapture: "Screenshot in a new capture"
     case .star: "Star this moment"
     }
   }

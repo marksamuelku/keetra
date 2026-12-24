@@ -49,8 +49,7 @@ struct CopyButton: View {
 
   func copy() {
     guard let markdown = model.markdown(of: capture) else { return }
-    NSPasteboard.general.clearContents()
-    guard NSPasteboard.general.setString(markdown, forType: .string) else {
+    guard NSPasteboard.general.take(markdown) else {
       NSSound.beep()
       return
     }

@@ -168,8 +168,11 @@ struct HUDMessages: View {
     VStack(spacing: 8) {
       if !state.isDragging {
         if let problem = state.model.problem { ProblemLine(problem: problem, state: state) }
-        if let feedback = state.model.feedback { FeedbackLine(feedback: feedback) }
-        if let status = state.model.hudStatus { StatusLine(status: status, state: state) }
+        if let feedback = state.model.feedback {
+          FeedbackLine(feedback: feedback)
+        } else if let status = state.model.hudStatus {
+          StatusLine(status: status, state: state)
+        }
         if state.isOpen, let latestText {
           Text(latestText)
             .font(.bodySmall)
@@ -260,6 +263,7 @@ private struct FeedbackLine: View {
       case .recording: Circle().fill(Color.recording).frame(width: 10, height: 10)
       case .starred: Image(systemName: "star.fill").foregroundStyle(Color.accent)
       case .screenshot: Image(systemName: "camera.viewfinder")
+      case .copied, .copiedTextSoFar, .copiedWhatIsReady: Image(systemName: "doc.on.doc")
       case .refused: Image(systemName: "info.circle")
       }
     } buttons: {
@@ -405,6 +409,7 @@ private struct ScreenshotButton: View {
     .buttonStyle(IconButtonStyle())
     .disabled(model.additionTarget == nil || model.isTakingScreenshot)
     .help(
-      model.obstacle(to: .screenshot) ?? hotkeys.tooltip("Take a screenshot", for: .screenshot))
+      model.obstacle(to: .screenshot, hotkeys: hotkeys)
+        ?? hotkeys.tooltip("Take a screenshot", for: .screenshot))
   }
 }

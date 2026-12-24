@@ -159,9 +159,12 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
       MainActor.assumeIsolated {
         guard let self, let closing else { return }
         if closing.isMainKeetraWindow {
+          self.model.isWindowClosed = true
+          self.model.openScreenshot = nil
           // Their fields go with the window, so no click elsewhere can end them.
           self.model.finishRename()
           self.model.finishTranscriptEdit()
+          self.model.discardEmptyCaptures()
         }
         // The person isn't done when a quit closes it. macOS offers to quit and reopen Keetra after a
         // Screen Recording grant.
@@ -181,7 +184,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
     self.hud = hud
     hotkeys.start { [model, hotkeys] hotkey in
       hud.moveToActiveDisplay()
-      if let obstacle = model.obstacle(to: hotkey) {
+      if let obstacle = model.obstacle(to: hotkey, hotkeys: hotkeys) {
         NSSound.beep()
         model.feedback = CaptureModel.Feedback(kind: .refused(obstacle))
         return
@@ -189,8 +192,16 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
       switch hotkey {
       case .record:
         Task { if model.isRecording { await model.stop() } else { await model.record() } }
+      case .copyLatest:
+        if model.copyLatest(take: NSPasteboard.general.take) {
+          hotkeys.used.insert(hotkey)
+        } else {
+          NSSound.beep()
+        }
       case .screenshot:
         Task { if await model.takeScreenshot() { hotkeys.used.insert(hotkey) } }
+      case .screenshotInNewCapture:
+        Task { if await model.takeScreenshotInNewCapture() { hotkeys.used.insert(hotkey) } }
       case .star:
         if model.star() { hotkeys.used.insert(hotkey) }
       }

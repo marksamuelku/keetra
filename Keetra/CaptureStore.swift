@@ -8,6 +8,9 @@ struct CaptureStore: Sendable {
     /// Missing until the person gives one.
     var name: String?
     var duration: TimeInterval?
+    /// False in a capture without a recording, and missing in every other one. A missing `duration` can't
+    /// say it: a crash during a recording leaves that out too.
+    var hasRecording: Bool?
   }
 
   /// `entries.json` is missing or can't be read.
@@ -33,7 +36,7 @@ struct CaptureStore: Sendable {
 
   let root: URL
 
-  func create(startedAt: Date) throws -> Capture {
+  func create(startedAt: Date, hasRecording: Bool = true) throws -> Capture {
     let time = startedAt.formatted(
       Date.VerbatimFormatStyle(
         format: """
@@ -45,10 +48,30 @@ struct CaptureStore: Sendable {
     // Two captures can share a second, or an hour when the clocks go back.
     let folder = root.appending(path: "\(time) \(UUID().uuidString.prefix(4))")
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-    var capture = Capture(folder: folder, startedAt: startedAt)
+    var capture = Capture(folder: folder, startedAt: startedAt, hasRecording: hasRecording)
     capture.place = try? place(of: capture)
-    try write(Metadata(startedAt: startedAt), to: folder)
+    try write(Metadata(startedAt: startedAt, hasRecording: hasRecording ? nil : false), to: folder)
     return capture
+  }
+
+  /// Deletes the folder of a capture that nothing was put into. Returns false, and deletes nothing, when
+  /// the folder holds something after all, such as a file the person put there in Finder, a name or text
+  /// that another app wrote into Keetra's files, or a note that another copy of Keetra kept at its quit.
+  func removeEmpty(_ capture: Capture) throws -> Bool {
+    try checkSameFolder(of: capture)
+    let own: Set = [
+      "capture.json", "entries.json", "capture.md", "files", "screenshots",
+      // Finder makes it when the person opens the folder.
+      ".DS_Store",
+    ]
+    let items = try FileManager.default.subpathsOfDirectory(atPath: capture.folder.path)
+    guard own.isSuperset(of: items), try entries(in: capture.folder).isEmpty,
+      try metadata(in: capture.folder).name == nil,
+      try !items.contains("capture.md")
+        || Data(contentsOf: markdownFile(in: capture.folder)) == Data(capture.markdown().utf8)
+    else { return false }
+    try FileManager.default.removeItem(at: capture.folder)
+    return true
   }
 
   /// Whether the list will show any capture, without reading them. Throws when the captures folder
@@ -76,6 +99,7 @@ struct CaptureStore: Sendable {
           capture.name = metadata.name.flatMap(Capture.name)
           // Any tool can edit the file, and formatting an absurd duration traps. 1e9 s is 31 years.
           capture.duration = metadata.duration.flatMap { (0..<1e9).contains($0) ? $0 : nil }
+          capture.hasRecording = metadata.hasRecording ?? true
         } catch {
           Self.logger.error("Couldn't read a capture's metadata: \(error)")
           let created = try? folder.resourceValues(forKeys: [.creationDateKey]).creationDate

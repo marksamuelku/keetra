@@ -82,6 +82,7 @@ extension CaptureModel.Problem {
     case .permissionRefused(.microphone): "Keetra can't use the microphone"
     case .noMicrophone: "No microphone found"
     case .cannotStart: "Recording didn't start"
+    case .cannotMakeCapture: "Keetra couldn't make a new capture"
     case .nothingRecorded: "Nothing was recorded"
     case .silentMicrophone(let input):
       "No sound from \(input.map { "“\($0)”" } ?? "your microphone")"
@@ -115,6 +116,7 @@ extension CaptureModel.Problem {
       "Turn on Keetra in Microphone settings, then click Record again."
     case .noMicrophone: "Connect a microphone, then click Record again."
     case .cannotStart: "Check that your disk has free space, then click Record again."
+    case .cannotMakeCapture: "Check that your disk has free space, then try again."
     case .nothingRecorded:
       "No sound reached Keetra. Check the input in Sound settings, then click Record again."
     case .silentMicrophone:

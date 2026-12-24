@@ -163,10 +163,11 @@ graphics against their actual backgrounds. Keep the macOS keyboard focus indicat
 - Default window 1200 × 800 pt. The capture list takes 312 pt, followed by a 1 pt divider and the
   timeline. Keep the existing minimum usable size of 681 × 400 pt by letting the list shrink to
   280 pt before the detail pane reaches its 400 pt minimum.
-- The list starts with the 18 pt Keetra mark and wordmark, then “Search captures”. Group captures
-  by day. Keep Record at the foot, and hide it while recording. The speech model's status shows above
-  it only while the model downloads, while macOS prepares a downloaded model, and after a failed
-  download, with “Try again”. With neither, the foot and its divider go away.
+- The list starts with the 18 pt Keetra mark and wordmark, with the “New capture” icon button at the
+  trailing end of their row, then “Search captures”. Group captures by day. Keep Record at the foot,
+  and hide it while recording. The speech model's status shows above it only while the model
+  downloads, while macOS prepares a downloaded model, and after a failed download, with “Try again”.
+  With neither, the foot and its divider go away.
 - In the detail pane, inset the header and composer by about 34 pt. A saved capture shows its
   heading above the date, time and known duration. Export folder is secondary. Copy as Markdown
   is the filled primary action. Stack actions below the heading when needed. A live capture
@@ -181,7 +182,8 @@ graphics against their actual backgrounds. Keep the macOS keyboard focus indicat
   live recording never shows the row.
 - Separate the heading from the entries with a hairline. At default size, inset entries 52 pt,
   leave 16 pt between them and reserve 64 pt on the left for timestamps. Cap transcript lines
-  at 636 pt. Let hour-long timestamps fit. Reduce insets to 16 pt in a narrow pane.
+  at 636 pt. Let hour-long timestamps fit. Reduce insets to 16 pt in a narrow pane. A capture without a
+  recording has no timestamps, and no room for them.
 - Pin the composer below the scrolling timeline. Keep Stop reachable at minimum size. Wrap
   attachment actions onto another line before hiding labels. Let notices and long text wrap.
 
@@ -238,6 +240,10 @@ Both show "Paper stack": a voice note with three level bars, on top of another p
     recording, a screenshot names its capture: "Screenshot added to “Checkout bug”", with at most 40
     characters of the heading. A hotkey that can't act says why, such as "Start recording to star a
     moment".
+  - Copy latest capture names the capture too: "Copied “Checkout bug”". While something is missing it says
+    "Copied the text so far" or "Copied what's ready", as the copy button would. When it can't copy, it
+    beeps and says why, such as "Stop the recording to copy it".
+  - A message about what happened takes the place of the one after Stop, which then comes back.
   - The microphone starting: a spinner and "Starting the microphone…".
   - After Stop: a spinner and the pending banner's text, with the copy button once there is text. Then a
     check mark and "Your transcript is ready", with the copy button. Without speech, an info symbol
@@ -250,7 +256,8 @@ Both show "Paper stack": a voice note with three level bars, on top of another p
 - **Hotkeys taken:** the notice has "Open Hotkey Settings" as its `button-primary`. The Record button and
   the tooltips leave out a hotkey that doesn't work.
 - **Capture row:** a one-line heading, one line of preview when available, then start time,
-  duration and a star if any entry is starred. Show the first screenshot at up to 44 pt wide on
+  duration and a star if any entry is starred. Without a recording there is only the start time, and
+  “Unknown length” is for a recording that was cut off. Show the first screenshot at up to 44 pt wide on
   the right. Prefer about 79 pt per full row. Use a filled selection without a coloured left edge.
   During a search, the preview is the text that matches, from a little before the words.
   While Move to Trash waits for a copy or an export, a spinner and “Goes to Trash after the copy” take
@@ -275,11 +282,18 @@ Both show "Paper stack": a voice note with three level bars, on top of another p
   edits the heading in the row: Return or a click elsewhere saves, Escape cancels, and an empty name
   brings back the automatic heading. Move to Trash asks first, names the capture and says that its screenshots and
   files go with it. Return and Escape cancel. The live row has only “Show in Finder”.
-- **Menu bar:** File has Record or Stop, “Export Folder…”, “Rename…” and “Move to Trash…” (⌘⌫). Edit has
-  “Copy as Markdown” (⇧⌘C), which changes its name with the button, and “Find” (⌘F), which goes to the
-  search field. They act on the open capture. Each is off when it can't act. All but Record and Stop are
-  off while another window is in front, the main window is closed or the screenshot viewer is open. In a
-  text field, ⌘⌫ deletes text. “Keetra Help” (⌘?) opens the website.
+- **New capture:** the list's icon button is a plus, with “New capture (⌘N)” as its tooltip. The new capture
+  opens with the cursor in the note field, and “Type a note, add files or take a screenshot.” in place of
+  the timeline until something is added. It is off while a recording starts, runs or is saved. With no
+  captures at all, the pane has a “New capture” button in `button-record`, under a line that also offers
+  Record.
+- **Menu bar:** File has “New Capture” (⌘N), Record or Stop, “Export Folder…”, “Rename…” and “Move to
+  Trash…” (⌘⌫). Edit has “Copy as Markdown” (⇧⌘C), which changes its name with the button, and “Find”
+  (⌘F), which goes to the search field. They act on the open capture. Each is off when it can't act. All
+  but New Capture, Record and Stop are off while another window is in front, the main window is closed or
+  the screenshot viewer is open. New Capture also opens the main window, so besides a recording only the
+  screenshot viewer and a file panel turn it off. In a text field, ⌘⌫ deletes text. “Keetra Help” (⌘?)
+  opens the website.
 - **Words found by a search:** `primary-container` behind them and a line in `primary` under them, in
   transcript text, typed notes and file names. A file name that was found shows in full. The timeline
   scrolls to the first entry with all the words, or else to the first with the most of those that the
@@ -386,7 +400,8 @@ Both show "Paper stack": a voice note with three level bars, on top of another p
   - Try It: one task as its title, "Record, stop, then copy as Markdown", and under it "Try it from any
     app. Screenshots and stars are optional." A row per hotkey has its keys in mono, and a circle that
     becomes a filled check mark once the hotkey has done something. The record row also gets it when a
-    recording starts from the HUD or the menu. A hotkey that is cleared or used elsewhere is left out.
+    recording starts from the HUD or the menu. A hotkey that is cleared or used elsewhere is left out,
+    and so is Screenshot in a new capture. A row is 40 pt high, or they don't all fit.
     The last row points at the HUD's line, with a small drawing of it, and says to record there when
     the record hotkey is left out. A box under the rows shows the latest words of the recording, and
     then of its final transcript. Under it, in `body-sm`: "What you paste into an agent goes to that
@@ -401,8 +416,9 @@ Both show "Paper stack": a voice note with three level bars, on top of another p
   `primary` outline until the next keys, Escape or a click elsewhere. To its left, "Clear hotkey" and,
   once the keys differ from the default, "Put back" are icon buttons with tooltips. Refused keys give
   the reason in the row below, and the old hotkey stays.
-- **Default hotkeys:** record ⌃⌥T, region screenshot ⌃⌥S, star ⌃⌥B. On another keyboard layout they
-  are the same keys, with the characters that layout has there.
+- **Default hotkeys:** record ⌃⌥T, copy latest capture ⌃⌥C, region screenshot ⌃⌥S, screenshot in a new
+  capture ⌃⌥N, star ⌃⌥B. On another keyboard layout they are the same keys, with the characters that layout
+  has there. A new default starts cleared when the person gave its keys to another Keetra hotkey.
 
 ## Do's and Don'ts
 

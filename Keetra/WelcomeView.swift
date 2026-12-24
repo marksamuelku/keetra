@@ -322,7 +322,8 @@ private struct TryItStep: View {
   @State private var recorded: Capture.ID?
 
   var body: some View {
-    let working = hotkeys.working
+    // The screenshot in a new capture isn't part of the task.
+    let working = hotkeys.working.filter { $0 != .screenshotInNewCapture }
     VStack(spacing: 16) {
       StepTitle(
         title: "Record, stop, then copy as Markdown",
@@ -348,7 +349,7 @@ private struct TryItStep: View {
           .font(.bodyText)
           Spacer(minLength: 0)
         }
-        .frame(minHeight: 44)
+        .frame(minHeight: 40)
       }
       words
       Text("What you paste into an agent goes to that agent's provider.")
@@ -395,7 +396,7 @@ private struct TryItStep: View {
       Spacer(minLength: 0)
       hotkeys.keys[hotkey]?.text
     }
-    .frame(minHeight: 44)
+    .frame(minHeight: 40)
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(hotkeys.tooltip(hotkey.name, for: hotkey))
     .accessibilityValue(isUsed ? "Done" : "Not done")
