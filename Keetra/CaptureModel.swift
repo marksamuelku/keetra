@@ -778,7 +778,11 @@ final class CaptureModel {
       made = capture.id
       return capture
     }
-    if isAdded { selection = made }
+    if isAdded {
+      // Or the new capture would open behind the viewer.
+      openScreenshot = nil
+      selection = made
+    }
     return isAdded
   }
 

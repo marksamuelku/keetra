@@ -128,7 +128,8 @@ folder only once there is an image, so Escape leaves nothing. Each time the sele
 window closes or Keetra quits, `CaptureModel` deletes the folders of captures without a recording, a name,
 an entry or a draft, except the open one. An open name field, a file being copied and a screenshot being
 taken keep a capture too, so it looks again when one of those ends. The store checks each folder first, and
-keeps one that holds anything Keetra didn't put there, also text that another app wrote into `capture.md`.
+keeps one that holds anything Keetra didn't put there, also a name in `capture.json` or text in
+`capture.md` that another app wrote.
 
 **After a crash.** `entries.json` holds the live text, notes and files saved so far, and
 `capture.json` has no duration. The next launch lists the capture like any other. The only thing it

@@ -55,7 +55,9 @@ struct CaptureStoreTests {
     #expect(!listed.hasRecording && listed.name == "Checkout bug")
   }
 
-  @Test(arguments: [nil, "plan.txt", "files/plan.txt", "entries.json", "capture.md"])
+  @Test(arguments: [
+    nil, "plan.txt", "files/plan.txt", "entries.json", "capture.md", "capture.json",
+  ])
   func anEmptyCaptureIsRemovedUnlessItsFolderHoldsSomething(file: String?) throws {
     let capture = try store.create(startedAt: startedAt, hasRecording: false)
     // Leaves a `capture.md` without entries.
@@ -66,6 +68,12 @@ struct CaptureStoreTests {
     if file == "entries.json" {
       // As another copy of Keetra does.
       _ = try store.add(Entry(time: 0, content: .note(text: "a")), to: capture)
+    } else if file == "capture.json" {
+      let json = capture.folder.appending(path: "capture.json")
+      try Data(
+        String(contentsOf: json, encoding: .utf8)
+          .replacing("{", with: #"{"name": "Mine","#, maxReplacements: 1).utf8
+      ).write(to: json)
     } else if let file {
       try Data("one".utf8).write(to: capture.folder.appending(path: file))
     }
