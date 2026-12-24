@@ -10,7 +10,8 @@ struct CaptureDetail: View {
   @State private var copied: String?
   /// By the top edge of the window, or the lower edge of a notice above the timeline.
   @State private var isHeaderCut = false
-  @State private var isScrollingToMatch = false
+  /// The scroll to what a search found. Nil again once it has had the time to end.
+  @State private var scrollToMatch: Task<Void, Never>?
   /// What the timeline last scrolled for. A search that failed finds the same words again once it works,
   /// and the person can have scrolled on since.
   @State private var scrolledWords: SearchWords?
@@ -63,11 +64,14 @@ struct CaptureDetail: View {
           !model.isOutsideSearch(capture), let match = capture.bestMatch(for: foundWords)
         else { return }
         scrolledWords = foundWords
-        isScrollingToMatch = true
-        // In the next update, because a capture that has just opened has no layout yet.
-        DispatchQueue.main.async {
+        scrollToMatch?.cancel()
+        scrollToMatch = Task {
+          // In the next update, because a capture that has just opened has no layout yet.
           proxy.scrollTo(TimelineItem.ID.position(match), anchor: .top)
-          DispatchQueue.main.async { isScrollingToMatch = false }
+          // SwiftUI scrolls some updates later and doesn't say when. If the margin has gone by then, the
+          // match stops behind the compact header.
+          try? await Task.sleep(for: .milliseconds(300))
+          if !Task.isCancelled { scrollToMatch = nil }
         }
       }
       // Typed again, the same words are a new search.
@@ -87,7 +91,7 @@ struct CaptureDetail: View {
   private static let compactMargin = CompactHeader.height + 12
 
   private var scrollMargin: CGFloat {
-    showsCompactHeader || isScrollingToMatch ? Self.compactMargin : 0
+    showsCompactHeader || scrollToMatch != nil ? Self.compactMargin : 0
   }
 
   private var showsCompactHeader: Bool { !isRecording && isHeaderCut }

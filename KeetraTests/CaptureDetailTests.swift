@@ -186,16 +186,17 @@ struct CaptureDetailTests {
   }
 
   /// AppKit gives the pointer only to what is inside the scroll view's document. Outside it, a button
-  /// can be seen, and pressed with Accessibility, but not clicked.
+  /// can be seen, and pressed with Accessibility, but not clicked. A search puts the full header there for
+  /// a moment, also when there is nothing to scroll.
   @MainActor
-  @Test func theFullHeadersButtonsTakeAPress() async throws {
-    let (_, window, _) = try await openCapture([
-      Entry(time: 1, content: .transcript(text: "Hello."))
-    ])
+  @Test(arguments: ["", "hello"])
+  func theFullHeadersButtonsTakeAPress(search: String) async throws {
+    let (_, window, _) = try await openCapture(
+      [Entry(time: 1, content: .transcript(text: "Hello."))], search: search)
     defer { window.close() }
     // As the app's window: the header is 12 pt under its 32 pt high title bar.
     window.styleMask.insert(.fullSizeContentView)
-    try await Task.sleep(for: .milliseconds(300))
+    try await Task.sleep(for: .milliseconds(600))
     let view = try #require(window.contentView)
     // In the copy button, between its text and its end, 34 pt from the edge.
     let (x, top) = (view.bounds.width - 41, CGFloat(61))
