@@ -162,6 +162,9 @@ final class CaptureModel {
   var openScreenshot: ScreenshotViewer.Opening?
   /// While the main window is closed, no capture is open, although `selection` keeps the one it shows next.
   var isWindowClosed = false
+  /// The captures without a recording that this launch made. Another running copy of Keetra can have the
+  /// others open, with a note that only it knows of.
+  private var madeHere: Set<Capture.ID> = []
   /// Set for a new capture until the composer has put the cursor in its note field, which can be later:
   /// the window may still have to open.
   var isNoteFieldWanted = false
@@ -292,7 +295,22 @@ final class CaptureModel {
     guard canStartNewCapture else { return }
     clearProblem()
     finishRename()
-    if selectedCapture.map(isEmpty) != true {
+    guard isListUnreadable else { return openNewCapture() }
+    phase = .loading
+    Task {
+      // Or the new capture would be alone in the list, as if the others were gone.
+      await reload()
+      phase = .idle
+      openNewCapture()
+    }
+  }
+
+  private func openNewCapture() {
+    let isOpenOneUsable = selectedCapture.map {
+      // The person can have deleted or renamed the folder in Finder.
+      isEmpty($0) && FileManager.default.fileExists(atPath: $0.folder.path)
+    }
+    if isOpenOneUsable != true {
       do {
         selection = try makeCapture(startedAt: .now).id
       } catch {
@@ -307,6 +325,7 @@ final class CaptureModel {
   private func makeCapture(startedAt: Date) throws -> Capture {
     let capture = try store.create(startedAt: startedAt, hasRecording: false)
     captures.append(capture)
+    madeHere.insert(capture.id)
     return capture
   }
 
@@ -324,14 +343,20 @@ final class CaptureModel {
     discardEmptyCaptures(keeping: isWindowClosed ? nil : selection)
   }
 
-  /// Removes the captures that nothing was put into, from the list and the disk, but not `open`.
+  /// Removes the captures of this launch that nothing was put into, from the list and the disk, but not
+  /// `open`.
   func discardEmptyCaptures(keeping open: Capture.ID? = nil) {
-    for capture in captures where capture.id != open && isEmpty(capture) {
+    for capture in captures
+    where capture.id != open && madeHere.contains(capture.id) && isEmpty(capture) {
       do {
         guard try store.removeEmpty(capture) else { continue }
       } catch {
-        logger.error("Couldn't remove an empty capture: \(error)")
-        continue
+        // Deleted in Finder, for example. One that was only renamed there stays.
+        let isDeleted = try? capture.place.map { try store.isDeleted(capture, lastAt: $0) }
+        guard isDeleted == true else {
+          logger.error("Couldn't remove an empty capture: \(error)")
+          continue
+        }
       }
       drafts[capture.id] = nil
       captures.removeAll { $0.id == capture.id }
@@ -774,6 +799,8 @@ final class CaptureModel {
     let startedAt = Date.now
     var made: Capture.ID?
     let isAdded = await addScreenshot(at: 0) {
+      // As in `startNewCapture`.
+      if isListUnreadable { await reload() }
       let capture = try makeCapture(startedAt: startedAt)
       made = capture.id
       return capture
@@ -787,7 +814,9 @@ final class CaptureModel {
   }
 
   /// Asks for `target` only once there is a screenshot, so a cancelled one makes no capture.
-  private func addScreenshot(at time: TimeInterval, to target: () throws -> Capture) async -> Bool {
+  private func addScreenshot(at time: TimeInterval, to target: () async throws -> Capture) async
+    -> Bool
+  {
     guard !isTakingScreenshot else { return false }
     clearProblem()
     guard Permission.screenRecording.isGranted else {
@@ -810,7 +839,7 @@ final class CaptureModel {
       try await selectRegion(into: image)
       // Escape cancels the selection, and then no image is written.
       guard FileManager.default.fileExists(atPath: image.path) else { return false }
-      let capture = try target()
+      let capture = try await target()
       let content = try store.copyScreenshot(image, into: capture)
       do {
         try add(Entry(time: time, content: content), to: capture)

@@ -22,8 +22,10 @@ leave the times out: every one would read 0:00.
 
 The folder is made at once when the person asks for a new capture, so everything that works on a capture
 works on this one. When nothing was put into it, Keetra deletes the folder once the person opens another
-capture, records, closes the window or quits. It does so directly and not through the Trash, and only when
-the folder holds nothing but Keetra's own empty files.
+capture, records, closes the window or quits. It does so directly and not through the Trash, only when the
+folder holds nothing but Keetra's own empty files, and only for a capture that was made since this launch.
+Two copies of Keetra can run on the same captures folder, and one can't see what is being typed in the
+other.
 
 Rejected:
 
@@ -42,4 +44,5 @@ Rejected:
   the capture, it drops the field, and a newer one then takes it for a recording that was cut off.
 - While `capture.json` is damaged, Keetra can't tell whether there was a recording. The timeline then shows
   the times, and doesn't say why there is no transcript.
-- A crash leaves an untouched new capture in the list. It goes the next time the person opens another one.
+- After a crash, or a quit while its first file is still being copied, an untouched new capture stays in the
+  list until the person moves it to the Trash. New Capture uses it again while it is open.

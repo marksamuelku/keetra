@@ -2445,6 +2445,57 @@ struct CaptureModelTests {
     #expect(FileManager.default.fileExists(atPath: new.folder.path) == (place == .open))
   }
 
+  @Test func anUntouchedCaptureOfAnotherCopyOfKeetraIsLeftAlone() async throws {
+    let other = try store.create(startedAt: .now.addingTimeInterval(-60))
+    let first = model(FakeRecognizer())
+    await first.load()
+    first.startNewCapture()
+    let new = try #require(first.selectedCapture)
+    let second = model(FakeRecognizer())
+    await second.load()
+    #expect(second.selection == new.id)
+
+    second.startNewCapture()
+    #expect(second.captures.count == 2)
+    second.selection = other.id
+    second.saveBeforeQuit()
+
+    #expect(second.capture(new.id) != nil)
+    #expect(first.addNote("a"))
+  }
+
+  @Test func anUntouchedNewCaptureThatWasDeletedInFinderIsNotUsedAgain() async throws {
+    let model = model(FakeRecognizer())
+    await model.load()
+    model.startNewCapture()
+    let deleted = try #require(model.selectedCapture)
+    try FileManager.default.removeItem(at: deleted.folder)
+
+    model.startNewCapture()
+
+    #expect(model.capture(deleted.id) == nil && model.captures.count == 1)
+    #expect(model.addNote("a"))
+  }
+
+  @Test(arguments: [true, false])
+  func aNewCaptureReadsAnUnreadableListAgain(isReadableAgain: Bool) async throws {
+    let older = try store.create(startedAt: .now.addingTimeInterval(-60))
+    // Can be written to, but not listed.
+    try FileManager.default.setAttributes([.posixPermissions: 0o300], ofItemAtPath: store.root.path)
+    defer { try? setWritable(true, store.root) }
+    let model = model(FakeRecognizer())
+    await model.load()
+    #expect(model.isListUnreadable)
+    if isReadableAgain { try setWritable(true, store.root) }
+
+    model.startNewCapture()
+    while model.phase != .idle { try await Task.sleep(for: .milliseconds(5)) }
+
+    #expect((model.capture(older.id) != nil) == isReadableAgain)
+    #expect(model.selectedCapture?.hasRecording == false && model.isNoteFieldWanted)
+    #expect(model.problem == (isReadableAgain ? nil : .cannotReadCaptures))
+  }
+
   @Test func noNewCaptureIsMadeBehindWhatCoversTheWindow() async throws {
     let capture = try store.create(startedAt: .now)
     let model = model(FakeRecognizer())

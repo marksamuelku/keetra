@@ -55,12 +55,12 @@ struct CaptureStore: Sendable {
   }
 
   /// Deletes the folder of a capture that nothing was put into. Returns false, and deletes nothing, when
-  /// the folder holds something after all, such as a file the person put there in Finder, or a name or
-  /// text that another app wrote into Keetra's files.
+  /// the folder holds something after all, such as a file the person put there in Finder, a name or text
+  /// that another app wrote into Keetra's files, or a note that another copy of Keetra kept at its quit.
   func removeEmpty(_ capture: Capture) throws -> Bool {
     try checkSameFolder(of: capture)
     let own: Set = [
-      "capture.json", "entries.json", "capture.md", ".note-draft.txt", "files", "screenshots",
+      "capture.json", "entries.json", "capture.md", "files", "screenshots",
       // Finder makes it when the person opens the folder.
       ".DS_Store",
     ]

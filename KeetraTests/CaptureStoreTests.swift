@@ -57,6 +57,7 @@ struct CaptureStoreTests {
 
   @Test(arguments: [
     nil, "plan.txt", "files/plan.txt", "entries.json", "capture.md", "capture.json",
+    ".note-draft.txt",
   ])
   func anEmptyCaptureIsRemovedUnlessItsFolderHoldsSomething(file: String?) throws {
     let capture = try store.create(startedAt: startedAt, hasRecording: false)

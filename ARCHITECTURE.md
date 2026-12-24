@@ -126,10 +126,13 @@ again.
 Everything that adds to a finished capture then works on it. The screenshot in a new capture makes the
 folder only once there is an image, so Escape leaves nothing. Each time the selection changes, the main
 window closes or Keetra quits, `CaptureModel` deletes the folders of captures without a recording, a name,
-an entry or a draft, except the open one. An open name field, a file being copied and a screenshot being
-taken keep a capture too, so it looks again when one of those ends. The store checks each folder first, and
-keeps one that holds anything Keetra didn't put there, also a name in `capture.json` or text in
-`capture.md` that another app wrote.
+an entry or a draft, except the open one. It does so only for captures that it made since the launch:
+another running copy of Keetra can have an older one open. An open name field, a file being copied and a
+screenshot being taken keep a capture too, so it looks again when one of those ends. The store checks each
+folder first, and keeps one that holds anything this launch didn't put there, also a name in
+`capture.json` or text in `capture.md` that another app wrote, or a draft that another copy saved. When
+the last read of the captures folder failed, a new capture first reads it again, or it would be alone in
+the list.
 
 **After a crash.** `entries.json` holds the live text, notes and files saved so far, and
 `capture.json` has no duration. The next launch lists the capture like any other. The only thing it
