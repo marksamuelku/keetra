@@ -34,7 +34,7 @@ The sections below say what is planned; the ticket that builds a part moves it i
 | Hotkeys | `Keetra/GlobalHotkeys.swift`, `Keetra/Hotkey.swift` | Registering the global hotkeys through Carbon, changing and saving them, and finding clashes with other apps and the Mac's own shortcuts |
 | Settings | `Keetra/SettingsView.swift`, `Keetra/HotkeySettings.swift` | The Settings window: launch at login through `SMAppService`, whose state is read from the system and not stored, and the hotkey recorder |
 | Updates | `Keetra/Updates.swift` | The menu item and the setting for Sparkle, whose own windows show an update. `AppDelegate` holds the updater and starts it, except in a Debug build |
-| Welcome window | `Keetra/WelcomeView.swift` | The Welcome, Permissions, Get Parakeet and Try It screens, and when they show |
+| Welcome window | `Keetra/WelcomeView.swift`, `Keetra/DrawnKeyboard.swift` | The Welcome, Permissions, Get Parakeet, record hotkey and Try It screens, and when they show. `DrawnKeyboard.swift` draws the keyboard and presses its keys |
 | Recorder | `Keetra/MicrophoneRecorder.swift`, `Keetra/RecordedAudio.swift` | The microphone, and holding its audio in memory |
 | Speech model | `Keetra/SpeechModel.swift`, `Keetra/Parakeet.swift` | When Parakeet is downloaded, loaded and unloaded, and running it through FluidAudio |
 | Transcript | `Keetra/Transcript.swift` | Grouping words into timeline entries |
@@ -169,7 +169,7 @@ loaded isn't lost. Every update of the chunks is saved in `entries.json`.
 `screencapture -i` writes the region to a temporary folder; Escape writes nothing, and nothing is
 added. The image is then copied into `screenshots/` like a file. Without Screen Recording
 permission, a press shows a notice and opens its System Settings page, with the permission helper
-beside it.
+on it.
 
 **Copying from any app.** The copy hotkey takes the capture with the newest start and asks
 `CaptureModel.markdown(of:)` for the text, as the copy button does. So it also saves an open name or

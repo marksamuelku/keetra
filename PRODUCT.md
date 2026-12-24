@@ -29,10 +29,13 @@ get past macOS's warning the first time. The page has no analytics and loads not
 
 The v1 scope. Nothing here is built yet unless `ARCHITECTURE.md` lists it.
 
-- Welcome a new person once, in a window with four screens: what they get, the Microphone and Screen
-  Recording permissions, both optional, the speech model's download, and the hotkeys and the HUD to
-  try once the model is ready. The main window opens after it. Every screen can be skipped, and the
-  download's screen opens Keetra to record while it runs. Help › Welcome to Keetra opens it again.
+- Welcome a new person once, in a window with five screens: what they get, the Microphone and Screen
+  Recording permissions, both optional, the speech model's download, the record hotkey on an animated
+  keyboard that answers the real one, and the hotkeys and the HUD to try once the model is ready. The
+  main window opens after it. Every screen can be skipped, and the download's screen opens Keetra to
+  record while it runs. Help › Welcome to Keetra opens it again.
+- Help with the Screen Recording permission: a panel on System Settings has a tile of Keetra to drag into
+  its list, and a button back to Keetra.
 - Show the speech model's status in the list only while it downloads or is prepared, or when that
   failed.
 - Start and stop a capture from any app with a global hotkey, or from the HUD: a thin line at the edge
