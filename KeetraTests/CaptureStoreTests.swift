@@ -32,7 +32,56 @@ struct CaptureStoreTests {
     let capture = try store.create(startedAt: startedAt)
 
     #expect(try await store.captures().map(\.duration) == [nil])
+    #expect(try await store.captures().map(\.hasRecording) == [true])
     #expect(try files(in: capture) == ["capture.json"])
+  }
+
+  /// Captures from before 0.1.5 have no `hasRecording`, and neither do recordings since.
+  @Test(arguments: [("", true), (#", "hasRecording": false"#, false)])
+  func onlyACaptureThatSaysSoHasNoRecording(field: String, hasRecording: Bool) async throws {
+    let capture = try store.create(startedAt: startedAt)
+    try Data(#"{"startedAt": "2026-12-20T10:00:00Z"\#(field)}"#.utf8)
+      .write(to: capture.folder.appending(path: "capture.json"))
+
+    let listed = try #require(try await store.captures().first)
+    #expect(listed.hasRecording == hasRecording && listed.damagedFiles.isEmpty)
+  }
+
+  @Test func aCaptureWithoutARecordingStaysOneWhenItIsNamed() async throws {
+    let capture = try store.create(startedAt: startedAt, hasRecording: false)
+    try store.rename(capture, to: "Checkout bug")
+
+    let listed = try #require(try await store.captures().first)
+    #expect(!listed.hasRecording && listed.name == "Checkout bug")
+  }
+
+  @Test(arguments: [
+    nil, "plan.txt", "files/plan.txt", "entries.json", "capture.md", "capture.json",
+    ".note-draft.txt",
+  ])
+  func anEmptyCaptureIsRemovedUnlessItsFolderHoldsSomething(file: String?) throws {
+    let capture = try store.create(startedAt: startedAt, hasRecording: false)
+    // Leaves a `capture.md` without entries.
+    try store.rename(capture, to: "Checkout bug")
+    try store.rename(capture, to: nil)
+    try FileManager.default.createDirectory(
+      at: capture.folder.appending(path: "files"), withIntermediateDirectories: false)
+    if file == "entries.json" {
+      // As another copy of Keetra does.
+      _ = try store.add(Entry(time: 0, content: .note(text: "a")), to: capture)
+    } else if file == "capture.json" {
+      let json = capture.folder.appending(path: "capture.json")
+      try Data(
+        String(contentsOf: json, encoding: .utf8)
+          .replacing("{", with: #"{"name": "Mine","#, maxReplacements: 1).utf8
+      ).write(to: json)
+    } else if let file {
+      try Data("one".utf8).write(to: capture.folder.appending(path: file))
+    }
+
+    #expect(try store.removeEmpty(capture) == (file == nil))
+
+    #expect(FileManager.default.fileExists(atPath: capture.folder.path) == (file != nil))
   }
 
   @Test func listsACaptureWithDamagedMetadataByItsFoldersDate() async throws {

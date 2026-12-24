@@ -21,6 +21,7 @@ The sections below say what is planned; the ticket that builds a part moves it i
 | App | `Keetra/KeetraApp.swift`, `Keetra/MainView.swift` and the views it holds, `Keetra/CaptureCommands.swift`, `Keetra/CopyButton.swift`, `Keetra/UnreadableScreenshots.swift`, `Keetra/FilePanel.swift`, `Keetra/QuitQuestion.swift`, `Keetra/AlertCancelButton.swift` | The entry point, the two-pane window, the menu bar's commands, the copy button the window shares with the HUD, the file panels of Add files and Export folder, the question before a quit loses audio or text, and the Cancel button of the alerts that ask first |
 | Theme | `Keetra/Theme.swift`, `Keetra/Fonts/` | `DESIGN.md`'s colour and type tokens, button styles, and the bundled Geist Sans and Geist Mono, release 1.10.0 of `vercel/geist-font` (OFL) |
 | Capture model | `Keetra/CaptureModel.swift` | What the window shows: the recording's state, the list and the selection |
+| Latest capture | `Keetra/LatestCapture.swift` | Which capture the copy hotkey takes, why it can't, and what the HUD says after it |
 | Notices | `Keetra/Notices.swift`, `Keetra/ProblemNotice.swift` | Which notice shows, which ones wait behind it and what dismissing removes, and the notice's text and buttons |
 | Capture store | `Keetra/CaptureStore.swift` | Reading, writing and exporting capture folders |
 | Search | `Keetra/CaptureSearch.swift` | The query, its latest result, and trying again while the index is busy |
@@ -50,7 +51,7 @@ time. The list is read from these folders; nothing else stores it.
 
 | File | Holds |
 |---|---|
-| `capture.json` | `startedAt`, `duration` in seconds once the recording has stopped, and `name` once the person has given one (`docs/decisions/0015-capture-names.md`) |
+| `capture.json` | `startedAt`, `duration` in seconds once the recording has stopped, `name` once the person has given one (`docs/decisions/0015-capture-names.md`), and `hasRecording`, which is `false` in a capture without a recording and missing in any other (`docs/decisions/0023-captures-without-a-recording.md`) |
 | `entries.json` | The timeline's entries in time order. Missing until the first one is added or the recording stops |
 | `capture.md` | The same entries as Markdown, with paths relative to the folder. Written from `entries.json` and never read back (`docs/decisions/0003-entries-in-json.md`) |
 | `transcript.json` | The raw transcript: the final pass's entries, in the same format. Never changed after it is written |
@@ -73,7 +74,8 @@ folder that apps with FluidAudio share, or under the same name in `Keetra/Models
 says that macOS has prepared the model for Keetra.
 
 A hotkey the person changed or cleared is in the app's user defaults, one key each. One with its
-default keys isn't saved.
+default keys isn't saved. When a new version's default has keys that another hotkey was given, the new one
+is saved as cleared at launch.
 
 The HUD's edge and its place along it are in the app's user defaults as `hud.position`, once the person
 has dragged it.
@@ -120,6 +122,18 @@ audio has arrived, so a quit before that leaves nothing. The microphone's buffer
 save, the final pass saves the duration, and an added entry, an export or a quit before that tries both
 again.
 
+**A capture without a recording.** New Capture makes the folder at once, with `hasRecording` as `false`.
+Everything that adds to a finished capture then works on it. The screenshot in a new capture makes the
+folder only once there is an image, so Escape leaves nothing. Each time the selection changes, the main
+window closes or Keetra quits, `CaptureModel` deletes the folders of captures without a recording, a name,
+an entry or a draft, except the open one. It does so only for captures that it made since the launch:
+another running copy of Keetra can have an older one open. An open name field, a file being copied and a
+screenshot being taken keep a capture too, so it looks again when one of those ends. The store checks each
+folder first, and keeps one that holds anything this launch didn't put there, also a name in
+`capture.json` or text in `capture.md` that another app wrote, or a draft that another copy saved. When
+the last read of the captures folder failed, a new capture first reads it again, or it would be alone in
+the list.
+
 **After a crash.** `entries.json` holds the live text, notes and files saved so far, and
 `capture.json` has no duration. The next launch lists the capture like any other. The only thing it
 repairs is a final transcript that was saved halfway: the entries in `.transcript.json` are put in
@@ -127,7 +141,8 @@ the timeline, with the notes and stars that a restored `entries.json` misses. In
 it waits for the first launch after a repair. A quit during a recording saves the live text and the
 duration first.
 
-**Adding.** A note or file gets the recording's current time, or the end of a finished capture. A file
+**Adding.** A note or file gets the recording's current time, or the end of a finished capture. Without a
+recording that is always 0, and entries stay in the order in which they were added. A file
 is first copied into the hidden `.copying/` folder beside the captures, then moved into `files/`, so a
 copy cut off by a quit or a crash never looks complete and never ends up in an export. The next launch
 deletes it once the captures are listed, unless a file lock shows that another copy of the app is
@@ -155,6 +170,11 @@ loaded isn't lost. Every update of the chunks is saved in `entries.json`.
 added. The image is then copied into `screenshots/` like a file. Without Screen Recording
 permission, a press shows a notice and opens its System Settings page, with the permission helper
 beside it.
+
+**Copying from any app.** The copy hotkey takes the capture with the newest start and asks
+`CaptureModel.markdown(of:)` for the text, as the copy button does. So it also saves an open name or
+correction first, and one that can't be saved stops the copy. During a recording, and after Stop until
+there is text, it refuses instead of taking an older capture.
 
 **HUD.** The panel is as small as what it shows, and grows when the pointer enters it, so everything
 around it stays clickable. It tells a drag from a click before its buttons get the events: after 4 pt,

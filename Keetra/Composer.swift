@@ -74,6 +74,12 @@ struct Composer: View {
     }
     // Or an unsent note stays out of sight after the window was closed during its recording.
     .onAppear { isWritingWhileRecording = !isDraftBlank }
+    .onChange(of: model.isNoteFieldWanted, initial: true) {
+      guard model.isNoteFieldWanted else { return }
+      model.isNoteFieldWanted = false
+      // In the next update, as in `write`.
+      DispatchQueue.main.async { isFieldFocused = true }
+    }
   }
 
   private var showsField: Bool { !model.isRecording || isWritingWhileRecording }

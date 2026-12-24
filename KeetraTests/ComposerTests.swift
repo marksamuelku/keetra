@@ -50,6 +50,32 @@ struct ComposerTests {
     #expect(!model.showsDraftCue)
   }
 
+  /// In a window that was open, and in one that opens for the new capture.
+  @Test(arguments: [true, false])
+  func aNewCaptureHasTheCursorInItsNoteField(isOpenBefore: Bool) async throws {
+    let (model, _) = try await modelWithCapture()
+    if !isOpenBefore { model.startNewCapture() }
+    let window = NSWindow(
+      contentRect: NSRect(x: 0, y: 0, width: 1000, height: 600), styleMask: [.titled],
+      backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    defer { window.close() }
+    window.contentView = NSHostingView(
+      rootView: MainView(model: model).environment(GlobalHotkeys()))
+    window.orderBack(nil)
+    try await Task.sleep(for: .milliseconds(200))
+    if isOpenBefore { model.startNewCapture() }
+    for _ in 0..<200 where !(window.firstResponder is NSTextView) {
+      try await Task.sleep(for: .milliseconds(10))
+    }
+
+    (window.firstResponder as? NSTextView)?.insertText("It fails.", replacementRange: NSRange())
+    try await Task.sleep(for: .milliseconds(50))
+
+    let new = try #require(model.selection)
+    #expect(model.drafts[new] == "It fails.")
+  }
+
   /// The window's smallest pane is 400 pt wide, and 368 pt high under the title bar.
   @Test func stopFitsInTheSmallestWindowUnderALongNoteForTheRecording() async throws {
     let (model, saved) = try await modelWithCapture()

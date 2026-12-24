@@ -47,27 +47,36 @@ struct CapturePane: View {
         ProgressView()
       case .idle:
         if !model.captures.isEmpty {
-          EmptyPane(title: "No capture selected", message: "Choose one from the list.")
+          EmptyPane(title: "No capture selected", message: "Choose one from the list.") {}
         } else if model.isListUnreadable {
-          EmptyPane(title: "Your captures can't be shown", message: "Reopen Keetra to try again.")
+          EmptyPane(title: "Your captures can't be shown", message: "Reopen Keetra to try again.") {
+          }
         } else {
           EmptyPane(
             title: "No captures yet",
-            message: "Click Record and start talking. Your capture appears in the list.")
+            message:
+              "Click Record and start talking, or add notes, files and screenshots without recording."
+          ) {
+            Button("New capture", action: model.startNewCapture)
+              .buttonStyle(ControlButtonStyle(kind: .secondary))
+              .padding(.top, 8)
+          }
         }
       }
     }
   }
 }
 
-private struct EmptyPane: View {
+private struct EmptyPane<Actions: View>: View {
   let title: String
   let message: String
+  @ViewBuilder var actions: Actions
 
   var body: some View {
     VStack(spacing: 8) {
       Text(title).font(.headlineLarge).accessibilityAddTraits(.isHeader)
       Text(message).font(.bodyText).foregroundStyle(Color.onSurfaceMuted)
+      actions
     }
     .multilineTextAlignment(.center)
     .padding(24)

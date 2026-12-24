@@ -10,12 +10,14 @@ struct Capture: Identifiable, Sendable {
   /// Changes when the person renames it in Finder.
   var folder: URL
   let startedAt: Date
+  /// False for a capture that the person made without recording. True when `capture.json` can't be read.
+  var hasRecording = true
   /// Where the folder was when the capture was read or made.
   var place: CaptureStore.Place?
   /// What the person called it, from `name(from:)`. Nil shows the automatic heading.
   var name: String?
   /// The recording's length. Nil when `capture.json` doesn't hold a usable one, as after a crash
-  /// during the recording.
+  /// during the recording, and without a recording.
   var duration: TimeInterval?
   /// In time order.
   var entries: [Entry] = []

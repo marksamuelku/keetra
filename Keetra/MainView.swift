@@ -1,9 +1,8 @@
 import SwiftUI
 
 struct MainView: View {
-  let model: CaptureModel
+  @Bindable var model: CaptureModel
   @State private var isDropTargeted = false
-  @State private var screenshot: ScreenshotViewer.Opening?
   /// By name, because the timeline and its thumbnails are built again when a recording stops.
   @FocusState private var focusedScreenshot: ScreenshotViewer.Opening?
 
@@ -26,13 +25,13 @@ struct MainView: View {
     .frame(minWidth: 681, minHeight: 400)
     .foregroundStyle(Color.onSurface)
     .tint(Color.accent)
-    .focusedSceneValue(\.takesCommands, screenshot == nil && !model.isFilePanelOpen)
-    .environment(\.openScreenshot, $screenshot)
+    .focusedSceneValue(\.takesCommands, model.openScreenshot == nil && !model.isFilePanelOpen)
+    .environment(\.openScreenshot, $model.openScreenshot)
     .environment(\.focusedScreenshot, $focusedScreenshot)
     .overlay {
-      if let screenshot {
+      if let screenshot = model.openScreenshot {
         ScreenshotViewer(model: model, opening: screenshot) {
-          self.screenshot = nil
+          model.openScreenshot = nil
           // In the next update, once the viewer has let go of the focus.
           DispatchQueue.main.async { focusedScreenshot = screenshot }
         }
@@ -55,5 +54,6 @@ struct MainView: View {
       }
       .ignoresSafeArea()
     }
+    .onAppear { model.isWindowClosed = false }
   }
 }

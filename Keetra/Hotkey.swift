@@ -5,14 +5,18 @@ import SwiftUI
 /// What a global hotkey does. `GlobalHotkeys` holds the keys each one has now.
 enum Hotkey: UInt32, CaseIterable {
   case record = 1
+  case copyLatest
   case screenshot
+  case screenshotInNewCapture
   case star
 
   var defaultKeys: KeyCombination {
     let (keyCode, key) =
       switch self {
       case .record: (kVK_ANSI_T, "T")
+      case .copyLatest: (kVK_ANSI_C, "C")
       case .screenshot: (kVK_ANSI_S, "S")
+      case .screenshotInNewCapture: (kVK_ANSI_N, "N")
       case .star: (kVK_ANSI_B, "B")
       }
     // The letters are those of a US keyboard.

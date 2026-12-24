@@ -33,10 +33,18 @@ private struct FileCommands: View {
   @FocusedValue(\.takesCommands) private var takesCommands
   @FocusedValue(\.openCapture) private var openCapture
   @FocusedValue(\.isTyping) private var isTyping
+  @Environment(\.openWindow) private var openWindow
 
   var body: some View {
     let open = takesCommands == true ? openCapture : nil
     let capture = open?.capture
+    Button("New Capture") {
+      model.startNewCapture()
+      openWindow(id: "main")
+    }
+    .keyboardShortcut("n")
+    // On without the main window, which it opens.
+    .disabled(!model.canStartNewCapture)
     Button(model.isRecording ? "Stop" : "Record") {
       Task { if model.isRecording { await model.stop() } else { await model.record() } }
     }
