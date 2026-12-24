@@ -86,7 +86,7 @@ struct KeyCombination: Codable, Equatable {
     Text("\(Text(modifierSymbols).tracking(2))\(Text(key))").font(.keys)
   }
 
-  private var modifierSymbols: String {
+  var modifierSymbols: String {
     Self.symbols.filter { modifiers & $0.carbon != 0 }.map(\.symbol).joined()
   }
 

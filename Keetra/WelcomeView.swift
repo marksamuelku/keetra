@@ -1,15 +1,17 @@
+import Carbon.HIToolbox
 import SwiftUI
 
 enum WelcomeStep: Int, CaseIterable {
   case welcome = 1
   case permissions
   case parakeet
+  case recordHotkey
   case tryIt
 
   fileprivate var primaryTitle: String {
     switch self {
     case .welcome: "Get Started"
-    case .permissions, .parakeet: "Continue"
+    case .permissions, .parakeet, .recordHotkey: "Continue"
     case .tryIt: "Done"
     }
   }
@@ -40,11 +42,13 @@ struct WelcomeView: View {
         case .welcome: IntroStep()
         case .permissions: PermissionsStep()
         case .parakeet: ParakeetStep(model: model)
+        case .recordHotkey: RecordHotkeyStep(model: model)
         case .tryIt: TryItStep(model: model)
         }
       }
-      .padding(.horizontal, 48)
-      .padding(.top, 24)
+      // The keyboard's background goes from edge to edge.
+      .padding(.horizontal, step == .recordHotkey ? 0 : 48)
+      .padding(.top, step == .recordHotkey ? 0 : 24)
       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
       footer
     }
@@ -318,6 +322,105 @@ private struct ParakeetStep: View {
   }
 }
 
+/// How far the person is with the record hotkey, which decides what its screen says.
+enum RecordHotkeyLesson {
+  /// Cleared, or something else uses its keys.
+  case off
+  case untried(KeyCombination)
+  case recording(KeyCombination)
+  case saved
+
+  /// `keys` are the ones that work. `hasRecorded` is about this screen only.
+  init(
+    keys: KeyCombination?, phase: CaptureModel.Phase, hasRecorded: Bool, hasUnsavedText: Bool
+  ) {
+    self =
+      switch (keys, phase) {
+      case (nil, _): .off
+      // Or the first title would come back for the moment that the save takes.
+      case (let keys?, .recording), (let keys?, .saving): .recording(keys)
+      case (let keys?, _): hasRecorded && !hasUnsavedText ? .saved : .untried(keys)
+      }
+  }
+
+  var title: AttributedString {
+    switch self {
+    case .off: "Your record hotkey is off or taken"
+    case .untried(let keys): "Press " + Self.styled(keys) + " to start recording"
+    case .recording(let keys): "Recording. Press " + Self.styled(keys) + " to stop"
+    case .saved: "That's it. Your recording is saved."
+    }
+  }
+
+  fileprivate var text: String {
+    switch self {
+    case .off: "Choose another to start recording from any app."
+    case .untried, .recording: "You can change this later in Settings."
+    case .saved: "You can change the hotkey later in Settings."
+    }
+  }
+
+  private static func styled(_ keys: KeyCombination) -> AttributedString {
+    var label = AttributedString(keys.modifierSymbols)
+    // Or the symbols touch in this font, as in `KeyCombination.text`.
+    label.tracking = 3
+    label += AttributedString(keys.key)
+    label.font = .keysLarge
+    label.foregroundColor = .accent
+    return label
+  }
+}
+
+private struct RecordHotkeyStep: View {
+  let model: CaptureModel
+  @Environment(GlobalHotkeys.self) private var hotkeys
+  @Environment(\.openSettings) private var openSettings
+  @AppStorage(SettingsView.paneKey) private var settingsPane = SettingsView.Pane.general
+  @State private var hasRecorded = false
+  @State private var names = DrawnKeyboard.currentNames
+
+  var body: some View {
+    // Named again, or the title and the drawing could disagree after a change of keyboard layout.
+    let keys = hotkeys.workingKeys(of: .record)?.namedByCurrentLayout
+    let lesson = RecordHotkeyLesson(
+      keys: keys, phase: model.phase, hasRecorded: hasRecorded,
+      hasUnsavedText: model.hasUnsavedText)
+    let isUntried = if case .untried = lesson { true } else { false }
+    VStack(spacing: 24) {
+      DrawnKeyboard(
+        hotkey: keys, isLooping: isUntried && model.phase != .starting,
+        presses: hotkeys.recordPresses, names: names
+      )
+      .frame(maxWidth: .infinity)
+      .frame(height: 254)
+      .background(
+        LinearGradient(
+          colors: [.accentContainer, .surfaceNote], startPoint: .top, endPoint: .bottom)
+      )
+      .accessibilityHidden(true)
+      VStack(spacing: 16) {
+        StepTitle(title: lesson.title, text: lesson.text)
+        if case .off = lesson {
+          Button("Open Hotkey Settings") {
+            settingsPane = .hotkeys
+            openSettings()
+          }
+          .buttonStyle(ControlButtonStyle(kind: .secondary))
+        }
+      }
+    }
+    .onChange(of: model.isRecording, initial: true) {
+      if model.isRecording { hasRecorded = true }
+    }
+    .onReceive(
+      DistributedNotificationCenter.default().publisher(
+        for: Notification.Name(kTISNotifySelectedKeyboardInputSourceChanged as String))
+    ) { _ in
+      names = DrawnKeyboard.currentNames
+    }
+  }
+}
+
 private struct TryItStep: View {
   let model: CaptureModel
   @Environment(GlobalHotkeys.self) private var hotkeys
@@ -406,7 +509,7 @@ private struct TryItStep: View {
 }
 
 private struct StepTitle: View {
-  let title: String
+  let title: AttributedString
   let text: String
 
   var body: some View {

@@ -60,6 +60,7 @@ extension Font {
   static let timer = Font.custom("GeistMono-Regular", fixedSize: 13)
   /// Geist has no glyphs for ⌃, ⌥ and ⌘.
   static let keys = Font.system(size: 12, design: .monospaced)
+  static let keysLarge = Font.system(size: 25, weight: .semibold, design: .monospaced)
 
   /// The PostScript names, which are also the names of the bundled files.
   static let geistFaces = [

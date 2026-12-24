@@ -26,6 +26,8 @@ final class GlobalHotkeys {
   /// The hotkeys whose press did something since the Welcome window last started. Record is one of them
   /// after any recording has started, also from the HUD or the menu.
   var used: Set<Hotkey> = []
+  /// Counts the presses of Record, also those that couldn't do anything.
+  private(set) var recordPresses = 0
   /// While it is set, it gets the keys of a pressed hotkey, and the hotkey does nothing else.
   @ObservationIgnored var recorder: ((KeyCombination) -> Void)?
 
@@ -125,6 +127,7 @@ final class GlobalHotkeys {
       // The keyboard layout may have changed since the name was saved.
       recorder(keys.namedByCurrentLayout)
     } else {
+      if hotkey == .record { recordPresses += 1 }
       onPress(hotkey)
     }
   }
