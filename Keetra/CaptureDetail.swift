@@ -10,6 +10,8 @@ struct CaptureDetail: View {
   @State private var copied: String?
   /// By the top edge of the window, or the lower edge of a notice above the timeline.
   @State private var isHeaderCut = false
+  /// The scroll to what a search found. Nil again once it has had the time to end.
+  @State private var scrollToMatch: Task<Void, Never>?
   /// What the timeline last scrolled for. A search that failed finds the same words again once it works,
   /// and the person can have scrolled on since.
   @State private var scrolledWords: SearchWords?
@@ -36,16 +38,18 @@ struct CaptureDetail: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .id("timeline")
-        // Takes back the margin below at the top of the timeline, where the full header is.
-        .padding(.top, -Self.scrollMargin)
+        // Takes back the margin below, so the text doesn't move when that comes and goes. The full header
+        // is then outside the scroll view's document, where a click can't reach it, so both are there
+        // only while the compact header is, and during a scroll that may bring it.
+        .padding(.top, -scrollMargin)
       }
-      .onScrollGeometryChange(for: Bool.self) {
-        $0.contentOffset.y > Self.headerTop - Self.scrollMargin
+      .onScrollGeometryChange(for: Bool.self) { [scrollMargin] in
+        $0.contentOffset.y > Self.headerTop - scrollMargin
       } action: {
         isHeaderCut = $1
       }
       // What a search or the keyboard scrolls to stops below the compact header.
-      .contentMargins(.top, Self.scrollMargin, for: .scrollContent)
+      .contentMargins(.top, scrollMargin, for: .scrollContent)
       // Keeps the newest text in view, unless the person has scrolled up to read.
       .defaultScrollAnchor(isRecording ? .bottom : nil, for: .initialOffset)
       .defaultScrollAnchor(isRecording ? .bottom : nil, for: .sizeChanges)
@@ -60,9 +64,14 @@ struct CaptureDetail: View {
           !model.isOutsideSearch(capture), let match = capture.bestMatch(for: foundWords)
         else { return }
         scrolledWords = foundWords
-        // In the next update, because a capture that has just opened has no layout yet.
-        DispatchQueue.main.async {
+        scrollToMatch?.cancel()
+        scrollToMatch = Task {
+          // In the next update, because a capture that has just opened has no layout yet.
           proxy.scrollTo(TimelineItem.ID.position(match), anchor: .top)
+          // SwiftUI scrolls some updates later and doesn't say when. If the margin has gone by then, the
+          // match stops behind the compact header.
+          try? await Task.sleep(for: .milliseconds(300))
+          if !Task.isCancelled { scrollToMatch = nil }
         }
       }
       // Typed again, the same words are a new search.
@@ -79,7 +88,11 @@ struct CaptureDetail: View {
   }
 
   private static let headerTop: CGFloat = 12
-  private static let scrollMargin = CompactHeader.height + 12
+  private static let compactMargin = CompactHeader.height + 12
+
+  private var scrollMargin: CGFloat {
+    showsCompactHeader || scrollToMatch != nil ? Self.compactMargin : 0
+  }
 
   private var showsCompactHeader: Bool { !isRecording && isHeaderCut }
 
@@ -317,7 +330,7 @@ private struct CaptureActions: View {
             text: isExporting ? "Exporting…" : isExported ? "Exported" : "Export folder",
             widest: "Export folder")
         } icon: {
-          Image(systemName: "folder")
+          DoneSymbol(name: "folder", isDone: isExported)
             .opacity(isExporting ? 0 : 1)
             .overlay { if isExporting { ProgressView().controlSize(.small) } }
         }
@@ -679,9 +692,12 @@ private struct FileChip: View {
   /// A folder has none.
   let size: String?
   let words: SearchWords
+  @State private var isHovered = false
+  @GestureState private var isPressed = false
 
   var body: some View {
     let name = file.lastPathComponent
+    let shape = RoundedRectangle(cornerRadius: Radius.medium)
     Label {
       HStack(spacing: 8) {
         Text(words.marked(in: name))
@@ -697,11 +713,18 @@ private struct FileChip: View {
     }
     .padding(.horizontal, 11)
     .padding(.vertical, 8)
-    .background(Color.surface, in: .rect(cornerRadius: Radius.medium))
-    .overlay { RoundedRectangle(cornerRadius: Radius.medium).strokeBorder(Color.outline) }
-    .contentShape([.interaction, .focusEffect], .rect(cornerRadius: Radius.medium))
+    .background { PointerTint(shape: shape, isHovered: isHovered, isPressed: isPressed) }
+    .background(Color.surface, in: shape)
+    .overlay { shape.strokeBorder(Color.outline) }
+    .contentShape([.interaction, .focusEffect], shape)
+    .onHover { isHovered = $0 }
     .focusable()
     .onTapGesture(count: 2, perform: open)
+    .simultaneousGesture(
+      LongPressGesture(minimumDuration: .infinity).updating($isPressed) { isDown, isPressed, _ in
+        isPressed = isDown
+      }
+    )
     .onKeyPress(keys: [.space, .return]) { _ in
       open()
       return .handled

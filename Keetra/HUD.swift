@@ -242,15 +242,10 @@ private struct DismissButton: View {
   let action: () -> Void
 
   var body: some View {
-    Button(action: action) {
-      Image(systemName: "xmark")
-        .accessibilityLabel("Dismiss")
-        .frame(width: 28, height: 28)
-        .contentShape(.rect)
-    }
-    .buttonStyle(.borderless)
-    .help("Dismiss")
-    .padding(.trailing, -12)
+    Button("Dismiss", systemImage: "xmark", action: action)
+      .buttonStyle(IconButtonStyle())
+      .help("Dismiss")
+      .padding(.trailing, -12)
   }
 }
 
@@ -263,7 +258,7 @@ private struct FeedbackLine: View {
       case .recording: Circle().fill(Color.recording).frame(width: 10, height: 10)
       case .starred: Image(systemName: "star.fill").foregroundStyle(Color.accent)
       case .screenshot: Image(systemName: "camera.viewfinder")
-      case .copied, .copiedTextSoFar, .copiedWhatIsReady: Image(systemName: "doc.on.doc")
+      case .copied, .copiedTextSoFar, .copiedWhatIsReady: Image(systemName: "checkmark")
       case .refused: Image(systemName: "info.circle")
       }
     } buttons: {

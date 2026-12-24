@@ -89,6 +89,34 @@ enum Radius {
 /// The space that brings Geist's lines to the 22 pt of `body` in `DESIGN.md`.
 let bodyLineSpacing: CGFloat = 2.5
 
+extension Animation {
+  /// For what changes in answer to the pointer, or once an action has worked.
+  static let feedback = Animation.easeOut(duration: 0.12)
+}
+
+/// The hover and pressed states in `DESIGN.md`. It goes between a fill and the text on it.
+struct PointerTint<Outline: Shape>: View {
+  let shape: Outline
+  /// The colour of the text, so every fill changes about as much.
+  var color = Color.onSurface
+  let isHovered: Bool
+  let isPressed: Bool
+
+  var body: some View {
+    let opacity = isPressed ? TintOpacity.pressed : isHovered ? TintOpacity.hovered : 0
+    shape.fill(color)
+      .opacity(opacity)
+      // A press shows at once.
+      .animation(isPressed ? nil : .feedback, value: opacity)
+  }
+}
+
+enum TintOpacity {
+  static let hovered = 0.08
+  /// Any stronger, muted text on a pressed row has less than 4.5:1.
+  static let pressed = 0.15
+}
+
 struct ControlButtonStyle: ButtonStyle {
   enum Kind {
     case primary, secondary
@@ -158,15 +186,16 @@ struct ControlButtonStyle: ButtonStyle {
         .foregroundStyle(kind.foreground)
         .padding(.horizontal, kind.padding.width)
         .padding(.vertical, kind.padding.height)
-        .background(kind.background, in: shape)
-        .overlay {
-          shape.fill(
-            Color.onSurface.opacity(configuration.isPressed ? 0.12 : isHovered ? 0.06 : 0))
+        .background {
+          PointerTint(
+            shape: shape, color: kind.foreground, isHovered: isEnabled && isHovered,
+            isPressed: isEnabled && configuration.isPressed)
         }
+        .background(kind.background, in: shape)
         .overlay { shape.strokeBorder(kind.border) }
         .opacity(isEnabled ? 1 : 0.5)
         .contentShape([.interaction, .focusEffect], shape)
-        .onHover { isHovered = $0 && isEnabled }
+        .onHover { isHovered = $0 }
     }
   }
 }
@@ -187,11 +216,11 @@ struct IconButtonStyle: ButtonStyle {
         .labelStyle(.iconOnly)
         .foregroundStyle(Color.onSurface)
         .frame(width: 28, height: 28)
-        .background(
-          Color.onSurface.opacity(
-            configuration.isPressed ? 0.12 : isHovered && isEnabled ? 0.06 : 0),
-          in: .circle
-        )
+        .background {
+          PointerTint(
+            shape: .circle, isHovered: isEnabled && isHovered,
+            isPressed: isEnabled && configuration.isPressed)
+        }
         .opacity(isEnabled ? 1 : 0.5)
         .contentShape(.interaction, .rect)
         .contentShape(.focusEffect, .circle)

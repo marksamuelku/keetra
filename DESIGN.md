@@ -132,7 +132,7 @@ The app icon keeps its existing colours. System controls and people’s screensh
 |---|---|
 | `surface-sidebar` | Capture list and its footer |
 | `surface-card` | Timeline canvas, search field, sidebar Record button and opaque HUD |
-| `surface` | Composer, file chips, hover fills, inset controls and auxiliary panels |
+| `surface` | Composer, file chips, the hover fill of transcript text, inset controls and auxiliary panels |
 | `surface-note` | Typed notes |
 | `on-surface`, `on-surface-muted` | Main text, then metadata, previews and prompts |
 | `primary`, `on-primary` | Filled primary action and its label. Also use primary for the mark, stars, “Ready” and “Granted” in the Welcome window, the line under words that a search found, and the newest live chunk |
@@ -241,8 +241,9 @@ Both show "Paper stack": a voice note with three level bars, on top of another p
     characters of the heading. A hotkey that can't act says why, such as "Start recording to star a
     moment".
   - Copy latest capture names the capture too: "Copied “Checkout bug”". While something is missing it says
-    "Copied the text so far" or "Copied what's ready", as the copy button would. When it can't copy, it
-    beeps and says why, such as "Stop the recording to copy it".
+    "Copied the text so far" or "Copied what's ready", as the copy button would. Its symbol is the check
+    mark that the copy button's “Copied” has. When it can't copy, it beeps and says why, such as "Stop the
+    recording to copy it".
   - A message about what happened takes the place of the one after Stop, which then comes back.
   - The microphone starting: a spinner and "Starting the microphone…".
   - After Stop: a spinner and the pending banner's text, with the copy button once there is text. Then a
@@ -255,10 +256,18 @@ Both show "Paper stack": a voice note with three level bars, on top of another p
   `button-primary`, in the window and on the HUD. It goes away once sound arrives.
 - **Hotkeys taken:** the notice has "Open Hotkey Settings" as its `button-primary`. The Record button and
   the tooltips leave out a hotkey that doesn't work.
+- **Hover and press:** a button, capture row, file chip or screenshot answers the pointer. Its fill moves
+  towards the colour of its text, by 8% under the pointer and by 15% while pressed. That makes
+  `button-primary` lighter in light appearance and darker in dark. Any stronger, muted text on a pressed
+  row has less than 4.5:1. The change fades in 0.12 s, a press shows at once, and nothing moves or scales.
+  A button that is off doesn't react. On a screenshot, the tint is `outline-strong` with a 2 pt border in
+  the same colour, which shows on light and on dark pictures.
 - **Capture row:** a one-line heading, one line of preview when available, then start time,
   duration and a star if any entry is starred. Without a recording there is only the start time, and
   “Unknown length” is for a recording that was cut off. Show the first screenshot at up to 44 pt wide on
   the right. Prefer about 79 pt per full row. Use a filled selection without a coloured left edge.
+  The hover fill has the selection's shape, and never shows on two rows or on the selected one. The
+  pointer is a hand, except while the row's name is being edited. Day groups don't react.
   During a search, the preview is the text that matches, from a little before the words.
   While Move to Trash waits for a copy or an export, a spinner and “Goes to Trash after the copy” take
   the place of the time and duration.
@@ -270,9 +279,10 @@ Both show "Paper stack": a voice note with three level bars, on top of another p
 
   Its tooltip and accessibility hint name what is missing: the files still being added, the final
   transcript, or both. With nothing missing they say “Files and screenshots are pasted as paths on this
-  Mac.” It reads “Copied” for 2 seconds, only when the clipboard took the text, and stops at once when
-  a copy would now hold something else. It keeps its width meanwhile, as Export folder does, so the
-  heading beside it doesn't wrap anew and the timeline stays still.
+  Mac.” It reads “Copied” for 2 seconds, with a check mark in place of its symbol, only when the
+  clipboard took the text, and stops at once when a copy would now hold something else. It keeps its
+  width meanwhile, as Export folder does, so the heading beside it doesn't wrap anew and the timeline
+  stays still.
 - **Capture heading:** the name the person gave the capture. Without one, use the first sentence of the
   first nonblank transcript entry or typed note in timeline order, and fall back to “Untitled capture”
   when there is no text. Use the remaining text for the preview, then the next nonblank text entry if
@@ -352,7 +362,8 @@ Both show "Paper stack": a voice note with three level bars, on top of another p
   navigation, unreadable images and Escape returning focus to the preview.
 - **File:** a chip with an icon, the file name in mono, and its size. A double-click, Space or Return
   opens the file, and right-clicking shows “Show in Finder”. Both beep when the file is gone.
-- **Export folder:** while it runs, a spinner and “Exporting…”, and the button is off.
+- **Export folder:** while it runs, a spinner and “Exporting…”, and the button is off. Then “Exported”,
+  with the check mark that “Copied” has.
 - **Model status:** “Downloading Parakeet 42% of 464 MB”, then “Preparing Parakeet… This takes about 20
   seconds.”, wherever the model's progress shows.
 - **Permission helper:** shown when Keetra sends the person to System Settings for Screen Recording,

@@ -97,9 +97,11 @@ struct WelcomeView: View {
     }
     .frame(maxWidth: .infinity)
     .overlay(alignment: .topTrailing) {
-      Button("Skip", action: close)
-        .buttonStyle(.borderless)
-        .foregroundStyle(Color.onSurfaceMuted)
+      Button(action: close) { Text("Skip").foregroundStyle(Color.onSurfaceMuted) }
+        .buttonStyle(ControlButtonStyle(kind: .toolbar))
+        // Its text stays in line with the title.
+        .padding(.top, -6)
+        .padding(.trailing, -8)
     }
     .padding(.horizontal, 16)
     .padding(.vertical, 8)
