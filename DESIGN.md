@@ -423,6 +423,7 @@ Both show "Paper stack": a voice note with three level bars, on top of another p
     - Title and line: "Press ⌃⌥T to start recording", with the keys in `primary`, over "You can change this
       later in Settings." During a recording, however it started: "Recording. Press ⌃⌥T to stop". After it:
       "That's it. Your recording is saved." over "You can change the hotkey later in Settings."
+      When Stop couldn't save it, the first title comes back.
     - With the hotkey cleared or used elsewhere, the keyboard stays still. The title is "Your record hotkey
       is off or taken", over "Choose another to start recording from any app." and "Open Hotkey Settings"
       in `button-record`.

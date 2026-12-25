@@ -330,16 +330,14 @@ enum RecordHotkeyLesson {
   case recording(KeyCombination)
   case saved
 
-  /// `keys` are the ones that work. `hasRecorded` is about this screen only.
-  init(
-    keys: KeyCombination?, phase: CaptureModel.Phase, hasRecorded: Bool, hasUnsavedText: Bool
-  ) {
+  /// `keys` are the ones that work. `hasSaved` is about the last recording made on this screen.
+  init(keys: KeyCombination?, phase: CaptureModel.Phase, hasSaved: Bool) {
     self =
       switch (keys, phase) {
       case (nil, _): .off
       // Or the first title would come back for the moment that the save takes.
       case (let keys?, .recording), (let keys?, .saving): .recording(keys)
-      case (let keys?, _): hasRecorded && !hasUnsavedText ? .saved : .untried(keys)
+      case (let keys?, _): hasSaved ? .saved : .untried(keys)
       }
   }
 
@@ -383,8 +381,7 @@ private struct RecordHotkeyStep: View {
     // Named again, or the title and the drawing could disagree after a change of keyboard layout.
     let keys = hotkeys.workingKeys(of: .record)?.namedByCurrentLayout
     let lesson = RecordHotkeyLesson(
-      keys: keys, phase: model.phase, hasRecorded: hasRecorded,
-      hasUnsavedText: model.hasUnsavedText)
+      keys: keys, phase: model.phase, hasSaved: hasRecorded && model.isLastRecordingSaved)
     let isUntried = if case .untried = lesson { true } else { false }
     VStack(spacing: 24) {
       DrawnKeyboard(

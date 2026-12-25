@@ -773,6 +773,19 @@ struct CaptureModelTests {
     #expect(model.quitRisk == .finalTranscript)
   }
 
+  @Test func aRecordingIsSavedAlsoWhileAnEarlierOneIsNot() async throws {
+    let recognizer = FakeRecognizer(failingPasses: 1, holdsLiveText: true)
+    let model = model(recognizer, microphone: FakeMicrophone())
+    await model.load()
+    _ = try await recordCaptureThatStopCannotSave(with: model, recognizer)
+    #expect(!model.isLastRecordingSaved)
+
+    try await recordCapture(with: model)
+
+    #expect(model.quitRisk == .unsavedText)
+    #expect(model.isLastRecordingSaved)
+  }
+
   @Test func stopRemovesCapturesDeletedInFinder() async throws {
     let deleted = try store.create(startedAt: .now)
     let kept = try store.create(startedAt: .now)
@@ -845,6 +858,7 @@ struct CaptureModelTests {
     await recording.value
 
     #expect(model.quitRisk == nil && model.problem == .cannotSave(.cannotWrite))
+    #expect(!model.isLastRecordingSaved)
     // The text can still be copied.
     #expect(model.selectedCapture?.entries == [live])
   }

@@ -35,28 +35,24 @@ struct WelcomeViewTests {
   }
 
   @Test(arguments: [
-    (CaptureModel.Phase.idle, false, false, "Press ⌃⌥F5 to start recording"),
-    (.starting, false, false, "Press ⌃⌥F5 to start recording"),
-    (.recording, true, false, "Recording. Press ⌃⌥F5 to stop"),
-    (.saving, true, false, "Recording. Press ⌃⌥F5 to stop"),
-    (.idle, true, false, "That's it. Your recording is saved."),
-    // Stop couldn't save it.
-    (.idle, true, true, "Press ⌃⌥F5 to start recording"),
+    (CaptureModel.Phase.idle, false, "Press ⌃⌥F5 to start recording"),
+    (.starting, false, "Press ⌃⌥F5 to start recording"),
+    (.recording, true, "Recording. Press ⌃⌥F5 to stop"),
+    (.saving, true, "Recording. Press ⌃⌥F5 to stop"),
+    (.idle, true, "That's it. Your recording is saved."),
   ])
   func theRecordHotkeyScreenFollowsTheRecording(
-    phase: CaptureModel.Phase, hasRecorded: Bool, hasUnsavedText: Bool, title: String
+    phase: CaptureModel.Phase, hasSaved: Bool, title: String
   ) {
     let keys = KeyCombination(keyCode: kVK_F5, modifiers: controlKey | optionKey, key: "F5")
-    let lesson = RecordHotkeyLesson(
-      keys: keys, phase: phase, hasRecorded: hasRecorded, hasUnsavedText: hasUnsavedText)
+    let lesson = RecordHotkeyLesson(keys: keys, phase: phase, hasSaved: hasSaved)
 
     #expect(String(lesson.title.characters) == title)
   }
 
   @Test(arguments: [CaptureModel.Phase.idle, .recording])
   func theRecordHotkeyScreenSaysThatTheHotkeyDoesNotWork(phase: CaptureModel.Phase) {
-    let lesson = RecordHotkeyLesson(
-      keys: nil, phase: phase, hasRecorded: true, hasUnsavedText: false)
+    let lesson = RecordHotkeyLesson(keys: nil, phase: phase, hasSaved: true)
 
     #expect(String(lesson.title.characters) == "Your record hotkey is off or taken")
   }
