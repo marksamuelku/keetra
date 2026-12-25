@@ -13,11 +13,13 @@ struct DrawnKeyboard: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @State private var looped: Set<Int> = []
   @State private var isPressed = false
+  /// False while the window is hidden, minimized, covered or on another Space.
+  @State private var isInView = true
 
   var body: some View {
     let codes = Self.keyCodes(of: hotkey)
     let down = reduceMotion || isPressed ? Set(codes) : looped
-    let codesToLoop = isLooping && !reduceMotion && !isPressed ? codes : []
+    let codesToLoop = isLooping && isInView && !reduceMotion && !isPressed ? codes : []
     VStack(spacing: Self.gap) {
       ForEach(Self.rows, id: \.first?.code) { row in
         HStack(spacing: Self.gap) {
@@ -38,6 +40,13 @@ struct DrawnKeyboard: View {
     .background(Color.surfaceSidebar, in: .rect(cornerRadius: Radius.large))
     .overlay { RoundedRectangle(cornerRadius: Radius.large).strokeBorder(Color.outline) }
     .task(id: codesToLoop) { try? await loop(codesToLoop) }
+    // SwiftUI goes on drawing in a window that is out of view, which took 2% of a core.
+    .onReceive(
+      NotificationCenter.default.publisher(for: NSWindow.didChangeOcclusionStateNotification)
+    ) {
+      guard let window = $0.object as? NSWindow, window.isWelcomeWindow else { return }
+      isInView = window.occlusionState.contains(.visible)
+    }
     .onChange(of: presses) { isPressed = true }
     .task(id: isPressed) {
       guard isPressed, (try? await Task.sleep(for: .milliseconds(400))) != nil else { return }

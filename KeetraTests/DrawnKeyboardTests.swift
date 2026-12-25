@@ -28,31 +28,58 @@ struct DrawnKeyboardTests {
   @Test(.enabled(if: !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion))
   func aLoopThatIsTurnedOffPressesNothingMore() async throws {
     let view = NSHostingView(rootView: keyboard(isLooping: true))
-    let window = NSWindow(
+    let window = window(with: view)
+    defer { window.close() }
+    try await waitForControl(in: view)
+
+    view.rootView = keyboard(isLooping: false)
+
+    #expect(try await !pressesMore(in: view))
+  }
+
+  @Test(.enabled(if: !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion))
+  func theLoopRunsOnlyWhileItsWindowIsInView() async throws {
+    let view = NSHostingView(rootView: keyboard(isLooping: true))
+    let window = window(with: view)
+    defer { window.close() }
+    try await waitForControl(in: view)
+
+    window.isInView = false
+    #expect(try await !pressesMore(in: view))
+
+    window.isInView = true
+    try await waitForControl(in: view)
+  }
+
+  private func window(with view: NSView) -> CoverableWindow {
+    let window = CoverableWindow(
       contentRect: NSRect(origin: .zero, size: view.fittingSize), styleMask: [.titled],
       backing: .buffered, defer: false)
+    window.identifier = NSUserInterfaceItemIdentifier("welcome")
     window.isReleasedWhenClosed = false
     window.appearance = NSAppearance(named: .aqua)
     window.contentView = view
     window.orderBack(nil)
-    defer { window.close() }
+    return window
+  }
+
+  private func waitForControl(in view: NSView) async throws {
     for _ in 0..<500 where try !isControlDown(in: view) {
       try await Task.sleep(for: .milliseconds(10))
     }
     #expect(try isControlDown(in: view))
+  }
 
-    view.rootView = keyboard(isLooping: false)
+  private func pressesMore(in view: NSView) async throws -> Bool {
     // The keys go up.
     try await Task.sleep(for: .milliseconds(400))
-
     // Longer than the pause before the next round.
     let end = ContinuousClock.now + .seconds(2)
-    var wentDown = false
-    while ContinuousClock.now < end, !wentDown {
-      wentDown = try isControlDown(in: view)
+    while ContinuousClock.now < end {
+      if try isControlDown(in: view) { return true }
       try await Task.sleep(for: .milliseconds(20))
     }
-    #expect(!wentDown)
+    return false
   }
 
   private func keyboard(isLooping: Bool) -> DrawnKeyboard {
@@ -71,4 +98,14 @@ struct DrawnKeyboardTests {
     let color = try #require(bitmap.colorAt(x: Int(54 * scale), y: Int(188 * scale)))
     return color.greenComponent < 0.6
   }
+}
+
+/// The person's own windows can cover a test's window, so the test says whether it is in view.
+private final class CoverableWindow: NSWindow {
+  var isInView = true {
+    didSet {
+      NotificationCenter.default.post(name: Self.didChangeOcclusionStateNotification, object: self)
+    }
+  }
+  override var occlusionState: OcclusionState { isInView ? .visible : [] }
 }

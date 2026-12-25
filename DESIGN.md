@@ -417,7 +417,7 @@ Both show "Paper stack": a voice note with three level bars, on top of another p
     - The keys of the record hotkey go down in a loop: the modifiers one by one, then the key, a short
       hold, all up, a pause. A key that is down sinks 2 pt and is filled with `primary`. A key that the
       drawing doesn't have, such as F13, leaves only the modifiers. With Reduce Motion there is no loop, and
-      the keys are shown down.
+      the keys are shown down. The loop also stops while the window is out of view.
     - Pressing the real hotkey puts the keys down once and ends the loop, and starts or stops a recording
       as anywhere.
     - Title and line: "Press ⌃⌥T to start recording", with the keys in `primary`, over "You can change this
