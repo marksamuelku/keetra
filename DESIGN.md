@@ -384,8 +384,8 @@ Both show "Paper stack": a voice note with three level bars, on top of another p
     ID or your password." Both go back after the drag.
   - The tile's tooltip and accessibility label: "Drag Keetra into System Settings".
   - A round back button on `surface` at the leading end, with the tooltip "Back to Keetra". It closes the
-    panel and brings Keetra to the front.
-  - It also closes on the grant, which brings Keetra to the front too, or after 5 minutes.
+    panel and brings Keetra to the front, and opens the main window when no window is open.
+  - It also closes on the grant, which brings Keetra back the same way, or after 5 minutes.
 - **Settings:** the `Settings` scene, 560 pt wide, with a grouped `Form` on `surface-card`. The form
   draws its own rows, a shade off that colour. A row has a name, at most one line under it, and its
   control at the trailing end. A problem gets its own row below, with a warning triangle and the

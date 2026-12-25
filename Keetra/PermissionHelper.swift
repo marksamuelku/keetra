@@ -8,6 +8,9 @@ import SwiftUI
 final class PermissionHelper {
   private static let settingsBundleID = "com.apple.systempreferences"
   private static var current: PermissionHelper?
+  /// Brings a window to the front, because Keetra can have none open and macOS can turn its activation
+  /// down.
+  static var showKeetraWindow: () -> Void = {}
 
   static func show() {
     current?.close()
@@ -124,8 +127,10 @@ final class PermissionHelper {
 
   private func returnToKeetra() {
     // The cooperative activate() is refused while System Settings is frontmost (tried on macOS 27.2, as
-    // was NSRunningApplication.activate); only this deprecated call works.
+    // was NSRunningApplication.activate). macOS turns this deprecated call down too while Keetra hasn't
+    // been in front since it started.
     NSApp.activate(ignoringOtherApps: true)
+    Self.showKeetraWindow()
     close()
   }
 
