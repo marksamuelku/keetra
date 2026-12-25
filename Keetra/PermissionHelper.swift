@@ -42,10 +42,10 @@ final class PermissionHelper {
   private let panel = NSPanel(
     contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered,
     defer: true)
+  private let content = NSHostingView(rootView: HelperContent { current?.returnToKeetra() })
   private var tasks: [Task<Void, Never>] = []
 
   private init() {
-    let content = NSHostingView(rootView: HelperContent { [unowned self] in returnToKeetra() })
     // `follow` sets the panel's size.
     content.sizingOptions = []
     panel.contentView = content
@@ -84,11 +84,17 @@ final class PermissionHelper {
       let frame = Self.screenFrame(for: window, among: NSScreen.screens.map(\.frame)),
       let screen = NSScreen.screens.first(where: { $0.frame == frame })
     else {
-      panel.orderOut(nil)
+      if panel.isVisible {
+        content.rootView.isShown = false
+        panel.orderOut(nil)
+      }
       return
     }
     panel.setFrame(Self.panelFrame(over: window, within: screen.visibleFrame), display: false)
-    if !panel.isVisible { panel.orderFrontRegardless() }
+    if !panel.isVisible {
+      content.rootView.isShown = true
+      panel.orderFrontRegardless()
+    }
   }
 
   /// System Settings' largest normal window, in AppKit screen coordinates.
@@ -132,6 +138,8 @@ final class PermissionHelper {
 
 private struct HelperContent: View {
   let back: () -> Void
+  /// SwiftUI goes on animating in a window that is ordered out, which took 6% of a core.
+  var isShown = false
   @State private var isDragging = false
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -171,7 +179,7 @@ private struct HelperContent: View {
       .font(.system(size: 20))
       .foregroundStyle(Color.accent)
       .accessibilityHidden(true)
-    if isDragging || reduceMotion {
+    if !isShown || isDragging || reduceMotion {
       arrow
     } else {
       arrow.phaseAnimator([2, -2]) { arrow, offset in
