@@ -17,6 +17,7 @@ struct DrawnKeyboard: View {
   var body: some View {
     let codes = Self.keyCodes(of: hotkey)
     let down = reduceMotion || isPressed ? Set(codes) : looped
+    let codesToLoop = isLooping && !reduceMotion && !isPressed ? codes : []
     VStack(spacing: Self.gap) {
       ForEach(Self.rows, id: \.first?.code) { row in
         HStack(spacing: Self.gap) {
@@ -36,7 +37,7 @@ struct DrawnKeyboard: View {
     .padding(8)
     .background(Color.surfaceSidebar, in: .rect(cornerRadius: Radius.large))
     .overlay { RoundedRectangle(cornerRadius: Radius.large).strokeBorder(Color.outline) }
-    .task(id: isLooping && !reduceMotion && !isPressed ? codes : []) { try? await loop(codes) }
+    .task(id: codesToLoop) { try? await loop(codesToLoop) }
     .onChange(of: presses) { isPressed = true }
     .task(id: isPressed) {
       guard isPressed, (try? await Task.sleep(for: .milliseconds(400))) != nil else { return }
