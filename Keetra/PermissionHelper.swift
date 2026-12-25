@@ -1,13 +1,16 @@
 import AppKit
 import SwiftUI
 
-/// The panel beside System Settings that holds a tile the person drags into the Screen Recording
-/// list, in place of finding Keetra with +. One shows at a time; it closes itself on the grant,
-/// after 5 minutes, or on Close.
+/// The panel on System Settings that holds a tile the person drags into the Screen Recording list, in
+/// place of finding Keetra with +. One shows at a time; it closes itself on the grant or after 5
+/// minutes, and its back button closes it too.
 @MainActor
 final class PermissionHelper {
   private static let settingsBundleID = "com.apple.systempreferences"
   private static var current: PermissionHelper?
+  /// Brings a window to the front, because Keetra can have none open and macOS can turn its activation
+  /// down.
+  static var showKeetraWindow: () -> Void = {}
 
   static func show() {
     current?.close()
@@ -16,23 +19,17 @@ final class PermissionHelper {
 
   static func dismiss() { current?.close() }
 
-  /// 24 pt right of the window, else left, else centred over its lower edge; always inside
-  /// `visible`. All rectangles in AppKit's bottom-left screen coordinates.
-  nonisolated static func panelFrame(size: CGSize, beside window: CGRect, within visible: CGRect)
-    -> CGRect
-  {
-    let gap = 24.0
-    var origin =
-      if window.maxX + gap + size.width <= visible.maxX {
-        CGPoint(x: window.maxX + gap, y: window.midY - size.height / 2)
-      } else if window.minX - gap - size.width >= visible.minX {
-        CGPoint(x: window.minX - gap - size.width, y: window.midY - size.height / 2)
-      } else {
-        CGPoint(x: window.midX - size.width / 2, y: window.minY - size.height / 2)
-      }
-    origin.x = min(max(origin.x, visible.minX), visible.maxX - size.width)
-    origin.y = min(max(origin.y, visible.minY), visible.maxY - size.height)
-    return CGRect(origin: origin, size: size)
+  /// In the window's lower trailing corner, beside its sidebar, and always inside `visible`. All
+  /// rectangles in AppKit's bottom-left screen coordinates.
+  nonisolated static func panelFrame(over window: CGRect, within visible: CGRect) -> CGRect {
+    let margin = 8.0
+    // Its width on macOS 27. Reading the real one would need the Accessibility permission.
+    let sidebar = 240.0
+    let size = CGSize(width: min(530, window.width - sidebar - 2 * margin), height: 110)
+    return CGRect(
+      x: min(max(window.maxX - margin - size.width, visible.minX), visible.maxX - size.width),
+      y: min(max(window.minY + margin, visible.minY), visible.maxY - size.height),
+      width: size.width, height: size.height)
   }
 
   /// The screen holding most of the window, so a window dragged half off one still has a helper;
@@ -48,73 +45,20 @@ final class PermissionHelper {
   private let panel = NSPanel(
     contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered,
     defer: true)
-  private let dim = NSWindow(
-    contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: true)
-  private let cutout = CutoutView()
-  private let title = NSTextField(labelWithString: "")
-  private let subtitle = NSTextField(labelWithString: "")
-  private let tile = DragTile()
+  private let content = NSHostingView(rootView: HelperContent { current?.returnToKeetra() })
   private var tasks: [Task<Void, Never>] = []
 
   private init() {
-    title.font = NSFont(name: "Geist-SemiBold", size: 14)
-    title.textColor = NSColor(.onSurface)
-    subtitle.font = NSFont(name: "Geist-Regular", size: 13)
-    subtitle.textColor = NSColor(.onSurfaceMuted)
-    let closeButton = NSHostingView(
-      rootView: Button("Close", systemImage: "xmark") { [unowned self] in close() }
-        .buttonStyle(IconButtonStyle())
-        .help("Close"))
-
-    let text = NSStackView(views: [title, subtitle])
-    text.orientation = .vertical
-    text.alignment = .leading
-    text.spacing = 4
-    let header = NSStackView(views: [text])
-    header.addView(closeButton, in: .trailing)
-    header.alignment = .top
-    let content = NSStackView(views: [header, tile])
-    content.orientation = .vertical
-    content.spacing = 16
-    content.edgeInsets = NSEdgeInsets(top: 16, left: 16, bottom: 16, right: 16)
-    NSLayoutConstraint.activate([
-      content.widthAnchor.constraint(equalToConstant: 352),
-      header.widthAnchor.constraint(equalTo: content.widthAnchor, constant: -32),
-      tile.widthAnchor.constraint(equalTo: content.widthAnchor, constant: -32),
-    ])
-    let size = content.fittingSize
-
-    let background = NSBox()
-    background.boxType = .custom
-    background.titlePosition = .noTitle
-    background.fillColor = NSColor(.surfaceCard)
-    background.borderColor = NSColor(.outline)
-    background.borderWidth = 1
-    background.cornerRadius = Radius.large
-    background.contentViewMargins = .zero
-    background.contentView = content
-    panel.contentView = background
-    panel.setContentSize(size)
+    // `follow` sets the panel's size.
+    content.sizingOptions = []
+    panel.contentView = content
     panel.hidesOnDeactivate = false
+    panel.allowsToolTipsWhenApplicationIsInactive = true
     // Above the HUD, which can sit in the same spot and would take the press meant for the tile.
     panel.level = NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 1)
     panel.isOpaque = false
     panel.backgroundColor = .clear
     panel.hasShadow = false
-
-    dim.contentView = cutout
-    dim.ignoresMouseEvents = true
-    dim.level = .floating
-    dim.isOpaque = false
-    dim.backgroundColor = .clear
-    dim.hasShadow = false
-
-    show(dragging: false)
-    tile.onDragStart = { [unowned self] in show(dragging: true) }
-    // Also after a drop the list took: nothing tells Keetra when the person cancels macOS's Touch ID
-    // or password prompt, and the tile has to be dragged again then. Weak: the drag session outlives
-    // the helper when the timeout closes it mid-drag.
-    tile.onDragEnd = { [weak self] in self?.show(dragging: false) }
 
     tasks = [
       Task {
@@ -129,24 +73,11 @@ final class PermissionHelper {
         let deadline = ContinuousClock.now + .seconds(300)
         while ContinuousClock.now < deadline {
           guard (try? await Task.sleep(for: .seconds(1))) != nil, !Task.isCancelled else { return }
-          if Permission.screenRecording.isGranted {
-            // The cooperative activate() is refused while System Settings is frontmost (tried on
-            // macOS 27.2, as was NSRunningApplication.activate); only this deprecated call works.
-            NSApp.activate(ignoringOtherApps: true)
-            break
-          }
+          if Permission.screenRecording.isGranted { return returnToKeetra() }
         }
         close()
       },
     ]
-  }
-
-  private func show(dragging: Bool) {
-    title.stringValue = dragging ? "Now drop it here" : "Drag Keetra into Settings"
-    // The page has a second list below, for system audio only.
-    subtitle.stringValue =
-      dragging ? "Then confirm with Touch ID or your password." : "Drop it on the upper list."
-    tile.alphaValue = dragging ? 0.5 : 1
   }
 
   private func follow() {
@@ -156,17 +87,15 @@ final class PermissionHelper {
       let frame = Self.screenFrame(for: window, among: NSScreen.screens.map(\.frame)),
       let screen = NSScreen.screens.first(where: { $0.frame == frame })
     else {
-      panel.orderOut(nil)
-      dim.orderOut(nil)
+      if panel.isVisible {
+        content.rootView.isShown = false
+        panel.orderOut(nil)
+      }
       return
     }
-    dim.setFrame(screen.frame, display: false)
-    cutout.cutout = window.offsetBy(dx: -screen.frame.minX, dy: -screen.frame.minY)
-    panel.setFrame(
-      Self.panelFrame(size: panel.frame.size, beside: window, within: screen.visibleFrame),
-      display: false)
+    panel.setFrame(Self.panelFrame(over: window, within: screen.visibleFrame), display: false)
     if !panel.isVisible {
-      dim.orderFrontRegardless()
+      content.rootView.isShown = true
       panel.orderFrontRegardless()
     }
   }
@@ -196,56 +125,119 @@ final class PermissionHelper {
     .max { $0.width * $0.height < $1.width * $1.height }
   }
 
+  private func returnToKeetra() {
+    // The cooperative activate() is refused while System Settings is frontmost (tried on macOS 27.2, as
+    // was NSRunningApplication.activate). macOS turns this deprecated call down too while Keetra hasn't
+    // been in front since it started.
+    NSApp.activate(ignoringOtherApps: true)
+    Self.showKeetraWindow()
+    close()
+  }
+
   private func close() {
     for task in tasks { task.cancel() }
     panel.orderOut(nil)
-    dim.orderOut(nil)
     Self.current = nil
   }
 }
 
-/// Dims the screen except a rounded hole over System Settings, so its list stays the focus. The
-/// window ignores the mouse, so the drop lands on the list beneath.
-private final class CutoutView: NSView {
-  var cutout = CGRect.zero {
-    didSet { if cutout != oldValue { needsDisplay = true } }
+private struct HelperContent: View {
+  let back: () -> Void
+  /// SwiftUI goes on animating in a window that is ordered out, which took 6% of a core.
+  var isShown = false
+  @State private var isDragging = false
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+  var body: some View {
+    HStack(alignment: .bottom, spacing: 12) {
+      Button("Back to Keetra", systemImage: "chevron.left", action: back)
+        .buttonStyle(IconButtonStyle())
+        .background(Color.surface, in: .circle)
+        .overlay { Circle().strokeBorder(Color.outline) }
+        .help("Back to Keetra")
+        .frame(height: DragSource.tileHeight)
+      VStack(alignment: .leading, spacing: 8) {
+        HStack(spacing: 8) {
+          arrow
+          instruction.font(.bodySmall).foregroundStyle(Color.onSurfaceMuted)
+        }
+        // Two lines, which the text needs while dragging. The tile must not move under the pointer.
+        .frame(height: 34)
+        tile
+      }
+    }
+    .padding(12)
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
+    .background(Color.surfaceCard, in: .rect(cornerRadius: Radius.large))
+    .overlay { RoundedRectangle(cornerRadius: Radius.large).strokeBorder(Color.outlineStrong) }
   }
 
-  override func draw(_ dirtyRect: NSRect) {
-    let path = NSBezierPath(rect: bounds)
-    path.append(NSBezierPath(roundedRect: cutout, xRadius: 12, yRadius: 12))
-    path.windingRule = .evenOdd
-    NSColor.black.withAlphaComponent(0.4).setFill()
-    path.fill()
+  private var instruction: Text {
+    // The page has a second list, for system audio only.
+    isDragging
+      ? Text("Now drop it on the top list, then confirm with Touch ID or your password.")
+      : Text("Drag \(Text("Keetra").foregroundStyle(Color.onSurface)) into the top list")
+  }
+
+  @ViewBuilder private var arrow: some View {
+    let arrow = Image(systemName: "arrowshape.up.fill")
+      .font(.system(size: 20))
+      .foregroundStyle(Color.accent)
+      .accessibilityHidden(true)
+    if !isShown || isDragging || reduceMotion {
+      arrow
+    } else {
+      arrow.phaseAnimator([2, -2]) { arrow, offset in
+        arrow.offset(y: offset)
+      } animation: { _ in
+        .easeInOut(duration: 0.7)
+      }
+    }
+  }
+
+  private var tile: some View {
+    HStack(spacing: 8) {
+      Image(nsImage: DragSource.icon)
+        .resizable()
+        .frame(width: DragSource.iconFrame.width, height: DragSource.iconFrame.height)
+      Text("Keetra").font(.titleText).foregroundStyle(Color.onSurface)
+      Spacer(minLength: 0)
+      Image(systemName: "line.3.horizontal").foregroundStyle(Color.onSurfaceMuted)
+    }
+    .padding(.horizontal, DragSource.iconFrame.minX)
+    .frame(height: DragSource.tileHeight)
+    .background(Color.surface, in: .rect(cornerRadius: Radius.medium))
+    .overlay {
+      RoundedRectangle(cornerRadius: Radius.medium)
+        .strokeBorder(Color.onSurfaceMuted, style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+    }
+    .opacity(isDragging ? 0.5 : 1)
+    .accessibilityHidden(true)
+    .overlay { DragSource(isDragging: $isDragging) }
   }
 }
 
-/// Keetra's icon and name, dragged as the app bundle's file URL: what System Settings' lists
-/// take from + too.
-private final class DragTile: NSStackView, NSDraggingSource {
-  var onDragStart: () -> Void = {}
-  var onDragEnd: () -> Void = {}
-  private let icon = NSImageView(image: NSWorkspace.shared.icon(forFile: Bundle.main.bundlePath))
+/// Lies over the tile and drags the app bundle's file URL: what System Settings' lists take from + too.
+/// On macOS 15, SwiftUI's own drag can't be limited to a copy, or to other apps.
+private struct DragSource: NSViewRepresentable {
+  static let icon = NSWorkspace.shared.icon(forFile: Bundle.main.bundlePath)
+  static let tileHeight = 44.0
+  static let iconFrame = CGRect(x: 6, y: 6, width: 32, height: 32)
+
+  @Binding var isDragging: Bool
+
+  func makeNSView(context: Context) -> DragSourceView { DragSourceView() }
+
+  func updateNSView(_ view: DragSourceView, context: Context) {
+    view.onDragChange = { isDragging = $0 }
+  }
+}
+
+private final class DragSourceView: NSView, NSDraggingSource {
+  var onDragChange: (Bool) -> Void = { _ in }
 
   init() {
     super.init(frame: .zero)
-    let name = NSTextField(labelWithString: "Keetra")
-    name.font = NSFont(name: "Geist-SemiBold", size: 14)
-    name.textColor = NSColor(.onSurface)
-    let grip = NSImageView(
-      image: NSImage(systemSymbolName: "line.3.horizontal", accessibilityDescription: nil)!)
-    grip.contentTintColor = NSColor(.onSurfaceMuted)
-    icon.widthAnchor.constraint(equalToConstant: 40).isActive = true
-    icon.heightAnchor.constraint(equalToConstant: 40).isActive = true
-    // The file icon is a 32 pt image, and an image view only scales down by default.
-    icon.imageScaling = .scaleProportionallyUpOrDown
-    addView(icon, in: .leading)
-    addView(name, in: .leading)
-    addView(grip, in: .trailing)
-    spacing = 8
-    edgeInsets = NSEdgeInsets(top: 0, left: 8, bottom: 0, right: 8)
-    // The stack view ignores top and bottom insets here, so the height keeps 8 pt around the icon.
-    heightAnchor.constraint(equalToConstant: 56).isActive = true
     toolTip = "Drag Keetra into System Settings"
     setAccessibilityElement(true)
     setAccessibilityRole(.group)
@@ -254,29 +246,16 @@ private final class DragTile: NSStackView, NSDraggingSource {
 
   required init?(coder: NSCoder) { fatalError("not used from a nib") }
 
-  override func draw(_ dirtyRect: NSRect) {
-    let border = NSBezierPath(
-      roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: Radius.medium, yRadius: Radius.medium)
-    NSColor(.surface).setFill()
-    border.fill()
-    border.setLineDash([4, 3], count: 2, phase: 0)
-    NSColor(.onSurfaceMuted).setStroke()
-    border.stroke()
-  }
-
   // One press starts the drag although Keetra isn't the active app.
   override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-
-  // The icon and name would otherwise take the press.
-  override func hitTest(_ point: NSPoint) -> NSView? { frame.contains(point) ? self : nil }
 
   override func mouseDown(with event: NSEvent) {}
 
   override func mouseDragged(with event: NSEvent) {
     let item = NSDraggingItem(pasteboardWriter: Bundle.main.bundleURL as NSURL)
-    item.setDraggingFrame(icon.convert(icon.bounds, to: self), contents: icon.image)
+    item.setDraggingFrame(DragSource.iconFrame, contents: DragSource.icon)
     beginDraggingSession(with: [item], event: event, source: self)
-    onDragStart()
+    onDragChange(true)
   }
 
   // Copy only: a stray drop in Finder must never move the app bundle. Nothing inside Keetra: its own
@@ -285,7 +264,9 @@ private final class DragTile: NSStackView, NSDraggingSource {
     _ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext
   ) -> NSDragOperation { context == .outsideApplication ? .copy : [] }
 
+  // Also after a drop the list took: nothing tells Keetra when the person cancels macOS's Touch ID or
+  // password prompt, and the tile has to be dragged again then.
   func draggingSession(
     _ session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation
-  ) { onDragEnd() }
+  ) { onDragChange(false) }
 }

@@ -55,7 +55,7 @@ private let isTesting = ProcessInfo.processInfo.environment["XCTestConfiguration
 extension NSWindow {
   /// Whether this is the two-pane window. SwiftUI names a window after its scene.
   var isMainKeetraWindow: Bool { identifier?.rawValue == "main" }
-  fileprivate var isWelcomeWindow: Bool { identifier?.rawValue == "welcome" }
+  var isWelcomeWindow: Bool { identifier?.rawValue == "welcome" }
 }
 
 extension NSApplication {
@@ -182,6 +182,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
     hud.state.openMainWindow = { [weak self] in self?.openMainWindow?() }
     hud.orderFrontRegardless()
     self.hud = hud
+    PermissionHelper.showKeetraWindow = { [weak self] in self?.showWindow() }
     hotkeys.start { [model, hotkeys] hotkey in
       hud.moveToActiveDisplay()
       if let obstacle = model.obstacle(to: hotkey, hotkeys: hotkeys) {
@@ -233,6 +234,19 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
     }
     if !isOpen { openMainWindow?() }
     return isOpen
+  }
+
+  /// Puts a window in view as a click on the Dock icon does, also while another app stays active.
+  private func showWindow() {
+    // A hidden app's windows don't count as visible, and the main one would open beside Welcome.
+    NSApp.unhideWithoutActivation()
+    _ = applicationShouldHandleReopen(NSApp, hasVisibleWindows: false)
+    let windows = NSApp.orderedWindows.filter { $0.isMainKeetraWindow || $0.isWelcomeWindow }
+    let window =
+      windows.first(where: \.isVisible) ?? windows.first(where: \.isMiniaturized)
+      ?? NSApp.windows.first(where: \.isMainKeetraWindow)
+    window?.makeKeyAndOrderFront(nil)
+    window?.orderFrontRegardless()
   }
 
   func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {

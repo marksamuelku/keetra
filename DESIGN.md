@@ -368,21 +368,24 @@ Both show "Paper stack": a voice note with three level bars, on top of another p
   seconds.”, wherever the model's progress shows.
 - **Permission helper:** shown when Keetra sends the person to System Settings for Screen Recording,
   whose list takes a dropped app. The Microphone list takes none, so it has no helper.
-  - A borderless panel, 352 pt wide, on `surface-card`, with a 1 pt `outline` border and `lg`
-    corners. It sits 24 pt right of the System Settings window, vertically centred. With no room on
-    the right it goes left, else it centres over that window's lower edge. It is always on screen,
-    above the HUD.
+  - A borderless panel on `surface-card`, with a 1 pt `outline-strong` border and `lg` corners. It lies on
+    the System Settings window, right of its sidebar and 8 pt from its trailing and lower edges. It is
+    110 pt high and up to 530 pt wide, and narrower where the window has less room beside the sidebar. It
+    is always on screen, above the HUD.
   - It follows that window and hides while System Settings isn't in front.
-  - It holds a tile on `surface`: the app icon at 40 pt, Keetra's name in `title`, a grip symbol, and
-    a dashed `on-surface-muted` border with `md` corners. The person drags it into the list. The tile
-    dims while dragging.
-  - Behind it, black at 40% covers the screen except a rounded cutout over System Settings. The cover
-    lets clicks and the drop through.
-  - Copy, in `title` and `body-sm`: "Drag Keetra into Settings" over "Drop it on the upper list."
-    While dragging: "Now drop it here" over "Then confirm with Touch ID or your password."
+  - First row: an arrow in `primary` that points up at the list, then "Drag Keetra into the top list" in
+    `body-sm`, muted, with only the name in `on-surface`. The page has a second list, for system audio
+    only, so the words are never "the list above". The arrow moves up and down by 4 pt until a drag
+    starts. Reduce Motion keeps it still.
+  - Second row: a wide tile on `surface`, 44 pt high: the app icon at 32 pt, Keetra's name in `title`, a
+    grip symbol, and a dashed `on-surface-muted` border with `md` corners. The person drags it into the
+    list.
+  - While dragging, the tile dims and the line says "Now drop it on the top list, then confirm with Touch
+    ID or your password." Both go back after the drag.
   - The tile's tooltip and accessibility label: "Drag Keetra into System Settings".
-  - An icon-only Close button (tooltip "Close").
-  - It closes on the grant (bringing Keetra back to the front), on Close, or after 5 minutes.
+  - A round back button on `surface` at the leading end, with the tooltip "Back to Keetra". It closes the
+    panel and brings Keetra to the front, and opens the main window when no window is open.
+  - It also closes on the grant, which brings Keetra back the same way, or after 5 minutes.
 - **Settings:** the `Settings` scene, 560 pt wide, with a grouped `Form` on `surface-card`. The form
   draws its own rows, a shade off that colour. A row has a name, at most one line under it, and its
   control at the trailing end. A problem gets its own row below, with a warning triangle and the
@@ -393,7 +396,7 @@ Both show "Paper stack": a voice note with three level bars, on top of another p
   - The header has the window's title in `title`, one 7 pt dot per screen, the current one in
     `on-surface` and the others in `outline-strong`, and a borderless "Skip" at the trailing end.
   - The footer is 64 pt high, with Back in `button-record`, except on the first screen, and one
-    `button-primary` per screen: "Get Started", "Continue", "Continue", "Done". ↩ presses it. Get Parakeet
+    `button-primary` per screen: "Get Started", then "Continue" on three, then "Done". ↩ presses it. Get Parakeet
     also has "Open Keetra while downloading" between them, in `button-record`, until the model is ready.
     It closes the window as Skip does. After a failure it reads "Open Keetra".
   - A screen has a `headline-lg` title and one line under it. Rows sit in a 520 pt wide `lg` box on
@@ -408,6 +411,23 @@ Both show "Paper stack": a voice note with three level bars, on top of another p
     on disk is ready once Keetra has loaded it for the first time. Under the box, in `body-sm`, until the
     model is ready: "You can record now. Keep Keetra open until your transcript is ready." After a failure:
     "You can still record. Keep Keetra open: recordings wait until Parakeet has downloaded."
+  - Record hotkey, between Get Parakeet and Try It: a drawn Mac keyboard on a gradient from
+    `primary-container` to `surface-note`, 254 pt high and from edge to edge under the header. The keyboard
+    is `surface-sidebar` with `surface-card` keys, named by the current keyboard layout.
+    - The keys of the record hotkey go down in a loop: the modifiers one by one, then the key, a short
+      hold, all up, a pause. A key that is down sinks 2 pt and is filled with `primary`. A key that the
+      drawing doesn't have, such as F13, leaves only the modifiers. With Reduce Motion there is no loop, and
+      the keys are shown down. The loop also stops while the window is out of view.
+    - Pressing the real hotkey puts the keys down once and ends the loop, and starts or stops a recording
+      as anywhere.
+    - Title and line: "Press ⌃⌥T to start recording", with the keys in `primary`, over "You can change this
+      later in Settings." During a recording, however it started: "Recording. Press ⌃⌥T to stop". After it:
+      "That's it. Your recording is saved." over "You can change the hotkey later in Settings."
+      When Stop couldn't save it, the first title comes back.
+    - With the hotkey cleared or used elsewhere, the keyboard stays still. The title is "Your record hotkey
+      is off or taken", over "Choose another to start recording from any app." and "Open Hotkey Settings"
+      in `button-record`.
+    - Continue always works. VoiceOver skips the drawing.
   - Try It: one task as its title, "Record, stop, then copy as Markdown", and under it "Try it from any
     app. Screenshots and stars are optional." A row per hotkey has its keys in mono, and a circle that
     becomes a filled check mark once the hotkey has done something. The record row also gets it when a

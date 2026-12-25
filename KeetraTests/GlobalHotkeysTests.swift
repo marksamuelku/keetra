@@ -134,6 +134,17 @@ struct GlobalHotkeysTests {
     #expect(hotkeys.keys[.record]?.label == first.label)
   }
 
+  @Test func countsThePressesOfRecordThatTheRecorderDoesNotTake() {
+    let hotkeys = GlobalHotkeys(defaults: defaults)
+
+    hotkeys.press(.record)
+    hotkeys.press(.star)
+    hotkeys.recorder = { _ in }
+    hotkeys.press(.record)
+
+    #expect(hotkeys.recordPresses == 1)
+  }
+
   /// Fails the way it does while another app holds the keys.
   private func register(_ keys: KeyCombination) -> EventHotKeyRef? {
     var registration: EventHotKeyRef?

@@ -146,6 +146,8 @@ final class CaptureModel {
   /// What the HUD says about the last action. The HUD removes it.
   var feedback: Feedback?
   private var stoppedID: Capture.ID?
+  /// Whether the last Stop saved its recording. A save that works later doesn't change it.
+  private(set) var isLastRecordingSaved = false
   /// The capture whose name is being edited. Here, like the correction, so that a quit can save it.
   private(set) var renaming: Capture.ID?
   var nameDraft = ""
@@ -453,9 +455,10 @@ final class CaptureModel {
     let waiting = pending.first { $0.id == transcript.id }
     let id = waiting?.capture.id ?? capture.id
     stoppedID = id
+    isLastRecordingSaved = isSaved || waiting?.isSaved == true
     // Last, because this matters more than a dropped correction. Also for a damaged capture: the
     // HUD shows only the notice.
-    if !isSaved, waiting?.isSaved != true {
+    if !isLastRecordingSaved {
       let isDamaged = self.capture(id)?.damagedFiles.isEmpty == false
       let failure: SaveFailure =
         isOtherCapture && id == capture.id

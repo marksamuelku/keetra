@@ -1,4 +1,5 @@
 import AppKit
+import Carbon.HIToolbox
 import SwiftUI
 import Testing
 
@@ -31,6 +32,29 @@ struct WelcomeViewTests {
     }
 
     #expect(!WelcomeView.opensAtLaunch(isCompleted: false, store: store))
+  }
+
+  @Test(arguments: [
+    (CaptureModel.Phase.idle, false, "Press ⌃⌥F5 to start recording"),
+    (.starting, false, "Press ⌃⌥F5 to start recording"),
+    (.recording, true, "Recording. Press ⌃⌥F5 to stop"),
+    (.saving, true, "Recording. Press ⌃⌥F5 to stop"),
+    (.idle, true, "That's it. Your recording is saved."),
+  ])
+  func theRecordHotkeyScreenFollowsTheRecording(
+    phase: CaptureModel.Phase, hasSaved: Bool, title: String
+  ) {
+    let keys = KeyCombination(keyCode: kVK_F5, modifiers: controlKey | optionKey, key: "F5")
+    let lesson = RecordHotkeyLesson(keys: keys, phase: phase, hasSaved: hasSaved)
+
+    #expect(String(lesson.title.characters) == title)
+  }
+
+  @Test(arguments: [CaptureModel.Phase.idle, .recording])
+  func theRecordHotkeyScreenSaysThatTheHotkeyDoesNotWork(phase: CaptureModel.Phase) {
+    let lesson = RecordHotkeyLesson(keys: nil, phase: phase, hasSaved: true)
+
+    #expect(String(lesson.title.characters) == "Your record hotkey is off or taken")
   }
 
   @MainActor

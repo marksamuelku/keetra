@@ -4,38 +4,31 @@ import Testing
 @testable import Keetra
 
 private let screen = CGRect(x: 0, y: 0, width: 1440, height: 900)
-private let panel = CGSize(width: 320, height: 160)
 
-@Test func placesThePanelRightOfSystemSettings() {
-  let settings = CGRect(x: 200, y: 200, width: 700, height: 500)
-
-  #expect(
-    PermissionHelper.panelFrame(size: panel, beside: settings, within: screen)
-      == CGRect(x: 924, y: 370, width: 320, height: 160))
-}
-
-@Test func placesThePanelLeftWhenTheRightHasNoRoom() {
-  let settings = CGRect(x: 600, y: 200, width: 700, height: 500)
-
-  #expect(
-    PermissionHelper.panelFrame(size: panel, beside: settings, within: screen)
-      == CGRect(x: 256, y: 370, width: 320, height: 160))
-}
-
-@Test func centresThePanelOverTheLowerEdgeWhenNeitherSideFits() {
-  let settings = CGRect(x: 200, y: 300, width: 1000, height: 500)
-
-  #expect(
-    PermissionHelper.panelFrame(size: panel, beside: settings, within: screen)
-      == CGRect(x: 540, y: 220, width: 320, height: 160))
-}
-
-@Test func keepsThePanelOnScreen() {
-  let settings = CGRect(x: 100, y: -40, width: 1240, height: 600)
-
-  #expect(
-    PermissionHelper.panelFrame(size: panel, beside: settings, within: screen)
-      == CGRect(x: 560, y: 0, width: 320, height: 160))
+@Test(arguments: [
+  // Wide enough for the panel beside the sidebar.
+  (
+    CGRect(x: 200, y: 200, width: 1000, height: 600),
+    CGRect(x: 662, y: 208, width: 530, height: 110)
+  ),
+  // Narrower, as System Settings opens: the panel leaves the sidebar free.
+  (
+    CGRect(x: 200, y: 200, width: 745, height: 600),
+    CGRect(x: 448, y: 208, width: 489, height: 110)
+  ),
+  // Partly below and right of the screen.
+  (
+    CGRect(x: 900, y: -40, width: 745, height: 600),
+    CGRect(x: 951, y: 0, width: 489, height: 110)
+  ),
+  // Partly left of it, with only the content side showing.
+  (
+    CGRect(x: -700, y: 200, width: 745, height: 600),
+    CGRect(x: 0, y: 208, width: 489, height: 110)
+  ),
+])
+func placesThePanelInTheLowerTrailingCorner(settings: CGRect, panel: CGRect) {
+  #expect(PermissionHelper.panelFrame(over: settings, within: screen) == panel)
 }
 
 @Test func followsTheScreenShowingMostOfSystemSettings() {
