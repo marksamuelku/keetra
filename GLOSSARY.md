@@ -17,7 +17,7 @@ meaning changes. Alphabetical.
 | HUD | The thin line at an edge of the active display that opens into a small capsule of buttons. | overlay, widget, pill |
 | Latest capture | The one with the newest start, whichever is open. Its hotkey copies it from any app. | last, current |
 | Pending transcript | A recording that has stopped and waits for its final pass, such as while the model isn't ready. Its audio is only in memory. | queued, processing |
-| Permission helper | The panel on the System Settings window that holds a tile of Keetra to drag into a permission's list. | drag panel, onboarding |
+| Permission helper | The panel on the System Settings window that helps the person add Keetra to a permission's list: with a tile to drag there, or from macOS 27.3 on by naming the + button. | drag panel, onboarding |
 | Raw transcript | The final pass's output, kept unchanged when the user edits the text. | original, backup |
 | Search index | The SQLite file the list's search reads. It is made from the capture folders, and can be deleted. | database, cache |
 | Speech model | The on-device model that turns audio into text. In v1 that is Parakeet TDT v2, which knows only English. | AI, engine |

@@ -30,7 +30,7 @@ The sections below say what is planned; the ticket that builds a part moves it i
 | Entries | `Keetra/Entry.swift` | What a timeline entry is, and turning a capture into Markdown |
 | File drops | `Keetra/FileDropTarget.swift` | Files dropped anywhere on the window |
 | HUD | `Keetra/HUD.swift`, `Keetra/HUDFeedback.swift`, `Keetra/HUDPanel.swift`, `Keetra/HUDPosition.swift` | The line and its capsule, in a panel that never takes the focus and shows on every Space. A second panel beside it holds its messages and the live text. `HUDFeedback.swift` decides what the messages say |
-| Permissions | `Keetra/Permission.swift`, `Keetra/PermissionHelper.swift` | Reading the Microphone and Screen Recording permissions, opening their System Settings pages, and the panel the person drags Keetra from |
+| Permissions | `Keetra/Permission.swift`, `Keetra/PermissionHelper.swift` | Reading the Microphone and Screen Recording permissions, opening their System Settings pages, and the panel that helps the person add Keetra to the list |
 | Hotkeys | `Keetra/GlobalHotkeys.swift`, `Keetra/Hotkey.swift` | Registering the global hotkeys through Carbon, changing and saving them, and finding clashes with other apps and the Mac's own shortcuts |
 | Settings | `Keetra/SettingsView.swift`, `Keetra/HotkeySettings.swift` | The Settings window: launch at login through `SMAppService`, whose state is read from the system and not stored, and the hotkey recorder |
 | Updates | `Keetra/Updates.swift` | The menu item and the setting for Sparkle, whose own windows show an update. `AppDelegate` holds the updater and starts it, except in a Debug build |

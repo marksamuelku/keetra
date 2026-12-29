@@ -26,9 +26,15 @@ private let screen = CGRect(x: 0, y: 0, width: 1440, height: 900)
     CGRect(x: -700, y: 200, width: 745, height: 600),
     CGRect(x: 0, y: 208, width: 489, height: 110)
   ),
+  // Without the tile.
+  (
+    CGRect(x: 200, y: 200, width: 1000, height: 600),
+    CGRect(x: 662, y: 208, width: 530, height: 68)
+  ),
 ])
 func placesThePanelInTheLowerTrailingCorner(settings: CGRect, panel: CGRect) {
-  #expect(PermissionHelper.panelFrame(over: settings, within: screen) == panel)
+  #expect(
+    PermissionHelper.panelFrame(over: settings, within: screen, height: panel.height) == panel)
 }
 
 @Test func followsTheScreenShowingMostOfSystemSettings() {
