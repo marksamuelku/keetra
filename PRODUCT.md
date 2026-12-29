@@ -35,7 +35,7 @@ The v1 scope. Nothing here is built yet unless `ARCHITECTURE.md` lists it.
   main window opens after it. Every screen can be skipped, and the download's screen opens Keetra to
   record while it runs. Help › Welcome to Keetra opens it again.
 - Help with the Screen Recording permission: a panel on System Settings has a tile of Keetra to drag into
-  its list, and a button back to Keetra.
+  its list, or from macOS 27.3 on says how to add Keetra with +, and a button back to Keetra.
 - Show the speech model's status in the list only while it downloads or is prepared, or when that
   failed.
 - Start and stop a capture from any app with a global hotkey, or from the HUD: a thin line at the edge

@@ -1,13 +1,15 @@
 import AppKit
 import SwiftUI
 
-/// The panel on System Settings that holds a tile the person drags into the Screen Recording list, in
-/// place of finding Keetra with +. One shows at a time; it closes itself on the grant or after 5
-/// minutes, and its back button closes it too.
+/// The panel on System Settings that helps the person add Keetra to the Screen Recording list: with a
+/// tile to drag there, or with words where the list takes no drops. One shows at a time; it closes
+/// itself on the grant or after 5 minutes, and its back button closes it too.
 @MainActor
 final class PermissionHelper {
   private static let settingsBundleID = "com.apple.systempreferences"
   private static var current: PermissionHelper?
+  /// From macOS 27.3 on, the lists in Privacy & Security ignore a dropped app.
+  fileprivate static let listTakesDrops = if #available(macOS 27.3, *) { false } else { true }
   /// Brings a window to the front, because Keetra can have none open and macOS can turn its activation
   /// down.
   static var showKeetraWindow: () -> Void = {}
@@ -21,11 +23,13 @@ final class PermissionHelper {
 
   /// In the window's lower trailing corner, beside its sidebar, and always inside `visible`. All
   /// rectangles in AppKit's bottom-left screen coordinates.
-  nonisolated static func panelFrame(over window: CGRect, within visible: CGRect) -> CGRect {
+  nonisolated static func panelFrame(
+    over window: CGRect, within visible: CGRect, height: CGFloat
+  ) -> CGRect {
     let margin = 8.0
     // Its width on macOS 27. Reading the real one would need the Accessibility permission.
     let sidebar = 240.0
-    let size = CGSize(width: min(530, window.width - sidebar - 2 * margin), height: 110)
+    let size = CGSize(width: min(530, window.width - sidebar - 2 * margin), height: height)
     return CGRect(
       x: min(max(window.maxX - margin - size.width, visible.minX), visible.maxX - size.width),
       y: min(max(window.minY + margin, visible.minY), visible.maxY - size.height),
@@ -93,7 +97,10 @@ final class PermissionHelper {
       }
       return
     }
-    panel.setFrame(Self.panelFrame(over: window, within: screen.visibleFrame), display: false)
+    panel.setFrame(
+      Self.panelFrame(
+        over: window, within: screen.visibleFrame, height: Self.listTakesDrops ? 110 : 68),
+      display: false)
     if !panel.isVisible {
       content.rootView.isShown = true
       panel.orderFrontRegardless()
@@ -162,21 +169,25 @@ private struct HelperContent: View {
           instruction.font(.bodySmall).foregroundStyle(Color.onSurfaceMuted)
         }
         // Two lines, which the text needs while dragging. The tile must not move under the pointer.
-        .frame(height: 34)
-        tile
+        .frame(height: PermissionHelper.listTakesDrops ? 34 : DragSource.tileHeight)
+        if PermissionHelper.listTakesDrops { tile }
       }
     }
     .padding(12)
-    .frame(maxWidth: .infinity, maxHeight: .infinity)
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
     .background(Color.surfaceCard, in: .rect(cornerRadius: Radius.large))
     .overlay { RoundedRectangle(cornerRadius: Radius.large).strokeBorder(Color.outlineStrong) }
   }
 
   private var instruction: Text {
     // The page has a second list, for system audio only.
-    isDragging
+    let name = Text("Keetra").foregroundStyle(Color.onSurface)
+    guard PermissionHelper.listTakesDrops else {
+      return Text("Click + under the top list, then choose \(name) in your Applications folder")
+    }
+    return isDragging
       ? Text("Now drop it on the top list, then confirm with Touch ID or your password.")
-      : Text("Drag \(Text("Keetra").foregroundStyle(Color.onSurface)) into the top list")
+      : Text("Drag \(name) into the top list")
   }
 
   @ViewBuilder private var arrow: some View {

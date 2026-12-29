@@ -367,7 +367,8 @@ Both show "Paper stack": a voice note with three level bars, on top of another p
 - **Model status:** “Downloading Parakeet 42% of 464 MB”, then “Preparing Parakeet… This takes about 20
   seconds.”, wherever the model's progress shows.
 - **Permission helper:** shown when Keetra sends the person to System Settings for Screen Recording,
-  whose list takes a dropped app. The Microphone list takes none, so it has no helper.
+  where Keetra has to be added to a list. Apps can't be added to the Microphone list by hand, so it has
+  no helper.
   - A borderless panel on `surface-card`, with a 1 pt `outline-strong` border and `lg` corners. It lies on
     the System Settings window, right of its sidebar and 8 pt from its trailing and lower edges. It is
     110 pt high and up to 530 pt wide, and narrower where the window has less room beside the sidebar. It
@@ -385,6 +386,9 @@ Both show "Paper stack": a voice note with three level bars, on top of another p
   - The tile's tooltip and accessibility label: "Drag Keetra into System Settings".
   - A round back button on `surface` at the leading end, with the tooltip "Back to Keetra". It closes the
     panel and brings Keetra to the front, and opens the main window when no window is open.
+  - From macOS 27.3 on, the list takes no dropped app. The panel is then 68 pt high and has no tile and no
+    drag state. Its one row has the same arrow, and the line "Click + under the top list, then choose
+    Keetra in your Applications folder".
   - It also closes on the grant, which brings Keetra back the same way, or after 5 minutes.
 - **Settings:** the `Settings` scene, 560 pt wide, with a grouped `Form` on `surface-card`. The form
   draws its own rows, a shade off that colour. A row has a name, at most one line under it, and its

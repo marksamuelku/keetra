@@ -40,7 +40,7 @@ enum Permission {
     return URL(string: "x-apple.systempreferences:com.apple.preference.security?\(pane)")!
   }
 
-  /// The Microphone list takes no dropped apps, so only Screen Recording gets the helper.
+  /// Apps can't be added to the Microphone list by hand, so only Screen Recording gets the helper.
   @MainActor func openSettings() {
     NSWorkspace.shared.open(settingsURL)
     if self == .screenRecording { PermissionHelper.show() } else { PermissionHelper.dismiss() }
