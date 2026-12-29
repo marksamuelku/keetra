@@ -89,7 +89,7 @@ final class HUDPanel: HUDWindow {
 
   init(
     model: CaptureModel, hotkeys: GlobalHotkeys, defaults: UserDefaults = .standard,
-    offerTime: Duration = .seconds(10), pointer: @escaping () -> CGPoint = { NSEvent.mouseLocation }
+    offerTime: Duration = .seconds(4), pointer: @escaping () -> CGPoint = { NSEvent.mouseLocation }
   ) {
     self.defaults = defaults
     self.pointer = pointer

@@ -51,6 +51,11 @@ The one place kit skills and agents read project facts from. Change a fact here,
   - The person is using the computer. Never activate the test app, move the pointer or post events
     to the whole session. Drive only the QA process, through Accessibility bound to its PID
     (`AXUIElementCreateApplication`, `CGEvent.postToPid`), never `osascript` or System Events.
+    A round that drives the app uses the `QA=granted` build: the person allowed Herdr Core to control
+    that bundle ID alone, and the grant holds across rebuilds and worktrees (tested on macOS 27.3.1).
+    Check it with `AXIsProcessTrustedWithOptions` and `kAXTrustedCheckOptionTargetBundleIdentifier`;
+    plain `AXIsProcessTrusted` doesn't say which app. If it is missing, add the prompt option and ask
+    the person to click "Choose Apps" and pick the QA build, never "Override System Protections".
     Steps that need the app in front wait for one batch at the end of the round; then put the
     person's previous app back in front.
   - Press Quit by its Accessibility identifier, `terminate:`, in the app menu. A search for "Quit

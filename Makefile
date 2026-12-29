@@ -3,6 +3,11 @@ XCB = xcodebuild -project Keetra.xcodeproj -scheme Keetra \
 	-destination 'platform=macOS,arch=arm64' -derivedDataPath .build/DerivedData -quiet
 SOURCES = Keetra KeetraTests Tools scripts
 
+# xcodebuild refuses to run from the Command Line Tools, which `xcode-select` can point at.
+ifeq ($(shell xcode-select -p 2>/dev/null),/Library/Developer/CommandLineTools)
+export DEVELOPER_DIR = /Applications/Xcode.app/Contents/Developer
+endif
+
 .PHONY: install build test fmt lint run bench icon
 
 install:

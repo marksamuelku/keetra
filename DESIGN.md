@@ -249,7 +249,7 @@ Both show "Paper stack": a voice note with three level bars, on top of another p
   - After Stop: a spinner and the pending banner's text, with the copy button once there is text. Then a
     check mark and "Your transcript is ready", with the copy button. Without speech, an info symbol
     and "Keetra heard no words in this recording". After a failure, a warning triangle, and "Show"
-    opens the capture. It closes on the X, when a recording starts, or 10 seconds after the transcript
+    opens the capture. It closes on the X, when a recording starts, or 4 seconds after the transcript
     is done, counted from when the pointer leaves it.
   - A problem: a warning triangle, an `outline-strong` border, and "Show", until it is dismissed.
 - **Silent microphone:** "No sound from “MacBook Pro Microphone”" with "Open Sound Settings" as its
